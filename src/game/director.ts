@@ -1,0 +1,206 @@
+// Metteur en scène : compose chaque vague à partir d'un budget, fait évoluer les ennemis
+// (une mutation cumulative par vague) et place un gardien toutes les cinq vagues.
+
+import { BOSS_ORDER, ENEMIES, type EnemyDef } from './enemies';
+import type { Game } from './game';
+
+export interface MutationDef {
+  id: string;
+  name: string;
+  text: (l: number) => string;
+  max: number;
+  /** Vague minimale avant de pouvoir apparaître. */
+  from: number;
+}
+
+export const MUTATIONS: MutationDef[] = [
+  { id: 'armored', name: 'Carapace', text: (l) => `PV ennemis +${18 * l} %`, max: 99, from: 2 },
+  { id: 'swift', name: 'Vélocité', text: (l) => `Vitesse ennemie +${8 * l} %`, max: 6, from: 2 },
+  { id: 'fierce', name: 'Férocité', text: (l) => `Dégâts ennemis +${12 * l} %`, max: 99, from: 2 },
+  { id: 'swarm', name: 'Essaim', text: (l) => `Ennemis ${15 * l} % plus nombreux`, max: 8, from: 2 },
+  { id: 'haste', name: 'Frénésie', text: (l) => `Les ennemis attaquent ${10 * l} % plus souvent`, max: 5, from: 3 },
+  { id: 'elite', name: 'Champions', text: (l) => `${8 * l} % des ennemis deviennent des élites`, max: 5, from: 4 },
+  { id: 'volatile', name: 'Instabilité', text: (l) => `Les ennemis vaincus libèrent ${2 + l} projectiles`, max: 4, from: 5 },
+  { id: 'regen', name: 'Régénération', text: (l) => `Les ennemis régénèrent ${l} % de PV par seconde`, max: 4, from: 6 },
+];
+
+export function roman(n: number): string {
+  const t: [number, string][] = [[50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let s = '';
+  for (const [v, r] of t) while (n >= v) { s += r; n -= v; }
+  return s;
+}
+
+type Phase = 'idle' | 'intro' | 'rest' | 'spawn' | 'clear';
+
+export class Director {
+  wave = 0;
+  act = 1;
+  phase: Phase = 'idle';
+  t = 0;
+  private groupT = 0;
+  queue: string[] = [];
+  mut: Record<string, number> = {};
+  /** Dernière mutation tirée, pour l'affichage. */
+  last: { name: string; text: string } | null = null;
+  private lastId = '';
+
+  reset(): void {
+    this.wave = 0;
+    this.act = 1;
+    this.phase = 'idle';
+    this.queue = [];
+    this.mut = {};
+    this.last = null;
+    this.lastId = '';
+  }
+
+  level(id: string): number {
+    return this.mut[id] ?? 0;
+  }
+
+  /** Palier visuel des ennemis : leur teinte change à chaque acte. */
+  tier(): number {
+    return this.act - 1;
+  }
+
+  hpMul(): number {
+    const w = this.wave - 1;
+    return (1 + 0.09 * w + 0.004 * w * w) * (1 + 0.18 * this.level('armored'));
+  }
+  dmgMul(): number {
+    return (1 + 0.045 * (this.wave - 1)) * (1 + 0.12 * this.level('fierce'));
+  }
+  speedMul(): number {
+    return 1 + 0.08 * this.level('swift');
+  }
+
+  isBossWave(): boolean {
+    return this.wave > 0 && this.wave % 5 === 0;
+  }
+
+  /** Annonce l'acte puis lance la première vague. */
+  beginAct(g: Game): void {
+    this.phase = 'intro';
+    this.t = 2.6;
+    const b = g.world.biome;
+    g.ui.banner({ kicker: `ACTE ${roman(this.act)}`, title: b.name, kanji: b.kanji, lines: [], kind: 'act' });
+    g.audio.sfx('start');
+  }
+
+  rest(t: number): void {
+    this.phase = 'rest';
+    this.t = t;
+  }
+
+  private startWave(g: Game): void {
+    this.wave++;
+    const w = this.wave;
+    const boss = this.isBossWave();
+    const lines: string[] = [];
+
+    // Évolution : une mutation de plus à chaque vague.
+    this.last = null;
+    if (w >= 2) {
+      // Jamais deux fois de suite la même, et les moins avancées sont favorisées.
+      const pool = MUTATIONS.filter((m) => w >= m.from && this.level(m.id) < m.max && m.id !== this.lastId);
+      const weights = pool.map((m) => 1 / (1 + this.level(m.id)));
+      let t = g.rng.next() * weights.reduce((a, b) => a + b, 0);
+      let k = 0;
+      while (k < pool.length - 1 && t > weights[k]) t -= weights[k++];
+      const m = pool[k];
+      this.lastId = m.id;
+      const l = (this.mut[m.id] = this.level(m.id) + 1);
+      this.last = { name: `${m.name} ${roman(l)}`, text: m.text(l) };
+      lines.push(`Évolution · ${this.last.name} — ${this.last.text}`);
+    }
+    g.haste = 1 + 0.1 * this.level('haste');
+
+    const unlocked = Object.values(ENEMIES).filter((d) => !d.boss && d.unlock <= w);
+    const fresh = unlocked.find((d) => d.unlock === w);
+    if (fresh) lines.push(`Nouvel ennemi · ${fresh.name}`);
+
+    // Chaque vague met en avant deux ou trois espèces : les vagues ne se ressemblent pas.
+    const shuffled = [...unlocked].sort(() => g.rng.next() - 0.5);
+    const featured: EnemyDef[] = shuffled.slice(0, Math.min(shuffled.length, w > 6 ? 3 : 2));
+    if (fresh && !featured.includes(fresh)) featured[0] = fresh;
+
+    let budget = (8 + 3.2 * w + 0.06 * w * w) * (1 + 0.15 * this.level('swarm'));
+    if (boss) budget *= 0.4;
+    const cheapest = featured.reduce((a, b) => (a.cost < b.cost ? a : b));
+    this.queue = [];
+    while (budget > 0.5 && this.queue.length < 90) {
+      let d = g.rng.pick(featured);
+      if (d.cost > budget + 0.5) d = cheapest;
+      this.queue.push(d.id);
+      budget -= d.cost;
+    }
+
+    let bossName = '';
+    if (boss) {
+      const id = BOSS_ORDER[(this.act - 1) % BOSS_ORDER.length];
+      this.queue.unshift(id);
+      bossName = ENEMIES[id].name;
+    }
+    this.phase = 'spawn';
+    this.groupT = 1.1;
+    if (boss) g.ui.banner({ kicker: `Gardien · Vague ${w}`, title: bossName, lines, kind: 'boss' });
+    else g.ui.banner({ kicker: g.world.biome.name, title: `Vague ${w}`, lines, kind: 'wave' });
+    g.audio.sfx(boss ? 'boss' : 'wave');
+  }
+
+  /** Ennemis restants (en file ou vivants). */
+  remaining(g: Game): number {
+    return this.queue.length + g.enemies.length;
+  }
+
+  update(g: Game, dt: number, rdt: number): void {
+    switch (this.phase) {
+      case 'intro':
+      case 'rest':
+        this.t -= rdt;
+        if (this.t <= 0) this.startWave(g);
+        break;
+      case 'spawn': {
+        const alive = g.enemies.length;
+        this.groupT -= dt;
+        const cap = Math.min(34, 9 + this.wave * 1.5);
+        if (this.queue.length && alive < cap && (alive <= 2 || this.groupT <= 0)) {
+          const n = Math.min(this.queue.length, 3 + Math.floor(this.wave / 2), 9, Math.ceil(cap - alive));
+          const base = g.rng.angle();
+          const surround = g.rng.chance(0.4);
+          for (let i = 0; i < n; i++) {
+            const id = this.queue.shift()!;
+            const def = ENEMIES[id];
+            let x = g.player.x;
+            let y = g.player.y;
+            for (let k = 0; k < 10; k++) {
+              const a = surround ? g.rng.angle() : base + g.rng.range(-0.8, 0.8);
+              const dist = def.boss ? 100 : g.rng.range(72, 124);
+              x = g.player.x + Math.cos(a) * dist;
+              y = g.player.y + Math.sin(a) * dist * 0.8;
+              if (!g.world.blocked(x, y, def.r + 3)) break;
+            }
+            g.spawnEnemy(id, x, y, i * 0.07);
+          }
+          this.groupT = Math.max(2.6, 6 - this.wave * 0.15);
+          g.audio.sfx('spawn');
+        }
+        if (!this.queue.length && alive === 0) {
+          this.phase = 'clear';
+          this.t = 1.5;
+          g.waveCleared();
+        }
+        break;
+      }
+      case 'clear':
+        this.t -= rdt;
+        if (this.t <= 0) {
+          this.phase = 'idle';
+          g.openCards();
+        }
+        break;
+      default:
+    }
+  }
+}

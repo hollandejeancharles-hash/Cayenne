@@ -1,0 +1,19 @@
+{
+  "name": "cayenne",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Cayenne — roguelite d'arène procédural infini en pixel art",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "build:single": "npm run build && node scripts/build-single.mjs",
+    "test": "node scripts/smoke.cjs"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

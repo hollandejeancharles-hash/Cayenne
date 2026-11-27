@@ -1,0 +1,205 @@
+// Rendu « HD-2D » : une scène pixel art basse résolution, agrandie au pixel près,
+// puis éclairée et auréolée en haute résolution (lumières douces, bloom, brume, vignette).
+
+import { ctxOf, makeCanvas, rgba } from './pixel';
+
+const LIGHT_DIV = 2; // la carte de lumière est calculée à demi-résolution logique
+const BLOOM_DIV = 3;
+
+export class Renderer {
+  canvas: HTMLCanvasElement;
+  d: CanvasRenderingContext2D;
+  sceneC = makeCanvas(2, 2);
+  s: CanvasRenderingContext2D = ctxOf(this.sceneC);
+  glowC = makeCanvas(2, 2);
+  g: CanvasRenderingContext2D = ctxOf(this.glowC);
+  lightC = makeCanvas(2, 2);
+  l: CanvasRenderingContext2D = ctxOf(this.lightC);
+  bloomC = makeCanvas(2, 2);
+  b: CanvasRenderingContext2D = ctxOf(this.bloomC);
+  vignetteC = makeCanvas(2, 2);
+
+  /** Taille logique visible (pixels du monde). */
+  vw = 480;
+  vh = 270;
+  scale = 4;
+  W = 0;
+  H = 0;
+  dpr = 1;
+  /** Coin haut-gauche de la caméra (monde, flottant). */
+  camX = 0;
+  camY = 0;
+  /** Partie entière utilisée pour dessiner la scène. */
+  ox = 0;
+  oy = 0;
+
+  private glowSprites = new Map<string, HTMLCanvasElement>();
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.d = canvas.getContext('2d', { alpha: false })!;
+    this.resize();
+  }
+
+  resize(): boolean {
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const W = Math.max(2, Math.round(rect.width * dpr));
+    const H = Math.max(2, Math.round(rect.height * dpr));
+    if (W === this.W && H === this.H) return false;
+    this.W = W;
+    this.H = H;
+    this.dpr = dpr;
+    this.canvas.width = W;
+    this.canvas.height = H;
+    // Échelle entière visant ~110 000 pixels logiques visibles (≈ 440 × 250) ;
+    // sur un petit écran on zoome davantage pour que Cayenne reste lisible.
+    const target = Math.min(rect.width, rect.height) < 520 ? 72000 : 110000;
+    this.scale = Math.max(1, Math.round(Math.sqrt((W * H) / target)));
+    this.vw = Math.ceil(W / this.scale);
+    this.vh = Math.ceil(H / this.scale);
+    for (const c of [this.sceneC, this.glowC]) {
+      c.width = this.vw + 1;
+      c.height = this.vh + 1;
+    }
+    this.lightC.width = Math.ceil(this.vw / LIGHT_DIV) + 1;
+    this.lightC.height = Math.ceil(this.vh / LIGHT_DIV) + 1;
+    this.bloomC.width = Math.ceil((this.vw + 1) / BLOOM_DIV);
+    this.bloomC.height = Math.ceil((this.vh + 1) / BLOOM_DIV);
+    this.s.imageSmoothingEnabled = false;
+    this.g.imageSmoothingEnabled = false;
+    this.buildVignette();
+    return true;
+  }
+
+  private buildVignette(): void {
+    const c = this.vignetteC;
+    c.width = Math.max(2, Math.round(this.W / 4));
+    c.height = Math.max(2, Math.round(this.H / 4));
+    const g = c.getContext('2d')!;
+    const cx = c.width / 2;
+    const cy = c.height / 2;
+    const r = Math.hypot(cx, cy);
+    const grad = g.createRadialGradient(cx, cy, r * 0.45, cx, cy, r);
+    grad.addColorStop(0, 'rgba(10,4,20,0)');
+    grad.addColorStop(0.7, 'rgba(10,4,20,0.28)');
+    grad.addColorStop(1, 'rgba(10,4,20,0.72)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, c.width, c.height);
+  }
+
+  private glowSprite(color: string): HTMLCanvasElement {
+    let c = this.glowSprites.get(color);
+    if (c) return c;
+    c = makeCanvas(64, 64);
+    const g = c.getContext('2d')!;
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, rgba(color, 1));
+    grad.addColorStop(0.25, rgba(color, 0.62));
+    grad.addColorStop(0.6, rgba(color, 0.2));
+    grad.addColorStop(1, rgba(color, 0));
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    this.glowSprites.set(color, c);
+    return c;
+  }
+
+  /** Prépare une image : fixe la caméra et vide les calques. */
+  begin(camX: number, camY: number, ambient: string): void {
+    this.camX = camX;
+    this.camY = camY;
+    this.ox = Math.floor(camX);
+    this.oy = Math.floor(camY);
+    const { s, g, l } = this;
+    s.setTransform(1, 0, 0, 1, 0, 0);
+    s.globalAlpha = 1;
+    s.globalCompositeOperation = 'source-over';
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, this.glowC.width, this.glowC.height);
+    g.globalCompositeOperation = 'lighter';
+    s.setTransform(1, 0, 0, 1, -this.ox, -this.oy);
+    g.setTransform(1, 0, 0, 1, -this.ox, -this.oy);
+    l.setTransform(1, 0, 0, 1, 0, 0);
+    l.globalCompositeOperation = 'source-over';
+    l.globalAlpha = 1;
+    l.fillStyle = ambient;
+    l.fillRect(0, 0, this.lightC.width, this.lightC.height);
+    l.globalCompositeOperation = 'lighter';
+  }
+
+  /** Lumière douce (coordonnées monde) : rend sa couleur à la scène assombrie. */
+  light(wx: number, wy: number, radius: number, color: string, intensity = 1): void {
+    const x = (wx - this.camX) / LIGHT_DIV;
+    const y = (wy - this.camY) / LIGHT_DIV;
+    const r = radius / LIGHT_DIV;
+    if (x + r < 0 || y + r < 0 || x - r > this.lightC.width || y - r > this.lightC.height) return;
+    this.l.globalAlpha = Math.min(1, intensity);
+    this.l.drawImage(this.glowSprite(color), x - r, y - r, r * 2, r * 2);
+  }
+
+  /** Halo additif (coordonnées monde) : c'est lui qui déborde en bloom. */
+  glow(wx: number, wy: number, radius: number, color: string, intensity = 1): void {
+    this.g.globalAlpha = Math.min(1, intensity);
+    this.g.drawImage(this.glowSprite(color), wx - radius, wy - radius, radius * 2, radius * 2);
+    this.g.globalAlpha = 1;
+  }
+
+  /** Assemble la scène, la lumière et le bloom sur le canvas d'affichage. */
+  compose(): void {
+    const { d, scale } = this;
+    const fx = Math.round((this.camX - this.ox) * scale);
+    const fy = Math.round((this.camY - this.oy) * scale);
+    const sw = this.sceneC.width * scale;
+    const sh = this.sceneC.height * scale;
+    d.setTransform(1, 0, 0, 1, 0, 0);
+    d.globalAlpha = 1;
+    d.globalCompositeOperation = 'source-over';
+    d.imageSmoothingEnabled = false;
+    d.drawImage(this.sceneC, -fx, -fy, sw, sh);
+
+    d.imageSmoothingEnabled = true;
+    d.imageSmoothingQuality = 'high';
+    d.globalCompositeOperation = 'multiply';
+    d.drawImage(this.lightC, 0, 0, this.lightC.width * LIGHT_DIV * scale, this.lightC.height * LIGHT_DIV * scale);
+
+    const b = this.b;
+    b.setTransform(1, 0, 0, 1, 0, 0);
+    b.globalCompositeOperation = 'copy';
+    b.imageSmoothingEnabled = true;
+    b.drawImage(this.glowC, 0, 0, this.bloomC.width, this.bloomC.height);
+
+    d.globalCompositeOperation = 'lighter';
+    d.globalAlpha = 0.5;
+    d.drawImage(this.glowC, -fx, -fy, sw, sh);
+    d.globalAlpha = 0.8;
+    d.drawImage(this.bloomC, -fx, -fy, sw, sh);
+    d.globalAlpha = 1;
+    d.globalCompositeOperation = 'source-over';
+  }
+
+  /** Brume d'horizon + vignette, par-dessus tout le reste. */
+  finish(fog: string): void {
+    const { d, W, H } = this;
+    d.setTransform(1, 0, 0, 1, 0, 0);
+    d.globalCompositeOperation = 'source-over';
+    const grad = d.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, rgba(fog, 0.3));
+    grad.addColorStop(0.3, rgba(fog, 0));
+    grad.addColorStop(0.78, rgba(fog, 0));
+    grad.addColorStop(1, rgba(fog, 0.16));
+    d.fillStyle = grad;
+    d.fillRect(0, 0, W, H);
+    d.imageSmoothingEnabled = true;
+    d.drawImage(this.vignetteC, 0, 0, W, H);
+  }
+
+  /** Monde → pixels écran. */
+  sx(wx: number): number {
+    return (wx - this.camX) * this.scale;
+  }
+  sy(wy: number): number {
+    return (wy - this.camY) * this.scale;
+  }
+}

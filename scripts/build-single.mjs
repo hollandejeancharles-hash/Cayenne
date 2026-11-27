@@ -1,0 +1,28 @@
+// Assemble le build Vite en un seul fichier jouable (CSS et JS en ligne).
+//   dist/cayenne.html           page autonome, à ouvrir ou à partager telle quelle
+//   dist/cayenne.fragment.html  même contenu sans <html>/<head>/<body>, pour les hôtes
+//                               qui fournissent leur propre squelette de page
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+const html = readFileSync(join(dist, 'index.html'), 'utf8');
+
+const cssHref = html.match(/<link rel="stylesheet"[^>]*href="\.\/(assets\/[^"]+\.css)"/)?.[1];
+const jsSrc = html.match(/<script type="module"[^>]*src="\.\/(assets\/[^"]+\.js)"/)?.[1];
+const fonts = html.match(/<link rel="stylesheet" href="(https:\/\/fonts\.googleapis\.com[^"]+)"/)?.[1];
+if (!cssHref || !jsSrc || !fonts) throw new Error('build-single : index.html inattendu, lancez d\'abord `npm run build`.');
+
+const css = readFileSync(join(dist, cssHref), 'utf8');
+const js = readFileSync(join(dist, jsSrc), 'utf8').replace(/<\/script/gi, '<\\/script');
+
+const body = `<div id="app"></div>\n<script type="module">\n${js}\n</script>`;
+const head = `<title>Cayenne</title>\n<link rel="stylesheet" href="${fonts}">\n<style>\n${css}\n</style>`;
+
+writeFileSync(
+  join(dist, 'cayenne.html'),
+  `<!doctype html>\n<html lang="fr">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">\n${head}\n</head>\n<body>\n${body}\n</body>\n</html>\n`,
+);
+writeFileSync(join(dist, 'cayenne.fragment.html'), `<title>Cayenne</title>\n<meta name="claude:viewport-fit-sides" content="cover">\n${head.replace('<title>Cayenne</title>\n', '')}\n${body}\n`);
+console.log(`cayenne.html : ${((css.length + js.length) / 1024).toFixed(0)} Ko (CSS + JS en ligne)`);

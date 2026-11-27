@@ -1,0 +1,100 @@
+// Test de fumée : joue le début d'une partie dans Chromium sans écran et vérifie
+// l'enchaînement titre → vague → cartes → vague suivante, sans aucune erreur.
+// Prérequis : `npm run build` et Playwright disponible (préinstallé dans l'environnement cloud).
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+
+let chromium;
+try {
+  ({ chromium } = require('playwright'));
+} catch {
+  console.error('Playwright est introuvable. Installez-le (`npm i -D playwright && npx playwright install chromium`) ou lancez ce test dans l\'environnement cloud.');
+  process.exit(2);
+}
+
+const dist = path.join(__dirname, '..', 'dist');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
+
+function serve() {
+  return new Promise((resolve) => {
+    const srv = http
+      .createServer((req, res) => {
+        const rel = decodeURIComponent(req.url.split('?')[0]);
+        const file = path.join(dist, rel === '/' ? 'index.html' : rel);
+        if (!file.startsWith(dist) || !fs.existsSync(file)) {
+          res.writeHead(404);
+          return res.end();
+        }
+        res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
+        fs.createReadStream(file).pipe(res);
+      })
+      .listen(0, () => resolve(srv));
+  });
+}
+
+(async () => {
+  if (!fs.existsSync(path.join(dist, 'index.html'))) {
+    console.error('dist/ est absent : lancez `npm run build` avant le test.');
+    process.exit(2);
+  }
+  const srv = await serve();
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(`erreur : ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.text().includes('[art]')) problems.push(`console : ${m.text()}`);
+  });
+  const state = () =>
+    page.evaluate(() => {
+      const g = window.__cayenne;
+      return { state: g.state, wave: g.director.wave, enemies: g.enemies.length, hp: g.player.hp, powers: Object.keys(g.player.powers).length };
+    });
+  const check = (ok, label) => {
+    console.log(`${ok ? '✓' : '✗'} ${label}`);
+    if (!ok) problems.push(label);
+  };
+
+  await page.goto(`http://localhost:${srv.address().port}/`);
+  await page.waitForFunction(() => !!window.__cayenne);
+  check((await state()).state === 'title', "l'écran titre s'affiche");
+
+  await page.click('#btn-start');
+  await page.waitForFunction(() => window.__cayenne.director.wave === 1 && window.__cayenne.enemies.length > 0, null, { timeout: 15000 });
+  check(true, 'la vague 1 fait apparaître des ennemis');
+
+  // Quelques coups dans le vide, une ruée, une salve : rien ne doit planter.
+  await page.mouse.move(900, 300);
+  await page.mouse.down();
+  await page.keyboard.down('KeyD');
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Space');
+  await page.mouse.click(900, 300, { button: 'right' });
+  await page.keyboard.up('KeyD');
+  await page.mouse.up();
+
+  await page.evaluate(() => {
+    const g = window.__cayenne;
+    g.director.queue = [];
+    for (const e of [...g.enemies]) g.killEnemy(e, true);
+  });
+  await page.waitForFunction(() => window.__cayenne.state === 'cards', null, { timeout: 10000 });
+  check((await page.locator('.card').count()) === 3, 'trois cartes sont proposées en fin de vague');
+
+  await page.click('.card:nth-child(2)');
+  await page.waitForFunction(() => window.__cayenne.director.wave === 2, null, { timeout: 10000 });
+  const s = await state();
+  check(s.state === 'play' && s.powers === 1, 'la carte choisie est acquise et la vague 2 démarre');
+
+  await browser.close();
+  srv.close();
+  if (problems.length) {
+    console.error('\nÉchec :\n- ' + problems.join('\n- '));
+    process.exit(1);
+  }
+  console.log('\nTest de fumée réussi.');
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
