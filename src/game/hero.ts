@@ -15,39 +15,40 @@ export type Anim = 'idle' | 'run' | 'slash' | 'heavy' | 'thrust' | 'dash' | 'aki
 // ── Têtes (16 × 11), mèches (16 × 2) et bustes (16 × 7), personnage tourné vers la droite ──
 
 const HEADS: Record<View, string[]> = {
+  // Chevelure en bataille : un épi au sommet, une mèche qui tombe entre les yeux.
   front: [
-    '.....oooooo.....',
-    '...ooGGLLGGoo...',
+    '......oGGo......',
+    '...oooGLLGooo...',
     '..oGGGLLLGGGGo..',
-    '.oGGGLLGGGGGGGo.',
-    '.oGGGGGGGGGGGGo.',
-    '.oGGgGGGGGGgGGo.',
-    '.oGgGsGGGGsGgGo.',
-    '.oGgseesseesgGo.',
+    '.oGGLLGGGGGGGGo.',
+    '.oGGGGGgGGGGGGo.',
+    '.oGGgGGGgGGgGGo.',
+    '.oGgGsGGgGsGgGo.',
+    '.oGgseeGseesgGo.',
     '.oGgsrrssrrsgGo.',
     '.oGgssssssssgGo.',
     '.oGGossSSssoGGo.',
   ],
   front34: [
-    '.....oooooo.....',
-    '...ooGLLLGGoo...',
-    '..oGGLLGGGGGGo..',
-    '.oGGLGGGGGGGGGo.',
-    '.oGGGGGGGGGGGGo.',
-    '.oGgGGGgGGGgGGo.',
-    '.oGggGsGGssGsGo.',
-    '.oGggseesseesGo.',
+    '.......oGGo.....',
+    '...ooooGLLGoo...',
+    '..oGGLLLGGGGGo..',
+    '.oGGLLGGGGGGGGo.',
+    '.oGGGGGGgGGGGGo.',
+    '.oGgGGGgGgGgGGo.',
+    '.oGggGsGGgsGsGo.',
+    '.oGggseeGseesGo.',
     '.oGggsrrssrrsGo.',
     '.oGggsssssssSgo.',
     '.oGGgosssSssoGo.',
   ],
   side: [
-    '.....oooooo.....',
+    '.......oGGo.....',
     '...ooGLLLGGoo...',
-    '..oGGLLGGGGGGo..',
-    '.oGGLGGGGGGGGGo.',
-    '.oGGGGGGGGGGGGo.',
-    '.oGgGGGGGGGGGgo.',
+    '..oGGLLLGGGGGo..',
+    '.oGGLLGGGGGGGGo.',
+    '.oGGGGGgGGGGGGo.',
+    '.oGgGGGGgGGGGgo.',
     '.oGggGGGGGssGso.',
     '.oGgggGGGseesso.',
     '.oGgggGGGsrrsso.',
@@ -55,27 +56,27 @@ const HEADS: Record<View, string[]> = {
     '.oGGggGgosssso..',
   ],
   back34: [
-    '.....oooooo.....',
-    '...ooGGLLGGoo...',
+    '......oGGo......',
+    '...oooGLLGooo...',
     '..oGGGLLLGGGGo..',
-    '.oGGGLLGGGGGGGo.',
-    '.oGGGLGGGGGGGGo.',
-    '.oGGGGGGGGGGGGo.',
-    '.oGGGGGGgGGGGso.',
-    '.oGgGGGgGGGGgso.',
+    '.oGGLLLGGGGGGGo.',
+    '.oGGGLGGgGGGGGo.',
+    '.oGGGGGgGGGgGGo.',
+    '.oGGgGGGgGGGGso.',
+    '.oGgGGGgGGgGgso.',
     '.oGgGGggGGGgGso.',
     '.oGggGgGGgGggo..',
     '.oGggggGgggGgo..',
   ],
   back: [
-    '.....oooooo.....',
-    '...ooGGLLGGoo...',
+    '......oGGo......',
+    '...oooGLLGooo...',
     '..oGGGLLLGGGGo..',
-    '.oGGGLLGGGGGGGo.',
-    '.oGGGLGGGGGGGGo.',
-    '.oGGGGGGGGGGGGo.',
-    '.oGGGGGGgGGGGgo.',
-    '.oGgGGGgGGGGggo.',
+    '.oGGLLLGGGGGGGo.',
+    '.oGGGLGGgGGGGGo.',
+    '.oGGGGGgGGGgGGo.',
+    '.oGGgGGGgGGGGgo.',
+    '.oGgGGGgGGgGggo.',
     '.oGgGGggGGGgGgo.',
     '.oGggGgGGgGgggo.',
     '.oGggggGgggGggo.',
@@ -84,8 +85,8 @@ const HEADS: Record<View, string[]> = {
 
 /** Lignes 7 et 8 de la tête : yeux clos, puis sourcils froncés pendant un coup. */
 const EYES: Partial<Record<View, Record<'blink' | 'fierce', [string, string]>>> = {
-  front: { blink: ['.oGgssssssssgGo.', '.oGgseesseesgGo.'], fierce: ['.oGgsoesseosgGo.', '.oGgsrrssrrsgGo.'] },
-  front34: { blink: ['.oGggssssssssGo.', '.oGggseesseesGo.'], fierce: ['.oGggsoessoesGo.', '.oGggsrrssrrsGo.'] },
+  front: { blink: ['.oGgsssGssssgGo.', '.oGgseesseesgGo.'], fierce: ['.oGgsoeGseosgGo.', '.oGgsrrssrrsgGo.'] },
+  front34: { blink: ['.oGggsssGssssGo.', '.oGggseesseesGo.'], fierce: ['.oGggsoeGsoesGo.', '.oGggsrrssrrsGo.'] },
   side: { blink: ['.oGgggGGGssssso.', '.oGgggGGGseesso.'], fierce: ['.oGgggGGGsoesso.', '.oGgggGGGsrrsso.'] },
 };
 
@@ -97,12 +98,13 @@ const TIPS: Record<View, string[]> = {
   back: ['.oGgGgggGggGggo.', '..ogogGgogGgoo..'],
 };
 
-const TORSO_FRONT34 = ['......oRRRRo....', '.....oCRRRRdo...', '....oCCCyCCCo...', '....oDCCyCCco...', '....oCCCyCCco...', '....oCCCyCcco...', '....oCCcoCCco...'];
-const TORSO_BACK = ['......oRRRRo....', '.....oCRRRdCo...', '....oCCCCCCCo...', '....oDCCcCCco...', '....oCCCcCCco...', '....oCCCcCcco...', '....oCCCcCcco...'];
+// Manteau nuit à col doré ; une sangle de cuir barre le buste, un oiseau d'or épinglé dessus.
+const TORSO_FRONT = ['.....oRRRRRo....', '....oyRRRRRyo...', '....oCtCCCCCo...', '....oDCyCCCco...', '....oCCCtCCco...', '....oCCCCtcco...', '....oCCcoCtco...'];
+const TORSO_BACK = ['......oRRRRo....', '.....oyRRRdyo...', '....oCCCCtCCo...', '....oDCCtCCco...', '....oCCtcCCco...', '....oCtCcCcco...', '....oCCCcCcco...'];
 const TORSOS: Record<View, string[]> = {
-  front: ['.....oRRRRRo....', '....oCRRRRRCo...', '....oCCCyCCCo...', '....oDCCyCCco...', '....oCCCyCCco...', '....oCCCyCcco...', '....oCCcoCCco...'],
-  front34: TORSO_FRONT34,
-  side: ['......oRRRo.....', '.....oRRRRdo....', '.....oCCCCyo....', '.....oDCCCyo....', '.....oCCCCyo....', '.....oCCCcco....', '.....oCCccco....'],
+  front: TORSO_FRONT,
+  front34: ['......oRRRRo....', '.....oyRRRRdo...', '....oCtCCCCCo...', '....oDCyCCCco...', '....oCCCtCCco...', '....oCCCCtcco...', '....oCCcoCtco...'],
+  side: ['......oRRRo.....', '.....oRRRRdo....', '.....oCtCCyo....', '.....oDCyCyo....', '.....oCCCtyo....', '.....oCCCcco....', '.....oCCccco....'],
   back34: TORSO_BACK,
   back: TORSO_BACK,
 };

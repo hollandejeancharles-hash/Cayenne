@@ -36,6 +36,12 @@ Les douze illustrations de Cayenne affichées pendant les dialogues (`src/assets
 ont été fournies par Mothzr, sous forme de deux planches d'expressions découpées par
 `scripts/portraits.py`.
 
+## Cinématique d'ouverture
+
+Composée avec [Remotion](https://www.remotion.dev/) à partir des illustrations de Cayenne, des
+sprites du pack Ninja Adventure et de décors relevés dans le jeu. Les polices nécessaires au
+rendu sont copiées dans `cinematic/public/fonts/` (SIL Open Font License, voir ci-dessous).
+
 ## Polices
 
 [Jersey 15, Jersey 25](https://fonts.google.com/specimen/Jersey+25) (Sarah Cadigan-Fried) et

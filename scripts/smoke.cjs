@@ -1,5 +1,5 @@
 // Test de fumée : joue le début d'une partie dans Chromium sans écran et vérifie
-// l'enchaînement titre → prologue → vague → cartes → vague suivante → gardien, sans aucune erreur.
+// l'enchaînement titre → cinématique → vague → cartes → vague suivante → gardien, sans aucune erreur.
 // Prérequis : `npm run build` et Playwright disponible (préinstallé dans l'environnement cloud).
 const http = require('node:http');
 const fs = require('node:fs');
@@ -14,7 +14,7 @@ try {
 }
 
 const dist = path.join(__dirname, '..', 'dist');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.mp4': 'video/mp4', '.ogg': 'audio/ogg', '.wav': 'audio/wav' };
 
 function serve() {
   return new Promise((resolve) => {
@@ -26,8 +26,19 @@ function serve() {
           res.writeHead(404);
           return res.end();
         }
-        res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
-        fs.createReadStream(file).pipe(res);
+        // Les navigateurs lisent la vidéo par morceaux : le serveur doit honorer « Range ».
+        const size = fs.statSync(file).size;
+        const type = TYPES[path.extname(file)] || 'application/octet-stream';
+        const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
+        if (range) {
+          const a = +range[1];
+          const b = range[2] ? +range[2] : size - 1;
+          res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${a}-${b}/${size}`, 'accept-ranges': 'bytes', 'content-length': b - a + 1 });
+          fs.createReadStream(file, { start: a, end: b }).pipe(res);
+        } else {
+          res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': size });
+          fs.createReadStream(file).pipe(res);
+        }
       })
       .listen(0, () => resolve(srv));
   });
@@ -60,19 +71,37 @@ function serve() {
   await page.waitForFunction(() => !!window.__cayenne);
   check((await state()).state === 'title', "l'écran titre s'affiche");
 
-  // Première partie : le prologue s'ouvre, la narration s'écrit, Entrée enchaîne, Échap rend la main.
+  // Première partie : la cinématique vidéo s'ouvre ; Entrée saute une scène, Échap rend la main.
+  // Si le navigateur ne peut pas lire la vidéo, le prologue animé par le moteur prend le relais.
   await page.click('#btn-start');
-  await page.waitForFunction(() => window.__cayenne.state === 'cine' && !window.__cayenne.cine.busy, null, { timeout: 15000 });
-  check(await page.isVisible('#cine'), "la première partie s'ouvre sur le prologue");
-  await page.waitForFunction(() => document.querySelector('#cine-text').textContent.length > 0);
-  await page.keyboard.press('Enter');
-  check(!(await page.evaluate(() => window.__cayenne.ui.cineTyping())), 'Entrée achève la narration en cours');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__cayenne.cine && window.__cayenne.cine.i === 1 && !window.__cayenne.cine.busy, null, { timeout: 15000 });
-  check(true, 'Entrée passe au tableau suivant');
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__cayenne.state === 'play' && !window.__cayenne.cine, null, { timeout: 15000 });
-  check(await page.isHidden('#cine'), 'Échap passe le prologue et lance la partie');
+  await page.waitForFunction(
+    () => {
+      const g = window.__cayenne;
+      return (g.state === 'movie' && document.querySelector('#movie-video').currentTime > 0.5) || (g.state === 'cine' && !g.cine.busy);
+    },
+    null,
+    { timeout: 25000 },
+  );
+  if ((await state()).state === 'movie') {
+    check(await page.isVisible('#movie'), "la première partie s'ouvre sur la cinématique vidéo");
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('#movie-video').currentTime >= 7, null, { timeout: 10000 });
+    check(true, 'Entrée saute à la scène suivante');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.__cayenne.state === 'play', null, { timeout: 15000 });
+    check(await page.isHidden('#movie'), 'Échap passe la cinématique et lance la partie');
+  } else {
+    check(await page.isVisible('#cine'), "sans vidéo lisible, la première partie s'ouvre sur le prologue animé");
+    await page.waitForFunction(() => document.querySelector('#cine-text').textContent.length > 0);
+    await page.keyboard.press('Enter');
+    check(!(await page.evaluate(() => window.__cayenne.ui.cineTyping())), 'Entrée achève la narration en cours');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.__cayenne.cine && window.__cayenne.cine.i === 1 && !window.__cayenne.cine.busy, null, { timeout: 15000 });
+    check(true, 'Entrée passe au tableau suivant');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.__cayenne.state === 'play' && !window.__cayenne.cine, null, { timeout: 15000 });
+    check(await page.isHidden('#cine'), 'Échap passe le prologue et lance la partie');
+  }
 
   await page.waitForFunction(() => window.__cayenne.director.wave === 1 && window.__cayenne.enemies.length > 0, null, { timeout: 15000 });
   check(true, 'la vague 1 fait apparaître des ennemis');

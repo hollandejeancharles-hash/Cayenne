@@ -2,6 +2,7 @@
 // gardiens, mémoire de chaque terre, et l'interlude qui explique pourquoi le monde recommence.
 // Les tableaux sont joués par le moteur du jeu lui-même (mêmes biomes, mêmes créatures).
 
+import type { Sfx } from '../core/audio';
 import { TAU } from '../core/rng';
 import type { Enemy } from './enemies';
 import type { Game } from './game';
@@ -9,6 +10,42 @@ import type { Mood } from './portrait';
 
 /** Nom affiché au générique sous « Un jeu de » ; laissé vide, le carton n'apparaît pas. */
 export const AUTHOR = 'Mothzr';
+
+/** Son du jeu calé sur la cinématique vidéo : bruitage, ou changement de musique. */
+export interface MovieCue {
+  t: number;
+  sfx?: Sfx;
+  music?: string | null;
+  calm?: boolean;
+}
+
+/** Cinématique vidéo d'ouverture (projet Remotion dans `cinematic/`). La vidéo est muette :
+ * c'est le jeu qui joue la musique et les bruitages, aux instants ci-dessous.
+ * À garder en phase avec `SCENES` dans `cinematic/src/Intro.tsx`. */
+export const MOVIE: { chapters: number[]; cues: MovieCue[] } = {
+  // Début de chaque scène, en secondes : le Jardin, les gardiens, la Fadeur, la graine,
+  // Cayenne, ses armes, le serment.
+  chapters: [0, 7, 15, 24, 30, 39, 48],
+  cues: [
+    { t: 0, music: 'title', calm: true },
+    { t: 15.3, sfx: 'boss' },
+    { t: 19, sfx: 'impact' },
+    { t: 19, music: 'castle', calm: true },
+    { t: 24, music: null },
+    { t: 29.7, sfx: 'special' },
+    { t: 30, music: 'fight' },
+    { t: 31.3, sfx: 'impact' },
+    { t: 34.3, sfx: 'crit' },
+    { t: 36.5, sfx: 'crit' },
+    { t: 39.9, sfx: 'slash3' },
+    { t: 41.6, sfx: 'gun' },
+    { t: 41.8, sfx: 'gun' },
+    { t: 42, sfx: 'gun' },
+    { t: 43.4, sfx: 'pick' },
+    { t: 51.2, sfx: 'impact' },
+    { t: 51.3, sfx: 'clear' },
+  ],
+};
 
 /** Une réplique : `who` vaut « cayenne » ou l'identifiant d'un gardien. */
 export interface Line {

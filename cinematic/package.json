@@ -1,0 +1,23 @@
+{
+  "name": "cayenne-cinematic",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Cinématique d'ouverture de Cayenne, composée avec Remotion et rendue en vidéo",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "stills": "node stills.mjs",
+    "master": "remotion render src/index.ts Intro out/master.mp4 --crf=16",
+    "encode": "ffmpeg -v error -y -i out/master.mp4 -an -c:v libx264 -preset veryslow -tune animation -crf 26 -pix_fmt yuv420p -movflags +faststart ../src/assets/video/intro.mp4",
+    "render": "npm run master && npm run encode"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.547",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.547"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.12",
+    "typescript": "5.6.3"
+  }
+}

@@ -191,6 +191,10 @@ const TEMPLATE = `
     <button id="btn-talk-skip" type="button" class="cine-skip">Passer <kbd>Échap</kbd></button>
   </section>
   <div id="speed" aria-hidden="true"></div>
+  <section id="movie" hidden>
+    <video id="movie-video" playsinline preload="auto" disablepictureinpicture></video>
+    <button id="btn-movie-skip" type="button" class="cine-skip">Passer <kbd>Échap</kbd></button>
+  </section>
 
   <div id="vfx"></div>
   <div id="fade"></div>
@@ -242,6 +246,12 @@ export class UI {
     click('btn-story', () => this.story());
     this.$('cine').addEventListener('click', () => game.storyAdvance());
     this.$('talk').addEventListener('click', () => (game.state === 'cine' ? game.storyAdvance() : game.talkAdvance()));
+    this.$('movie').addEventListener('click', () => game.movieNext());
+    this.$('btn-movie-skip').addEventListener('click', (e) => {
+      e.stopPropagation();
+      (e.currentTarget as HTMLElement).blur();
+      game.movieEnd();
+    });
     this.$('btn-talk-skip').addEventListener('click', (e) => {
       e.stopPropagation();
       (e.currentTarget as HTMLElement).blur();
@@ -279,9 +289,9 @@ export class UI {
   start(): void {
     const g = this.game;
     const st = g.state;
-    if ((st !== 'title' && st !== 'over') || g.cine) return;
+    if ((st !== 'title' && st !== 'over') || g.opening) return;
     this.audio.init();
-    // La toute première partie s'ouvre sur le prologue et le générique.
+    // La toute première partie s'ouvre sur la cinématique d'histoire.
     if (st === 'title' && g.storyPending) g.playOpening(() => g.newRun());
     else g.newRun();
   }
@@ -289,7 +299,7 @@ export class UI {
   /** Rejoue le prologue et le générique depuis l'écran titre. */
   story(): void {
     const g = this.game;
-    if (g.state !== 'title' || g.cine) return;
+    if (g.state !== 'title' || g.opening) return;
     this.audio.init();
     g.playOpening(() => g.toTitle());
   }
@@ -301,9 +311,9 @@ export class UI {
   }
 
   /** Affiche l'écran demandé et masque les autres. */
-  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk'): void {
-    for (const id of ['title', 'cards', 'pause', 'over', 'cine']) this.$(id).hidden = id !== name;
-    this.$('hud').hidden = name === 'title' || name === 'cine';
+  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'movie'): void {
+    for (const id of ['title', 'cards', 'pause', 'over', 'cine', 'movie']) this.$(id).hidden = id !== name;
+    this.$('hud').hidden = name === 'title' || name === 'cine' || name === 'movie';
     if (name === 'cine' || name === 'talk') this.$('banner').hidden = true;
     // Le dialogue garde sa boîte fermée tant qu'aucune réplique n'est posée.
     const talk = this.$('talk');
@@ -628,6 +638,45 @@ export class UI {
     const w = this.root.clientWidth;
     const ps = Math.max(2, Math.min(6, Math.floor((h * 0.24) / 38), Math.floor((w * 0.3) / 38)));
     this.$('talk').style.setProperty('--ps', String(ps));
+  }
+
+  // ── Cinématique vidéo ─────────────────────────────────────────────────────
+
+  /** Lance la vidéo ; `done(true)` à la fin, `done(false)` si elle n'a pas pu être lue. */
+  movie(url: string, done: (played: boolean) => void): void {
+    const v = this.$<HTMLVideoElement>('movie-video');
+    let settled = false;
+    const finish = (played: boolean): void => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      v.onended = v.onerror = null;
+      done(played);
+    };
+    // Fichier absent, format refusé, lecture bloquée : on n'attend pas indéfiniment.
+    const timer = window.setTimeout(() => v.currentTime < 0.05 && finish(false), 6000);
+    v.onended = () => finish(true);
+    v.onerror = () => finish(false);
+    v.muted = true; // la vidéo est muette : le son vient du jeu
+    v.src = url;
+    v.play().catch(() => finish(false));
+  }
+
+  movieTime(): number {
+    return this.$<HTMLVideoElement>('movie-video').currentTime;
+  }
+
+  movieSeek(t: number): void {
+    this.$<HTMLVideoElement>('movie-video').currentTime = t;
+  }
+
+  movieStop(): void {
+    const v = this.$<HTMLVideoElement>('movie-video');
+    v.onended = v.onerror = null;
+    v.pause();
+    v.removeAttribute('src');
+    v.load();
+    this.$('movie').hidden = true;
   }
 
   /** Bandes noires pendant le jeu (entrée d'un gardien, dialogue). */

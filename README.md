@@ -14,10 +14,13 @@ saveurs. Puis vint **la Fadeur** : une brume sans goût, affamée de tout ce qui
 des esprits des yōkai, et des gardiens ses chiens. Du Jardin, il ne resta qu'une graine de
 piment ; il en naquit un garçon aux yeux de braise. Une vague vaincue, une épice rendue.
 
-La première partie s'ouvre sur un **prologue** suivi du **générique**, joués par le moteur du
-jeu lui-même (`Entrée`, clic ou toucher pour avancer, `Échap` pour passer ; bouton « Histoire »
-de l'écran titre pour le revoir). En jeu, chaque terre rappelle ce qu'elle a perdu, et un
-interlude explique pourquoi le monde recommence après le Néant.
+La première partie s'ouvre sur une **cinématique d'histoire** d'environ une minute, composée en
+motion design avec [Remotion](https://www.remotion.dev/) (dossier `cinematic/`) et jouée en
+vidéo : `Entrée`, clic ou toucher pour sauter à la scène suivante, `Échap` pour passer ; bouton
+« Histoire » de l'écran titre pour la revoir. La vidéo est muette : le jeu joue la musique et
+les bruitages par-dessus. Si elle ne peut pas être lue, un prologue animé par le moteur du jeu
+prend le relais. En jeu, chaque terre rappelle ce qu'elle a perdu, et un interlude explique
+pourquoi le monde recommence après le Néant.
 
 Les **dialogues** se jouent face à face, comme dans Hades : le portrait illustré de Cayenne à
 gauche (douze expressions, dans `src/assets/portraits/`), celui du gardien à droite, celui qui
@@ -54,6 +57,13 @@ npm run build         # vérifie les types puis construit dist/
 npm run build:single  # + dist/cayenne.html : le jeu entier dans un seul fichier
 npm test              # test de fumée dans Chromium sans écran (Playwright requis)
 npm run sheet         # régénère docs/cayenne-sprites.png (après un build)
+
+# Cinématique (projet Remotion séparé, avec ses propres dépendances)
+node scripts/cinematic-assets.cjs        # décors et sprites relevés dans le jeu (après un build)
+cd cinematic && npm install
+npm run studio        # aperçu interactif
+npm run stills -- 150 990 1300           # images fixes de contrôle dans out/
+npm run render        # rendu puis compression vers src/assets/video/intro.mp4 (ffmpeg requis)
 npm run typecheck
 ```
 
@@ -105,7 +115,13 @@ src/assets/    planches de sprites, portraits de Cayenne, musiques et bruitages
 scripts/       extraction des assets, découpe des portraits, build en un fichier, test de
                fumée, planche de sprites
 docs/          planche de sprites de Cayenne
+cinematic/     cinématique d'ouverture : scènes Remotion (src/), décors, sprites et polices
+               (public/)
 ```
+
+Remotion est gratuit pour les particuliers et les petites équipes ; au-delà, il demande une
+licence d'entreprise (voir [remotion.dev/license](https://www.remotion.dev/license)). Là où
+Remotion ne peut pas télécharger son navigateur, indiquez-en un avec la variable `CHROME_PATH`.
 
 Pour ajouter une carte : une entrée dans `UPGRADES` (`src/game/upgrades.ts`), puis son effet
 dans `game.ts` via `this.lvl('identifiant')`. Pour un ennemi : une entrée dans `ENEMIES`

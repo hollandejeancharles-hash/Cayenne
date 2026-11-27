@@ -9,11 +9,12 @@ import { ctxOf, fromMap, hueShift, makeCanvas, OUTLINE, outlined, toSprite, type
 
 export const HERO_PAL: Palette = {
   o: OUTLINE,
-  g: '#167a4c',
-  G: '#2fc474',
-  L: '#96f5a8',
-  s: '#ffdfc4',
-  S: '#e8a686',
+  g: '#14673f',
+  G: '#2bb86a',
+  L: '#8ff0a6',
+  s: '#f7cfa6',
+  S: '#cf9068',
+  t: '#8a5630',
   e: '#7d0f2c',
   r: '#ff2848',
   C: '#3b3369',

@@ -13,7 +13,8 @@ import { Director } from './director';
 import { ENEMIES, look, type Enemy, type EnemyDef, type Shot, type Telegraph } from './enemies';
 import { HeroRig, type HeroState } from './hero';
 import { renderGame } from './render';
-import { echo, opening, pickTalk, type Cine, type Line, type Scene } from './story';
+import introUrl from '../assets/video/intro.mp4?url';
+import { MOVIE, echo, opening, pickTalk, type Cine, type Line, type Scene } from './story';
 import { rollChoices, type UpgradeDef } from './upgrades';
 import { biomeForAct, Kind, World, type Decor } from './world';
 
@@ -229,7 +230,7 @@ interface HitOpts {
   quiet?: boolean;
 }
 
-type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk';
+type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'movie';
 
 const BASE_DMG = 12;
 const BASE_SPEED = 92;
@@ -293,6 +294,12 @@ export class Game {
   freed: string | null = null;
   private freedPending = false;
   private storySeen = false;
+  /** Cinématique vidéo en cours : ce qu'il faut faire ensuite, prochain son à déclencher. */
+  private movieThen: (() => void) | null = null;
+  private movieCue = 0;
+  private movieEnding = false;
+  /** La vidéo n'a pas pu être lue : on retombe sur le prologue animé par le moteur. */
+  private movieFailed = false;
   /** Dialogue en cours (portraits, répliques). */
   talk: { lines: Line[]; i: number; wait: number; wide: { x: number; y: number; zoom: number } | null; then: () => void } | null = null;
   /** Portrait du gardien de l'acte, pour ses dialogues. */
@@ -541,7 +548,81 @@ export class Game {
     } catch {
       /* sans stockage, le prologue se rejouera à la prochaine visite */
     }
-    this.playStory(opening(), then);
+    if (this.headless) {
+      then();
+      return;
+    }
+    if (this.movieFailed) {
+      this.playStory(opening(), then);
+      return;
+    }
+    // La cinématique vidéo ; si elle ne peut pas être lue, le prologue animé prend le relais.
+    this.movieThen = then;
+    this.movieCue = 0;
+    this.movieEnding = false;
+    this.ui.fade(() => {
+      this.state = 'movie';
+      this.ui.screen('movie');
+      this.ui.movie(introUrl, (played) => {
+        if (this.state !== 'movie') return;
+        if (played) {
+          this.movieEnd();
+          return;
+        }
+        this.movieFailed = true;
+        this.movieThen = null;
+        this.ui.movieStop();
+        this.state = 'title';
+        this.ui.screen('title');
+        this.playStory(opening(), then);
+      });
+    });
+  }
+
+  /** Une ouverture (vidéo ou prologue animé) est en train de se lancer ou de se jouer. */
+  get opening(): boolean {
+    return !!this.cine || this.movieThen !== null;
+  }
+
+  /** Entrée, clic ou toucher pendant la vidéo : saute à la scène suivante. */
+  movieNext(): void {
+    if (this.state !== 'movie' || this.movieEnding) return;
+    const t = this.ui.movieTime();
+    const next = MOVIE.chapters.find((c) => c > t + 0.4);
+    if (next === undefined) {
+      this.movieEnd();
+      return;
+    }
+    // La musique de la scène visée, sans rejouer les bruitages sautés.
+    let music: (typeof MOVIE.cues)[number] | null = null;
+    while (this.movieCue < MOVIE.cues.length && MOVIE.cues[this.movieCue].t < next) {
+      const c = MOVIE.cues[this.movieCue++];
+      if (c.music !== undefined) music = c;
+    }
+    if (music) this.audio.music(music.music ?? null, !!music.calm);
+    this.ui.movieSeek(next);
+  }
+
+  /** Fin de la vidéo, ou Échap : fondu, puis la suite (partie ou écran titre). */
+  movieEnd(): void {
+    if (this.state !== 'movie' || this.movieEnding) return;
+    this.movieEnding = true;
+    this.ui.fade(() => {
+      const then = this.movieThen;
+      this.movieThen = null;
+      this.ui.movieStop();
+      this.state = 'title';
+      then?.();
+    });
+  }
+
+  private movieStep(): void {
+    const t = this.ui.movieTime();
+    while (this.movieCue < MOVIE.cues.length && MOVIE.cues[this.movieCue].t <= t) {
+      const c = MOVIE.cues[this.movieCue++];
+      if (c.sfx) this.audio.sfx(c.sfx);
+      if (c.music !== undefined) this.audio.music(c.music, !!c.calm);
+    }
   }
 
   playStory(scenes: Scene[], then: () => void): void {
@@ -681,6 +762,18 @@ export class Game {
       this.ui.cineEnd();
       c.then();
     });
+  }
+
+  /** Pose la caméra dans un biome vide, sans personnage : sert à relever des décors
+   * (`scripts/cinematic-assets.cjs`). `cx, cy` : centre de la clairière sans lieu remarquable. */
+  stage(act: number, seed: number, x: number, y: number, cx = x + 4000, cy = y + 4000): void {
+    this.clearField();
+    this.world.setBiome(biomeForAct(act), seed, cx, cy);
+    this.player.dead = true;
+    this.shot = { x, y, zoom: 1 };
+    this.cam.x = x;
+    this.cam.y = y;
+    this.gray = this.grayGoal = 0;
   }
 
   /** Figurant d'un tableau : une créature sans portail ni volonté, qui suit sa trajectoire. */
@@ -886,6 +979,9 @@ export class Game {
     } else if (this.state === 'talk') {
       if (inp.hit('Escape')) this.talkSkip();
       else if (inp.hit('Enter') || inp.dashPressed()) this.talkAdvance();
+    } else if (this.state === 'movie') {
+      if (inp.hit('Escape')) this.movieEnd();
+      else if (inp.hit('Enter') || inp.dashPressed()) this.movieNext();
     } else {
       if (inp.hit('Escape', 'KeyP')) this.togglePause();
       if ((this.state === 'title' || this.state === 'over') && inp.hit('Enter', 'Space')) this.ui.start();
@@ -912,6 +1008,8 @@ export class Game {
       this.cineStep(rdt);
     } else if (this.state === 'talk') {
       this.talkStep(rdt);
+    } else if (this.state === 'movie') {
+      this.movieStep();
     } else if (this.state === 'title') {
       p.anim += rdt;
       this.updateScarf(rdt);
@@ -946,7 +1044,7 @@ export class Game {
     this.zoomPunch *= Math.exp(-7 * rdt);
     this.gray += (this.grayGoal - this.gray) * (1 - Math.exp(-this.grayRate * rdt));
     this.ui.view(this.zoom + this.zoomPunch, this.gray);
-    if (!this.headless) renderGame(this);
+    if (!this.headless && this.state !== 'movie') renderGame(this);
     this.ui.sync(this);
     inp.endFrame();
   }

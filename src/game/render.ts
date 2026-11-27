@@ -700,6 +700,15 @@ function drawEnemy(g: Game, e: Enemy): void {
 function drawScarf(g: Game): void {
   const s = g.r.s;
   const sc = g.player.scarf;
+  // Second pan de l'écharpe : plus court, plus sombre, il flotte juste dessous.
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < 3; i++) {
+      const oa = 2 + Math.sin(g.clock * 6 + i) * 0.8;
+      const ob = 2 + Math.sin(g.clock * 6 + i + 1) * 0.8 + (i === 2 ? 1 : 0);
+      if (pass === 0) pxLine(s, sc[i].x - 1, sc[i].y + oa - 1, sc[i + 1].x - 1, sc[i + 1].y + ob - 1, OUTLINE, 3);
+      else pxLine(s, sc[i].x, sc[i].y + oa, sc[i + 1].x, sc[i + 1].y + ob, '#a51d3d', 1);
+    }
+  }
   // Contour sombre puis ruban piment
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < sc.length - 1; i++) {
