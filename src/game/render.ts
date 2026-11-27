@@ -1,11 +1,11 @@
-// Dessin d'une image : sol, décors et créatures triés en profondeur, effets,
-// puis la passe haute résolution (lumières, particules d'ambiance, chiffres de dégâts).
+// Dessin d'une image : sol, ombres, décors et créatures triés en profondeur, effets,
+// puis la passe haute résolution (lumières, météo du biome, chiffres de dégâts).
 
-import { drawSprite, makeCanvas, rgba, OUTLINE } from '../core/pixel';
+import { drawSprite, makeCanvas, OUTLINE, rgba, silhouette, type Sprite } from '../core/pixel';
 import { TAU } from '../core/rng';
 import type { Enemy } from './enemies';
 import type { Game, Slash } from './game';
-import type { Decor } from './world';
+import { Kind, type Decor } from './world';
 
 interface Mote {
   x: number;
@@ -16,7 +16,7 @@ interface Mote {
 }
 
 const motes: Mote[] = [];
-for (let i = 0; i < 56; i++) {
+for (let i = 0; i < 64; i++) {
   motes.push({ x: Math.random(), y: Math.random(), z: 0.4 + Math.random() * 0.9, ph: Math.random() * TAU, s: 0.6 + Math.random() * 0.8 });
 }
 
@@ -37,6 +37,8 @@ function softDot(color: string): HTMLCanvasElement {
   return c;
 }
 
+let cloudShade: HTMLCanvasElement | null = null;
+
 function pxLine(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, color: string, w = 1): void {
   const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
   g.fillStyle = color;
@@ -46,10 +48,23 @@ function pxLine(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number,
   }
 }
 
-function shadow(g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number): void {
+function oval(g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number): void {
   g.beginPath();
   g.ellipse(Math.round(x), Math.round(y), rx, ry, 0, 0, TAU);
   g.fill();
+}
+
+/** Dessine un sprite centré, éventuellement tourné (projectiles, effets). */
+function centered(g: CanvasRenderingContext2D, spr: Sprite, x: number, y: number, rot = 0, scale = 1): void {
+  if (!rot && scale === 1) {
+    g.drawImage(spr.img, Math.round(x - spr.w / 2), Math.round(y - spr.h / 2));
+    return;
+  }
+  g.save();
+  g.translate(Math.round(x), Math.round(y));
+  if (rot) g.rotate(rot);
+  g.drawImage(spr.img, (-spr.w * scale) / 2, (-spr.h * scale) / 2, spr.w * scale, spr.h * scale);
+  g.restore();
 }
 
 const sorted: { y: number; f: () => void }[] = [];
@@ -71,22 +86,52 @@ export function renderGame(g: Game): void {
   const y1 = y0 + r.vh + 1;
   const p = g.player;
   const playing = g.state !== 'title';
+  const A = g.assets;
 
   g.world.drawGround(s, x0, y0, x1, y1);
+  decorBuf.length = 0;
+  g.world.decorIn(x0, y0, x1, y1, decorBuf);
 
-  // ── Au sol : flammes, portails, annonces d'attaque, ombres ──
-  for (const z of g.zones) {
-    const fade = Math.min(1, z.t / 0.4);
-    s.fillStyle = `rgba(20,6,10,${0.3 * fade})`;
-    shadow(s, z.x, z.y, z.r, z.r * 0.6);
+  // Ombres de nuages qui glissent sur le paysage (biomes à ciel ouvert).
+  if (b.id !== 'caves' && b.id !== 'void') {
+    cloudShade ??= silhouette(A.strip('fx', 'cloud').frames[0].img, '#080418');
+    const l = r.l;
+    l.globalCompositeOperation = 'source-over';
+    l.globalAlpha = 0.2;
     for (let i = 0; i < 5; i++) {
-      s.fillStyle = ['#ff7a2a', '#ffc457', '#fff1b8', '#e8334a'][(Math.random() * 4) | 0];
-      const fx = z.x + (Math.random() * 2 - 1) * z.r * 0.8;
-      const h = 1 + Math.random() * 5 * fade;
-      s.fillRect(Math.round(fx), Math.round(z.y - h), 1, Math.ceil(h));
+      const wx = ((i * 331 + g.clock * (7 + i)) % 900) - 150;
+      const wy = ((i * 197) % 520) - 60;
+      const sx = ((((wx - camX * 0.9) % 900) + 900) % 900) - 200;
+      const sy = ((((wy - camY * 0.9) % 520) + 520) % 520) - 120;
+      l.drawImage(cloudShade, sx / 2, sy / 2, 150 + i * 14, 62 + i * 6);
     }
-    r.glow(z.x, z.y - 2, z.r * 1.8, '#ff7a2a', 0.5 * fade);
-    r.light(z.x, z.y, 34, '#ff9a4a', 0.45 * fade);
+    l.globalAlpha = 1;
+    l.globalCompositeOperation = 'lighter';
+  }
+
+  // ── Au sol : ombres, flammes, portails, annonces d'attaque ──
+  s.fillStyle = 'rgba(8,4,18,0.3)';
+  for (const d of decorBuf) if (d.shadow) oval(s, d.x, d.y - 1, d.shadow, d.shadow * 0.36);
+
+  for (const z of g.zones) drawFire(g, z.x, z.y, z.r, Math.min(1, z.t / 0.4));
+
+  for (const h of g.hazards) {
+    if (h.t < h.warn) {
+      const k = h.t / h.warn;
+      s.fillStyle = `rgba(255,59,92,${0.1 + 0.12 * k})`;
+      s.beginPath();
+      s.arc(h.x, h.y, h.r, 0, TAU);
+      s.fill();
+      s.fillStyle = `rgba(255,90,110,${0.2 + 0.3 * k})`;
+      s.beginPath();
+      s.arc(h.x, h.y, h.r * k, 0, TAU);
+      s.fill();
+      s.strokeStyle = `rgba(255,170,180,${0.5 + 0.4 * k})`;
+      s.lineWidth = 1;
+      s.beginPath();
+      s.arc(h.x, h.y, h.r, 0, TAU);
+      s.stroke();
+    } else drawFire(g, h.x, h.y, h.r, Math.min(1, (h.warn + h.linger - h.t) / 0.3));
   }
 
   for (const q of g.portals) {
@@ -115,16 +160,17 @@ export function renderGame(g: Game): void {
     if (!t || e.dead) continue;
     const a = Math.atan2(e.ay, e.ax);
     if (t.kind === 'cone') {
+      const half = t.half ?? 0.9;
       s.fillStyle = `rgba(255,59,92,${0.12 + 0.24 * t.p})`;
       s.beginPath();
       s.moveTo(e.x, e.y - 5);
-      s.arc(e.x, e.y - 5, t.r, a - 0.9, a + 0.9);
+      s.arc(e.x, e.y - 5, t.r, a - half, a + half);
       s.closePath();
       s.fill();
       s.fillStyle = `rgba(255,120,140,${0.3 + 0.5 * t.p})`;
       s.beginPath();
       s.moveTo(e.x, e.y - 5);
-      s.arc(e.x, e.y - 5, t.r * t.p, a - 0.9, a + 0.9);
+      s.arc(e.x, e.y - 5, t.r * t.p, a - half, a + half);
       s.closePath();
       s.fill();
     } else if (t.kind === 'circle') {
@@ -143,41 +189,50 @@ export function renderGame(g: Game): void {
       s.stroke();
     } else if (t.kind === 'line') {
       s.strokeStyle = `rgba(255,59,92,${0.14 + 0.3 * t.p})`;
-      s.lineWidth = e.r * 2;
+      s.lineWidth = Math.max(4, e.r * 1.6);
       s.beginPath();
       s.moveTo(e.x, e.y - 2);
       s.lineTo(e.x + e.ax * t.r, e.y - 2 + e.ay * t.r);
+      s.stroke();
+      s.strokeStyle = `rgba(255,200,205,${0.3 + 0.6 * t.p})`;
+      s.lineWidth = 1;
+      s.beginPath();
+      s.moveTo(e.x, e.y - 2);
+      s.lineTo(e.x + e.ax * t.r * t.p, e.y - 2 + e.ay * t.r * t.p);
       s.stroke();
     }
   }
 
   s.fillStyle = 'rgba(10,4,20,0.34)';
   for (const e of g.enemies) {
-    if (e.dead || e.spawnT > 0) continue;
-    const k = Math.max(0.5, 1 - e.z / 30) * e.alpha;
-    shadow(s, e.x, e.y, e.r * 1.05 * k, e.r * 0.45 * k);
+    if (e.dead || e.spawnT > 0 || e.hidden) continue;
+    const k = Math.max(0.5, 1 - e.z / 40) * e.alpha;
+    oval(s, e.x, e.y, e.r * 1.05 * k, e.r * 0.45 * k);
   }
-  if (!p.dead) shadow(s, p.x, p.y, 6, 2.5);
-  for (const h of g.pickups) shadow(s, h.x, h.y + 7, 3, 1.2);
+  if (!p.dead) oval(s, p.x, p.y, 6, 2.5);
+  for (const h of g.pickups) oval(s, h.x, h.y + 7, 3, 1.2);
+  for (const l of g.lobs) {
+    const k = l.t / l.dur;
+    oval(s, l.x0 + (l.tx - l.x0) * k, l.y0 + 8 + (l.ty - l.y0 - 8) * k, 3, 1.4);
+  }
 
   // Rémanences de la ruée
   for (const gh of g.ghosts) {
     const k = gh.t / 0.26;
-    const img = g.art.hero.ghostJade[gh.frame];
     for (const ctx of [s, gl]) {
       ctx.save();
-      ctx.globalAlpha = k * (ctx === s ? 0.55 : 0.4);
+      ctx.globalAlpha = k * (ctx === s ? 0.5 : 0.4);
       ctx.translate(Math.round(gh.x), Math.round(gh.y));
       if (gh.flip) ctx.scale(-1, 1);
-      ctx.drawImage(img, -8, -22);
+      ctx.drawImage(gh.img, -g.hero.ax, -g.hero.ay);
       ctx.restore();
     }
   }
 
   // Repère de visée
-  if (playing && !p.dead && g.state === 'play') {
-    const ax = p.x + Math.cos(p.aim) * 17;
-    const ay = p.y - 3 + Math.sin(p.aim) * 13;
+  if (playing && !p.dead && g.state === 'play' && !p.swing) {
+    const ax = p.x + Math.cos(p.aim) * 22;
+    const ay = p.y - 4 + Math.sin(p.aim) * 17;
     s.fillStyle = '#ff3b5c';
     s.fillRect(Math.round(ax), Math.round(ay), 2, 2);
     s.fillStyle = 'rgba(255,255,255,0.8)';
@@ -186,32 +241,15 @@ export function renderGame(g: Game): void {
 
   // ── Tri en profondeur : décors, ennemis, cœurs, Cayenne ──
   sorted.length = 0;
-  decorBuf.length = 0;
-  g.world.decorIn(x0, y0, x1, y1, decorBuf);
-  for (const d of decorBuf) {
-    sorted.push({
-      y: d.y,
-      f: () => {
-        // Un décor qui masque Cayenne devient translucide.
-        const hides = !p.dead && d.spr.h > 20 && p.y < d.y && d.y - p.y < d.spr.h - 4 && Math.abs(p.x - d.x) < d.spr.w * 0.42;
-        if (hides) s.globalAlpha = 0.42;
-        drawSprite(s, d.spr, d.x, d.y, d.flip);
-        s.globalAlpha = 1;
-        if (d.light) {
-          const fl = 0.86 + 0.14 * Math.sin(g.clock * 9 + d.x);
-          r.light(d.x, d.y + d.light.dy, d.light.r, d.light.color, d.light.i * fl);
-          r.glow(d.x, d.y + d.light.dy, d.light.r * 0.3, d.light.color, 0.55 * fl);
-        }
-      },
-    });
-  }
+  for (const d of decorBuf) sorted.push({ y: d.y, f: () => drawDecor(g, d) });
   for (const e of g.enemies) if (!e.dead) sorted.push({ y: e.y, f: () => drawEnemy(g, e) });
+  const heart = A.strip('props', 'heart').frames[0];
   for (const h of g.pickups) {
     sorted.push({
       y: h.y + 8,
       f: () => {
         if (h.t < 3 && Math.floor(g.clock * 10) % 2) return;
-        drawSprite(s, g.art.heart, h.x, h.y + 3 + Math.sin(g.clock * 5 + h.x) * 1.5);
+        drawSprite(s, heart, h.x, h.y + 4 + Math.sin(g.clock * 5 + h.x) * 1.5);
         r.glow(h.x, h.y, 9, '#ff5a7a', 0.7);
       },
     });
@@ -239,20 +277,40 @@ export function renderGame(g: Game): void {
     }
   }
 
+  for (const l of g.lobs) {
+    const k = l.t / l.dur;
+    const x = l.x0 + (l.tx - l.x0) * k;
+    const y = l.y0 + (l.ty - l.y0) * k - Math.sin(k * Math.PI) * 46;
+    if (l.shot.spr) {
+      const st = A.strip('fx', l.shot.spr);
+      centered(s, st.frames[Math.floor(l.t * 10) % st.frames.length], x, y);
+    } else {
+      s.fillStyle = l.shot.color;
+      s.fillRect(Math.round(x) - 2, Math.round(y) - 2, 5, 5);
+    }
+    r.glow(x, y, 8, l.shot.color, 0.6);
+  }
+
   for (const q of g.bullets) {
     const x = Math.round(q.x);
     const y = Math.round(q.y);
     if (q.kind === 'orb') {
-      s.fillStyle = OUTLINE;
-      s.fillRect(x - 3, y - 4, 6, 8);
-      s.fillRect(x - 4, y - 3, 8, 6);
-      s.fillStyle = q.color;
-      s.fillRect(x - 2, y - 3, 4, 6);
-      s.fillRect(x - 3, y - 2, 6, 4);
-      s.fillStyle = '#ffffff';
-      s.fillRect(x - 1, y - 1, 2, 2);
-      r.glow(q.x, q.y, 11, q.color, 0.95);
-      r.light(q.x, q.y, 24, q.color, 0.45);
+      if (q.shot.spr) {
+        const st = A.strip('fx', q.shot.spr);
+        const rot = q.shot.rot ? Math.atan2(q.vy, q.vx) : q.shot.spin ? q.age * 14 : 0;
+        centered(s, st.frames[Math.floor(q.age * 10) % st.frames.length], q.x, q.y, rot);
+      } else {
+        s.fillStyle = OUTLINE;
+        s.fillRect(x - 3, y - 4, 6, 8);
+        s.fillRect(x - 4, y - 3, 8, 6);
+        s.fillStyle = q.shot.color;
+        s.fillRect(x - 2, y - 3, 4, 6);
+        s.fillRect(x - 3, y - 2, 6, 4);
+        s.fillStyle = '#ffffff';
+        s.fillRect(x - 1, y - 1, 2, 2);
+      }
+      r.glow(q.x, q.y, 11, q.shot.color, 0.9);
+      r.light(q.x, q.y, 24, q.shot.color, 0.45);
     } else if (q.kind === 'ember') {
       const sp = Math.hypot(q.vx, q.vy) || 1;
       const dx = q.vx / sp;
@@ -268,18 +326,45 @@ export function renderGame(g: Game): void {
     } else if (q.kind === 'seed') {
       s.fillStyle = '#3a7a1c';
       s.fillRect(x - 2, y - 2, 4, 4);
-      s.fillStyle = q.color;
+      s.fillStyle = q.shot.color;
       s.fillRect(x - 1, y - 1, 2, 2);
-      r.glow(q.x, q.y, 8, q.color, 0.9);
+      r.glow(q.x, q.y, 8, q.shot.color, 0.9);
     } else {
       const sp = Math.hypot(q.vx, q.vy) || 1;
-      pxLine(s, q.x, q.y, q.x - (q.vx / sp) * 5, q.y - (q.vy / sp) * 5, q.color);
+      pxLine(s, q.x, q.y, q.x - (q.vx / sp) * 5, q.y - (q.vy / sp) * 5, q.shot.color);
       s.fillStyle = '#ffffff';
       s.fillRect(x, y, 1, 1);
     }
   }
 
+  for (const be of g.beams) {
+    const k = be.t / be.dur;
+    const ex = be.x + Math.cos(be.a) * be.len;
+    const ey = be.y + Math.sin(be.a) * be.len;
+    for (const [ctx, col, w] of [[gl, '#ff3b5c', be.w * 2.4 * (1 - k * 0.5)], [s, '#ff8a9a', be.w * (1 - k)], [s, '#ffffff', Math.max(1, be.w * 0.45 * (1 - k))]] as const) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = w;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(be.x, be.y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
+    for (let i = 0; i <= 4; i++) r.light(be.x + (ex - be.x) * (i / 4), be.y + (ey - be.y) * (i / 4), 50, '#ff5a7a', 0.7 * (1 - k));
+  }
+
   for (const sl of g.slashes) drawSlash(g, sl);
+
+  for (const f of g.fxs) {
+    const spr = f.strip.frames[Math.min(f.strip.frames.length - 1, Math.floor(f.t * f.fps))];
+    centered(s, spr, f.x, f.y, 0, f.scale);
+    if (f.glow) {
+      centered(gl, spr, f.x, f.y, 0, f.scale);
+      r.light(f.x, f.y, 36 * f.scale, f.tint ?? '#fff1d0', 0.5);
+    }
+    if (f.tint) r.glow(f.x, f.y, 14 * f.scale, f.tint, 0.6);
+  }
 
   for (const q of g.parts) {
     const sz = q.life < q.max * 0.3 ? 1 : q.size;
@@ -337,25 +422,47 @@ export function renderGame(g: Game): void {
   const W = r.W;
   const H = r.H;
   const sc = r.scale;
+
+  // Rais de lumière obliques
+  if (b.rays > 0) {
+    const ray = A.strip('fx', 'raylight').frames[0].img;
+    d.globalCompositeOperation = 'lighter';
+    d.imageSmoothingEnabled = true;
+    d.globalAlpha = b.rays * (0.1 + 0.035 * Math.sin(g.clock * 0.5));
+    const ox = (((-g.cam.x * sc * 0.3) % (W * 0.5)) + W * 0.5) % (W * 0.5);
+    d.drawImage(ray, ox - W * 0.5, -H * 0.05, W * 1.1, H * 0.95);
+    d.drawImage(ray, ox + W * 0.45, -H * 0.1, W * 1.1, H * 0.95);
+    d.globalAlpha = 1;
+    d.globalCompositeOperation = 'source-over';
+  }
+
   const dot = softDot(b.mote);
-  for (const m of motes) {
+  const kind = b.moteKind;
+  for (let i = 0; i < motes.length; i++) {
+    const m = motes[i];
     let x = m.x * W - g.cam.x * sc * m.z * 0.7;
     let y = m.y * H - g.cam.y * sc * m.z * 0.7;
     let alpha = 1;
     let size = sc * (1.6 + m.z * 1.8);
     const t = g.clock;
-    if (b.moteKind === 'firefly') {
+    if (kind === 'firefly') {
       x += Math.sin(t * 0.5 * m.s + m.ph) * 9 * sc;
       y += Math.cos(t * 0.4 * m.s + m.ph * 2) * 7 * sc;
       alpha = 0.25 + 0.75 * Math.max(0, Math.sin(t * 1.5 * m.s + m.ph));
-    } else if (b.moteKind === 'ember') {
+    } else if (kind === 'ember') {
       y -= t * sc * 16 * m.s;
       x += Math.sin(t * 1.3 + m.ph) * 5 * sc;
       alpha = 0.5 + 0.5 * Math.sin(t * 6 * m.s + m.ph);
       size *= 0.7;
-    } else if (b.moteKind === 'petal') {
+    } else if (kind === 'petal' || kind === 'leaf') {
       x += t * sc * 12 * m.s;
       y += t * sc * 15 * m.s + Math.sin(t * 2 + m.ph) * 4 * sc;
+    } else if (kind === 'snow') {
+      x += Math.sin(t * 0.8 + m.ph) * 6 * sc + t * sc * 3;
+      y += t * sc * 11 * m.s;
+    } else if (kind === 'rain') {
+      x -= t * sc * 40;
+      y += t * sc * 230 * (0.8 + m.s * 0.3);
     } else {
       x += Math.sin(t * 0.3 + m.ph) * 8 * sc;
       y -= t * sc * 3 * m.s;
@@ -364,19 +471,31 @@ export function renderGame(g: Game): void {
     }
     x = ((x % (W + 40)) + W + 40) % (W + 40) - 20;
     y = ((y % (H + 40)) + H + 40) % (H + 40) - 20;
-    if (b.moteKind === 'petal') {
-      d.globalCompositeOperation = 'source-over';
+    if (kind === 'petal' || kind === 'leaf') {
       d.globalAlpha = 0.85;
-      d.fillStyle = m.z > 0.9 ? b.mote : b.flowers[1];
+      d.fillStyle = i % 3 === 0 ? b.mote : kind === 'petal' ? '#ffd9e8' : '#ffc457';
       const flip = Math.sin(t * 4 * m.s + m.ph) > 0;
       d.fillRect(Math.round(x), Math.round(y), sc * (flip ? 2 : 1), sc * (flip ? 1 : 2));
+    } else if (kind === 'snow') {
+      d.globalAlpha = 0.55 + 0.4 * m.z * 0.5;
+      d.fillStyle = '#ffffff';
+      const z = m.z > 1 ? 2 : 1;
+      d.fillRect(Math.round(x), Math.round(y), sc * z, sc * z);
+    } else if (kind === 'rain') {
+      d.globalAlpha = 0.34;
+      d.strokeStyle = b.mote;
+      d.lineWidth = Math.max(1, sc * 0.5);
+      d.beginPath();
+      d.moveTo(x, y);
+      d.lineTo(x - sc * 1.6, y + sc * 9);
+      d.stroke();
     } else {
       d.globalCompositeOperation = 'lighter';
       d.globalAlpha = Math.max(0, alpha) * 0.9;
       d.drawImage(dot, x - size, y - size, size * 2, size * 2);
+      d.globalCompositeOperation = 'source-over';
     }
   }
-  d.globalCompositeOperation = 'source-over';
   d.globalAlpha = 1;
 
   // Flèches vers les derniers ennemis hors champ
@@ -431,32 +550,103 @@ export function renderGame(g: Game): void {
   r.finish(b.fog);
 }
 
+/** Flammes au sol (sillage de Cayenne, zones ennemies persistantes). */
+function drawFire(g: Game, x: number, y: number, rad: number, fade: number): void {
+  const s = g.r.s;
+  s.fillStyle = `rgba(20,6,10,${0.3 * fade})`;
+  oval(s, x, y, rad, rad * 0.6);
+  for (let i = 0; i < 5; i++) {
+    s.fillStyle = ['#ff7a2a', '#ffc457', '#fff1b8', '#e8334a'][(Math.random() * 4) | 0];
+    const fx = x + (Math.random() * 2 - 1) * rad * 0.8;
+    const h = 1 + Math.random() * 5 * fade;
+    s.fillRect(Math.round(fx), Math.round(y - h), 1, Math.ceil(h));
+  }
+  g.r.glow(x, y - 2, rad * 1.8, '#ff7a2a', 0.5 * fade);
+  g.r.light(x, y, 34, '#ff9a4a', 0.45 * fade);
+}
+
+function drawDecor(g: Game, d: Decor): void {
+  const r = g.r;
+  const s = r.s;
+  const p = g.player;
+  // Un grand décor qui masque Cayenne devient translucide.
+  const hides = !p.dead && d.spr.h > 22 && p.y < d.y && d.y - p.y < d.spr.h - 6 && Math.abs(p.x - d.x) < d.spr.w * 0.42;
+  if (hides) s.globalAlpha = 0.42;
+  if (d.kind === Kind.Grass) {
+    // L'herbe haute se couche au passage.
+    const near = Math.abs(p.x - d.x) < 8 && Math.abs(p.y - d.y) < 6;
+    drawSprite(s, d.spr, d.x, d.y, d.flip, 1, near ? 0.7 : 1);
+  } else drawSprite(s, d.spr, d.x, d.y, d.flip);
+  s.globalAlpha = 1;
+  if (d.kind === Kind.Fire) {
+    const fire = g.assets.strip('fx', 'pt_fire');
+    const f = fire.frames[Math.floor(g.clock * 12 + d.x) % fire.frames.length];
+    s.drawImage(f.img, Math.round(d.x - 9), Math.round(d.y - 22), 18, 18);
+    r.glow(d.x, d.y - 12, 16, '#ff9a4a', 0.8);
+  }
+  if (d.light) {
+    const fl = 0.86 + 0.14 * Math.sin(g.clock * 9 + d.x);
+    r.light(d.x, d.y + d.light.dy, d.light.r, d.light.color, d.light.i * fl);
+    r.glow(d.x, d.y + d.light.dy, d.light.r * 0.3, d.light.color, 0.55 * fl);
+  }
+}
+
 function drawEnemy(g: Game, e: Enemy): void {
   const r = g.r;
   const s = r.s;
-  const frames = g.art.enemy(e.def.art, e.tier);
-  const f = frames[Math.floor(e.anim * (e.def.fly ? 9 : 4)) % frames.length];
+  const A = g.assets;
+  let f: Sprite;
+  if (e.boss) {
+    const name = A.has('bosses', `${e.skin}/${e.strip}`) ? e.strip : 'Idle';
+    const st = A.strip('bosses', `${e.skin}/${name}`, e.hue);
+    const i = Math.floor(e.ft * e.fps);
+    f = st.frames[e.loop || name !== e.strip ? i % st.frames.length : Math.min(st.frames.length - 1, i)];
+  } else {
+    const w = A.walker(e.skin, e.hue);
+    const moving = Math.abs(e.vx) + Math.abs(e.vy) > 6;
+    if (e.pose > 0 && w.attack) f = w.attack[e.dir];
+    else if (!moving && w.idle) f = w.idle[e.dir];
+    else f = w.walk[e.dir][Math.floor(e.anim * (moving ? 8 : 3.5)) % 4];
+  }
   if (e.spawnT > 0) {
     const k = 1 - e.spawnT / 0.75;
     if (k > 0.5) {
       const u = (k - 0.5) / 0.5;
       s.globalAlpha = u;
-      drawSprite(s, f, e.x, e.y, e.face < 0, e.scale, e.scale * u, true);
+      drawSprite(s, f, e.x, e.y, false, e.scale, e.scale * u, true);
       s.globalAlpha = 1;
     }
     return;
   }
-  const hover = e.def.fly ? 9 + Math.sin(e.anim * 4) * 1.5 : 0;
-  const wob = e.def.art === 'slime' && e.state !== 'hop' ? Math.sin(e.anim * 5) * 0.06 : 0;
-  const sx = e.scale * (1 + e.squash + wob);
-  const sy = e.scale * (1 - e.squash - wob);
+  if (e.hidden) {
+    // Sous terre : seul un monticule trahit la créature.
+    if (e.def.id === 'mole') {
+      s.fillStyle = OUTLINE;
+      oval(s, e.x, e.y - 1, 7, 3.5);
+      s.fillStyle = '#7a5a3e';
+      oval(s, e.x, e.y - 2, 6, 2.6);
+      s.fillStyle = '#a8845e';
+      s.fillRect(Math.round(e.x) - 2, Math.round(e.y) - 4, 3, 1);
+    }
+    return;
+  }
+  const hover = e.def.fly ? 6 + Math.sin(e.anim * 4) * 1.5 : 0;
+  const sx = e.scale * (1 + e.squash);
+  const sy = e.scale * (1 - e.squash);
   const white = e.flash > 0 || (e.blink && Math.floor(g.clock * 20) % 2 === 0);
   const y = e.y - e.z - hover;
   if (e.alpha < 1) s.globalAlpha = Math.max(0, e.alpha);
-  drawSprite(s, f, e.x, y, e.face < 0, sx, sy, white);
+  drawSprite(s, f, e.x, y, false, sx, sy, white);
   s.globalAlpha = 1;
-  const top = y - f.h * sy;
+  const top = y - (e.boss ? f.ay : f.h * sy);
 
+  if (e.armor < 1) {
+    s.strokeStyle = 'rgba(200,220,255,0.9)';
+    s.lineWidth = 1;
+    s.beginPath();
+    s.arc(e.x, y - 7 * e.scale, 10 * e.scale, Math.PI * 1.1, Math.PI * 1.9);
+    s.stroke();
+  }
   if (e.elite) {
     r.glow(e.x, y - 8 * e.scale, 17 * e.scale, '#ffc857', 0.4 + 0.1 * Math.sin(g.clock * 6));
     const cx = Math.round(e.x);
@@ -479,29 +669,25 @@ function drawEnemy(g: Game, e: Enemy): void {
     s.fillRect(bx, by, Math.max(1, Math.round((w * e.hp) / e.maxHp)), 1);
   }
   if (e.def.light) {
-    r.light(e.x, y - 8, 42 * e.scale, e.def.light, 0.7 * e.alpha);
-    r.glow(e.x, y - 6 * e.scale, 12 * e.scale, e.def.light, 0.7 * e.alpha);
+    r.light(e.x, y - 8, 42 * e.scale * (e.boss ? 2 : 1), e.def.light, 0.7 * e.alpha);
+    r.glow(e.x, y - 6 * e.scale, 12 * e.scale * (e.boss ? 2 : 1), e.def.light, 0.6 * e.alpha);
   }
   if (e.tele?.kind === 'charge') {
-    const cx = e.x + e.face * 5 * e.scale;
-    const cy = y - 15 * e.scale;
-    r.glow(cx, cy, 5 + 9 * e.tele.p, '#ff5a7a', 0.95);
-    r.light(cx, cy, 34, '#ff5a7a', 0.6 * e.tele.p);
+    const cy = y - (e.boss ? f.ay * 0.55 : 9 * e.scale);
+    r.glow(e.x, cy, 5 + (e.tele.r + 3) * e.tele.p, e.def.shot.color, 0.95);
+    r.light(e.x, cy, 34, e.def.shot.color, 0.6 * e.tele.p);
     s.fillStyle = '#ffffff';
-    s.fillRect(Math.round(cx) - 1, Math.round(cy) - 1, 2, 2);
+    s.fillRect(Math.round(e.x) - 1, Math.round(cy) - 1, 2, 2);
   }
   if (e.burn > 0) r.glow(e.x, y - 6, 12, '#ff7a2a', 0.4);
-  if (e.boss) r.glow(e.x, y - 10 * e.scale, 20 * e.scale, '#ff3b5c', 0.18 + 0.08 * Math.sin(g.clock * 3));
+  if (e.chill > 0) r.glow(e.x, y - 6, 10, '#8ad8ff', 0.3);
+  if (e.boss) r.glow(e.x, y - f.ay * 0.4, f.h * 0.6, '#ff3b5c', 0.14 + 0.06 * Math.sin(g.clock * 3));
 }
 
-function drawPlayer(g: Game): void {
-  const r = g.r;
-  const s = r.s;
-  const p = g.player;
-  const b = g.world.biome;
-
-  // Écharpe piment : contour sombre puis ruban
-  const sc = p.scarf;
+function drawScarf(g: Game): void {
+  const s = g.r.s;
+  const sc = g.player.scarf;
+  // Contour sombre puis ruban piment
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < sc.length - 1; i++) {
       const w = i < 3 ? 2 : 1;
@@ -509,29 +695,27 @@ function drawPlayer(g: Game): void {
       else pxLine(s, sc[i].x, sc[i].y, sc[i + 1].x, sc[i + 1].y, i < 4 ? '#e8334a' : '#a51d3d', w);
     }
   }
+}
 
-  const dashing = p.dashT > 0;
-  const running = p.moving || dashing;
-  const frames = running ? g.art.hero.run : g.art.hero.idle;
-  const f = frames[Math.floor(p.anim * (running ? 10 : 2)) % frames.length];
-  const blink = p.hurtT > 0 && p.hurtT < 0.66 && Math.floor(g.clock * 18) % 2 === 0;
-  // Invulnérable après un coup : Cayenne clignote sans jamais disparaître.
+function drawPlayer(g: Game): void {
+  const r = g.r;
+  const s = r.s;
+  const p = g.player;
+  const rig = g.hero;
+  rig.compose(p);
+  // De dos, l'écharpe flotte devant le manteau ; de face, derrière.
+  if (!p.back) drawScarf(g);
+  const flash = p.hurtT >= 0.66;
+  const blink = p.hurtT > 0 && !flash && Math.floor(g.clock * 18) % 2 === 0;
+  const img = flash ? rig.silhouette('#ffffff') : rig.canvas;
+  s.save();
   if (blink) s.globalAlpha = 0.35;
-  drawSprite(s, f, p.x, p.y, p.face < 0, 1, 1, p.hurtT >= 0.66);
-  s.globalAlpha = 1;
+  s.translate(Math.round(p.x), Math.round(p.y));
+  if (p.face < 0) s.scale(-1, 1);
+  s.drawImage(img, -rig.ax, -rig.ay);
+  s.restore();
+  if (p.back) drawScarf(g);
 
-  // La lame n'existe que le temps du coup.
-  if (p.swingT > 0) {
-    const sl = [...g.slashes].reverse().find((q) => q.follow);
-    if (sl) {
-      const k = Math.min(1, (sl.t / sl.dur) * 1.7);
-      const a = sl.a - sl.dir * sl.half + sl.dir * 2 * sl.half * k;
-      const hx = p.x + p.face * 3;
-      const hy = p.y - 8;
-      pxLine(s, hx, hy, hx + Math.cos(a) * 14, hy + Math.sin(a) * 14, '#ffffff');
-      pxLine(s, hx, hy, hx + Math.cos(a) * 5, hy + Math.sin(a) * 5, '#ffc857');
-    }
-  }
   if (p.shieldUp) {
     s.strokeStyle = 'rgba(220,168,255,0.85)';
     s.lineWidth = 1;
@@ -540,8 +724,12 @@ function drawPlayer(g: Game): void {
     s.stroke();
     r.glow(p.x, p.y - 9, 22, '#9a4ae0', 0.3 + 0.1 * Math.sin(g.clock * 5));
   }
-  r.light(p.x, p.y - 8, 100, b.playerLight, 0.95);
-  if (dashing) r.glow(p.x, p.y - 8, 18, '#4dffa0', 0.6);
+  r.light(p.x, p.y - 8, 104, g.world.biome.playerLight, 0.95);
+  if (p.dashing) r.glow(p.x, p.y - 8, 18, '#4dffa0', 0.6);
+  if (p.swing) {
+    const tip = rig.tip(p);
+    r.glow(tip.x, tip.y, 7, '#ff5a6a', 0.7);
+  }
 }
 
 function drawSlash(g: Game, sl: Slash): void {

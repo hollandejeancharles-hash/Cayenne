@@ -1,7 +1,9 @@
 // Metteur en scène : compose chaque vague à partir d'un budget, fait évoluer les ennemis
 // (une mutation cumulative par vague) et place un gardien toutes les cinq vagues.
 
-import { BOSS_ORDER, ENEMIES, type EnemyDef } from './enemies';
+import { BOSSES } from './bosses';
+import { ENEMIES, type EnemyDef } from './enemies';
+import { cycleOf } from './world';
 import type { Game } from './game';
 
 export interface MutationDef {
@@ -59,9 +61,9 @@ export class Director {
     return this.mut[id] ?? 0;
   }
 
-  /** Palier visuel des ennemis : leur teinte change à chaque acte. */
+  /** Palier visuel des ennemis : leurs couleurs changent à chaque tour complet des biomes. */
   tier(): number {
-    return this.act - 1;
+    return cycleOf(this.act);
   }
 
   hpMul(): number {
@@ -116,20 +118,24 @@ export class Director {
     }
     g.haste = 1 + 0.1 * this.level('haste');
 
-    const unlocked = Object.values(ENEMIES).filter((d) => !d.boss && d.unlock <= w);
-    const fresh = unlocked.find((d) => d.unlock === w);
-    if (fresh) lines.push(`Nouvel ennemi · ${fresh.name}`);
+    // Le bestiaire dépend du biome : chaque vague de l'acte dévoile une espèce de plus.
+    const biome = g.world.biome;
+    const step = (w - 1) % 5;
+    const cycle = cycleOf(this.act);
+    const count = cycle > 0 ? biome.roster.length : Math.min(biome.roster.length, step + 2);
+    const allowed: EnemyDef[] = biome.roster.slice(0, count).map((id) => ENEMIES[id]);
+    const fresh = cycle === 0 ? (step === 0 ? allowed : step + 1 < biome.roster.length ? [allowed[count - 1]] : []) : [];
+    if (fresh.length) lines.push(`${fresh.length > 1 ? 'Nouveaux ennemis' : 'Nouvel ennemi'} · ${fresh.map((d) => d.name).join(', ')}`);
 
-    // Chaque vague met en avant deux ou trois espèces : les vagues ne se ressemblent pas.
-    const shuffled = [...unlocked].sort(() => g.rng.next() - 0.5);
-    const featured: EnemyDef[] = shuffled.slice(0, Math.min(shuffled.length, w > 6 ? 3 : 2));
-    if (fresh && !featured.includes(fresh)) featured[0] = fresh;
+    // Deux ou trois espèces en vedette, la plus récente toujours présente.
+    const shuffled = allowed.slice(0, -1).sort(() => g.rng.next() - 0.5);
+    const featured: EnemyDef[] = [allowed[count - 1], ...shuffled.slice(0, w > 3 ? 2 : 1)];
 
-    let budget = (8 + 3.2 * w + 0.06 * w * w) * (1 + 0.15 * this.level('swarm'));
-    if (boss) budget *= 0.4;
+    let budget = (12 + 4 * w + 0.08 * w * w) * (1 + 0.15 * this.level('swarm'));
+    if (boss) budget *= 0.35;
     const cheapest = featured.reduce((a, b) => (a.cost < b.cost ? a : b));
     this.queue = [];
-    while (budget > 0.5 && this.queue.length < 90) {
+    while (budget > 0.4 && this.queue.length < 110) {
       let d = g.rng.pick(featured);
       if (d.cost > budget + 0.5) d = cheapest;
       this.queue.push(d.id);
@@ -138,9 +144,9 @@ export class Director {
 
     let bossName = '';
     if (boss) {
-      const id = BOSS_ORDER[(this.act - 1) % BOSS_ORDER.length];
+      const id = biome.boss[Math.min(cycle, biome.boss.length - 1)];
       this.queue.unshift(id);
-      bossName = ENEMIES[id].name;
+      bossName = BOSSES[id].name;
     }
     this.phase = 'spawn';
     this.groupT = 1.1;
@@ -164,14 +170,14 @@ export class Director {
       case 'spawn': {
         const alive = g.enemies.length;
         this.groupT -= dt;
-        const cap = Math.min(34, 9 + this.wave * 1.5);
-        if (this.queue.length && alive < cap && (alive <= 2 || this.groupT <= 0)) {
-          const n = Math.min(this.queue.length, 3 + Math.floor(this.wave / 2), 9, Math.ceil(cap - alive));
+        const cap = Math.min(48, 14 + this.wave * 2);
+        if (this.queue.length && alive < cap && (alive <= 3 || this.groupT <= 0)) {
+          const n = Math.min(this.queue.length, 4 + Math.floor(this.wave / 2), 12, Math.ceil(cap - alive));
           const base = g.rng.angle();
           const surround = g.rng.chance(0.4);
           for (let i = 0; i < n; i++) {
             const id = this.queue.shift()!;
-            const def = ENEMIES[id];
+            const def = ENEMIES[id] ?? BOSSES[id];
             let x = g.player.x;
             let y = g.player.y;
             for (let k = 0; k < 10; k++) {

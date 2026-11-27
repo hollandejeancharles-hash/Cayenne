@@ -1,0 +1,35 @@
+# Crédits
+
+## Ninja Adventure Asset Pack — CC0 1.0
+
+Créatures, gardiens, personnages, décors, effets, objets, musiques et bruitages viennent du
+**Ninja Adventure Asset Pack** de [Pixel-boy](https://pixel-boy.itch.io/) et
+[AAA](https://www.instagram.com/challenger.aaa/), publié sous licence
+[Creative Commons Zero (CC0 1.0)](https://creativecommons.org/publicdomain/zero/1.0/) :
+libre de tout usage, y compris commercial, sans attribution obligatoire. Merci à eux.
+
+- Page du pack : https://pixel-boy.itch.io/ninja-adventure-asset-pack
+- Texte de la licence : [`src/assets/LICENSE-NinjaAdventure.txt`](src/assets/LICENSE-NinjaAdventure.txt)
+
+Seuls les éléments utilisés sont versionnés, regroupés par `scripts/extract-assets.py` :
+
+| Dossier                | Contenu                                                              |
+| ---------------------- | -------------------------------------------------------------------- |
+| `src/assets/atlas/`    | planches de sprites : monstres, personnages, gardiens, décors, effets |
+| `src/assets/music/`    | 7 pistes : Adventure Begin, Fight, Temple, The Cave, Dark Castle, Ruins, Tension |
+| `src/assets/sfx/`      | 36 bruitages (combat, menus)                                          |
+
+Certaines teintes sont modifiées à l'exécution (feuillages d'automne, variantes d'ennemis,
+biomes « écho »).
+
+## Créé pour Cayenne
+
+Cayenne (ses pièces animées et son épée), le sol procédural, l'éclairage, les icônes d'épices,
+la lanterne de pierre, les cristaux, l'interface et le thème musical de secours sont générés
+par le code de ce dépôt.
+
+## Polices
+
+[Jersey 15, Jersey 25](https://fonts.google.com/specimen/Jersey+25) (Sarah Cadigan-Fried) et
+[DotGothic16](https://fonts.google.com/specimen/DotGothic16) (Fontworks), sous SIL Open Font
+License, chargées depuis Google Fonts.

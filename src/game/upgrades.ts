@@ -89,6 +89,10 @@ export const UPGRADES: UpgradeDef[] = [
       g.player.regen += 0.4;
     },
   },
+  {
+    id: 'shiso', name: 'Shiso', title: 'Récolte', kanji: '集', rarity: 0, max: 3, icon: 'leaf', cols: VIOLET,
+    desc: () => 'Les cœurs vous rejoignent de plus loin et soignent 4 PV de plus.',
+  },
   // ── Rares ──
   {
     id: 'safran', name: 'Safran', title: 'Coup fatal', kanji: '極', rarity: 1, max: 4, icon: 'flower', cols: ORANGE,
@@ -134,6 +138,10 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'sesame', name: 'Sésame Noir', title: 'Écho', kanji: '双', rarity: 1, max: 3, icon: 'seeds', cols: WHITE,
     desc: (l) => `${20 * l} % de chances que chaque coup frappe une seconde fois.`,
   },
+  {
+    id: 'yuzu', name: 'Yuzu', title: 'Estocade', kanji: '突', rarity: 1, max: 3, icon: 'drop', cols: ['#b08a1c', '#ffd23f', '#fff6b0'],
+    desc: (l) => `Frapper pendant la ruée porte une estocade ${50 * l} % plus forte.`,
+  },
   // ── Épiques : pouvoirs ──
   {
     id: 'sichuan', name: 'Poivre de Sichuan', title: "Chaîne d'éclairs", kanji: '雷', rarity: 2, max: 4, icon: 'seeds', cols: ['#b08a1c', '#ffe14a', '#ffffd0'],
@@ -169,6 +177,23 @@ export const UPGRADES: UpgradeDef[] = [
     apply: (g) => {
       g.player.shieldUp = true;
       g.player.shieldT = 0;
+    },
+  },
+  {
+    id: 'sansho', name: 'Sanshō', title: 'Foudre', kanji: '電', rarity: 2, max: 3, icon: 'seeds', cols: ['#3a7a1c', '#a8f560', '#f0ffb0'],
+    desc: (l) => `La foudre frappe un ennemi proche toutes les ${(3.4 - 0.6 * l).toFixed(1).replace('.', ',')} s : 160 % de vos dégâts.`,
+  },
+  {
+    id: 'shichimi', name: 'Shichimi', title: 'Sept saveurs', kanji: '七', rarity: 2, max: 3, icon: 'flower', cols: RED,
+    desc: () => '+7 % de dégâts, de cadence, de vitesse et de critique, +7 PV max.',
+    apply: (g) => {
+      const p = g.player;
+      p.dmgMult += 0.07;
+      p.atkSpeed += 0.07;
+      p.speedMult += 0.07;
+      p.crit += 0.07;
+      p.maxHp += 7;
+      g.heal(7);
     },
   },
   // ── Légendaires ──

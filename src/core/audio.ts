@@ -1,14 +1,25 @@
-// Tout le son est synthétisé : bruitages WebAudio et un thème de combat procédural
-// (gamme japonaise hirajōshi, basse, arpège, percussions façon taiko).
+// Audio : musiques et bruitages du pack Ninja Adventure (CC0) quand ils sont chargeables,
+// sinon tout est synthétisé (bruitages WebAudio, thème de combat procédural en gamme hirajōshi).
 
+import { MUSIC_URLS, SFX_URLS } from './assets';
 import { Rng } from './rng';
 
 export type Sfx =
   | 'slash' | 'slash3' | 'hit' | 'crit' | 'kill' | 'dash' | 'hurt' | 'special' | 'shoot'
   | 'hover' | 'pick' | 'wave' | 'clear' | 'boss' | 'boom' | 'zap' | 'heal' | 'spawn'
-  | 'shield' | 'over' | 'parry' | 'start' | 'reroll';
+  | 'shield' | 'over' | 'parry' | 'start' | 'reroll' | 'coin' | 'break' | 'chest' | 'cut' | 'thrust';
 
 type Mode = 'off' | 'calm' | 'battle' | 'boss';
+
+/** Bruitage logique → échantillons possibles du pack, volume. */
+const SAMPLES: Partial<Record<Sfx, [string[], number]>> = {
+  slash: [['sword'], 0.45], slash3: [['sword2'], 0.55], thrust: [['sword2'], 0.5], hit: [['hit1', 'hit3', 'hit4'], 0.45], crit: [['hit6'], 0.6],
+  kill: [['kill'], 0.45], dash: [['jump'], 0.4], hurt: [['hit5'], 0.7], special: [['fireball'], 0.45], shoot: [['fireball2'], 0.22],
+  hover: [['menu'], 0.35], pick: [['powerup'], 0.6], wave: [['alert2'], 0.5], clear: [['success'], 0.6], boss: [['alert'], 0.7],
+  boom: [['explosion', 'explosion2'], 0.5], zap: [['magic2'], 0.35], heal: [['bonus'], 0.45], spawn: [['spirit'], 0.2],
+  shield: [['magic'], 0.45], over: [['gameover'], 0.7], parry: [['impact'], 0.45], start: [['accept2'], 0.6], reroll: [['menu3'], 0.45],
+  coin: [['coin'], 0.45], break: [['hit7'], 0.45], chest: [['gold'], 0.6], cut: [['impact'], 0.25],
+};
 
 const PROG = [0, -4, -2, -5]; // La, Fa, Sol, Mi
 const MAJOR = [false, true, true, false];
@@ -28,6 +39,15 @@ export class AudioSys {
   private nextT = 0;
   private timer: number | null = null;
   private melody: number[] = [];
+  private samples = new Map<string, AudioBuffer>();
+  private tracks = new Map<string, AudioBuffer>();
+  private trackGain: GainNode | null = null;
+  private trackSrc: AudioBufferSourceNode | null = null;
+  private wantTrack: string | null = null;
+  private playing: string | null = null;
+  private calm = false;
+  /** Vrai si la piste voulue n'a pas pu être décodée : le thème synthétique prend le relais. */
+  private synth = false;
 
   /** À appeler depuis un geste utilisateur (les navigateurs l'exigent). */
   init(): void {
@@ -57,14 +77,107 @@ export class AudioSys {
     this.musicLP.type = 'lowpass';
     this.musicLP.frequency.value = 800;
     this.musicBus = ctx.createGain();
-    this.musicBus.gain.value = 0.2;
+    this.musicBus.gain.value = 0;
     this.musicBus.connect(this.musicLP).connect(this.master);
     const len = ctx.sampleRate;
     this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    this.trackGain = ctx.createGain();
+    this.trackGain.gain.value = 0;
+    this.trackGain.connect(this.musicLP);
     this.newMelody(1);
     void ctx.resume();
+    void this.loadSamples();
+    void this.syncTrack();
+  }
+
+  private async loadSamples(): Promise<void> {
+    const ctx = this.ctx!;
+    await Promise.all(
+      Object.entries(SFX_URLS).map(async ([name, url]) => {
+        try {
+          const data = await (await fetch(url)).arrayBuffer();
+          this.samples.set(name, await ctx.decodeAudioData(data));
+        } catch {
+          /* échantillon indisponible : la synthèse prend le relais */
+        }
+      }),
+    );
+  }
+
+  /** Choisit la piste de musique (ou aucune) ; `calm` l'étouffe pendant les menus. */
+  music(track: string | null, calm = false): void {
+    this.wantTrack = track;
+    this.calm = calm;
+    this.mode = track === null ? 'off' : calm ? 'calm' : track === 'boss' ? 'boss' : 'battle';
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.musicLP.frequency.setTargetAtTime(calm ? 700 : 12000, t, 0.25);
+    this.trackGain!.gain.setTargetAtTime(track === null ? 0 : calm ? 0.26 : 0.5, t, 0.3);
+    this.musicBus.gain.setTargetAtTime(this.synth && track !== null ? (calm ? 0.16 : 0.2) : 0, t, 0.2);
+    void this.syncTrack();
+    if (this.timer === null) {
+      this.nextT = t + 0.06;
+      this.timer = window.setInterval(() => this.schedule(), 25);
+    }
+  }
+
+  private async syncTrack(): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const name = this.wantTrack;
+    if (name === this.playing) return;
+    this.playing = name;
+    if (this.trackSrc) {
+      const old = this.trackSrc;
+      this.trackSrc = null;
+      try {
+        old.stop(ctx.currentTime + 0.05);
+      } catch {
+        /* déjà arrêtée */
+      }
+    }
+    if (!name) return;
+    let buf = this.tracks.get(name);
+    if (!buf) {
+      try {
+        const url = MUSIC_URLS[name];
+        if (!url) throw new Error('piste inconnue');
+        buf = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+        this.tracks.set(name, buf);
+        if (this.tracks.size > 3) this.tracks.delete(this.tracks.keys().next().value as string);
+      } catch {
+        buf = undefined;
+      }
+    }
+    if (this.playing !== name) return; // la demande a changé pendant le chargement
+    this.synth = !buf;
+    this.musicBus.gain.setTargetAtTime(this.synth ? (this.calm ? 0.16 : 0.2) : 0, ctx.currentTime, 0.2);
+    if (!buf) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(this.trackGain!);
+    src.start();
+    this.trackSrc = src;
+  }
+
+  private sample(name: Sfx): boolean {
+    const ctx = this.ctx!;
+    const def = SAMPLES[name];
+    if (!def) return false;
+    const buf = this.samples.get(def[0][Math.floor(Math.random() * def[0].length)]);
+    if (!buf) return false;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = 0.94 + Math.random() * 0.12;
+    const g = ctx.createGain();
+    g.gain.value = def[1];
+    src.connect(g).connect(this.master);
+    src.start();
+    return true;
   }
 
   toggleMute(): boolean {
@@ -117,6 +230,7 @@ export class AudioSys {
     const now = ctx.currentTime;
     if (now - (this.last[name] ?? -1) < 0.035) return;
     this.last[name] = now;
+    if (this.sample(name)) return;
     const r = () => 0.94 + Math.random() * 0.12;
     switch (name) {
       case 'slash':
@@ -204,6 +318,22 @@ export class AudioSys {
         this.tone('sine', 110, 55, 0.6, 0.5);
         [0, 7, 12].forEach((n, i) => this.tone('triangle', 440 * 2 ** (n / 12), 440 * 2 ** (n / 12), 0.3, 0.14, 0.05 + i * 0.09));
         break;
+      case 'coin':
+        this.tone('square', 990, 1320, 0.07, 0.1);
+        this.tone('square', 1320, 1760, 0.1, 0.1, 0.06);
+        break;
+      case 'chest':
+        [0, 4, 7, 12].forEach((n, i) => this.tone('triangle', 660 * 2 ** (n / 12), 660 * 2 ** (n / 12), 0.16, 0.16, i * 0.05));
+        break;
+      case 'break':
+        this.noise(0.12, 0.3, 'bandpass', 1800, 500, 0, 1.2);
+        break;
+      case 'cut':
+        this.noise(0.06, 0.16, 'highpass', 3000, 3000);
+        break;
+      case 'thrust':
+        this.noise(0.14, 0.4, 'bandpass', 2400, 7000, 0, 1.1);
+        break;
       case 'over':
         [12, 8, 7, 3, 0].forEach((n, i) => this.tone('square', 220 * 2 ** (n / 12), 220 * 2 ** (n / 12), 0.34, 0.12, i * 0.16));
         this.tone('sawtooth', 110, 41, 1.2, 0.2, 0.7);
@@ -236,22 +366,9 @@ export class AudioSys {
     this.melody = mel;
   }
 
-  setMode(mode: Mode): void {
-    const ctx = this.ctx;
-    this.mode = mode;
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    this.musicLP.frequency.setTargetAtTime(mode === 'calm' ? 750 : 11000, t, 0.25);
-    this.musicBus.gain.setTargetAtTime(mode === 'off' ? 0 : mode === 'calm' ? 0.16 : 0.2, t, 0.2);
-    if (mode !== 'off' && this.timer === null) {
-      this.nextT = t + 0.06;
-      this.timer = window.setInterval(() => this.schedule(), 25);
-    }
-  }
-
   private schedule(): void {
     const ctx = this.ctx;
-    if (!ctx || this.mode === 'off' || ctx.state !== 'running') return;
+    if (!ctx || this.mode === 'off' || !this.synth || ctx.state !== 'running') return;
     const bpm = this.mode === 'boss' ? 146 : this.mode === 'battle' ? 132 : 104;
     const spb = 60 / bpm / 4;
     if (this.nextT < ctx.currentTime - 0.3) this.nextT = ctx.currentTime + 0.05;

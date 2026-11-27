@@ -73,6 +73,7 @@ const TEMPLATE = `
         <div><dt>Frappe</dt><dd><kbd>Clic gauche</kbd> · <kbd>J</kbd></dd></div>
         <div><dt>Salve de braises</dt><dd><kbd>Clic droit</kbd> · <kbd>K</kbd></dd></div>
         <div><dt>Ruée</dt><dd><kbd>Espace</kbd></dd></div>
+      <div><dt>Estocade</dt><dd>frapper pendant la ruée</dd></div>
         <div><dt>Pause · Son</dt><dd><kbd>Échap</kbd> · <kbd>M</kbd></dd></div>
       </dl>
       <p class="controls-touch" id="controls-touch" hidden>Glissez à gauche pour bouger. Les boutons à droite frappent, lancent la salve et déclenchent la ruée. Cayenne vise seul.</p>
@@ -152,7 +153,8 @@ export class UI {
     this.input = input;
     this.audio = audio;
     const pg = this.$<HTMLCanvasElement>('portrait').getContext('2d')!;
-    pg.drawImage(game.art.portrait, 0, 0);
+    game.hero.compose(game.player);
+    pg.drawImage(game.hero.canvas, game.hero.ax - 8, game.hero.ay - 21, 16, 14, 0, 0, 16, 14);
 
     const click = (id: string, f: () => void) =>
       this.$(id).addEventListener('click', (e) => {
