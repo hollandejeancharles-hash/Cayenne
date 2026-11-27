@@ -92,7 +92,7 @@ export const TALKS: Record<string, { meet: Line[][]; freed: Line[][] }> = {
     [
       ['Plus… de goût… Donne…', C('Tu gardais le poivre vert. Tu t’en souviens ?'), 'Faim… Tout est… gris…', C('Alors ouvre grand. Je te rends ce qu’on t’a pris.', 'fierce')],
       ['Encore… toi… Le petit… piment…', C('Encore moi. Tu vas finir par aimer ça.', 'smile')],
-      ['Faim…', C('Je sais. On recommence.', 'fierce')],
+      ['Faim…', C('Je sais. On recommence.', 'yawn')],
     ],
     [
       ['Oh… Ça pique. Ça… réveille. J’avais faim depuis si longtemps.', C('Garde la forêt. Je m’occupe du reste.', 'smile')],
@@ -107,14 +107,14 @@ export const TALKS: Record<string, { meet: Line[][]; freed: Line[][] }> = {
       ['Le marais t’avalera.', C('Il a déjà essayé.', 'fierce')],
     ],
     [
-      ['…Ça monte au nez. Coâ ! Le marais retrouve son odeur.', C('Respire. C’est le wasabi.', 'smile')],
-      ['Coâ. Va. Et reviens moins souvent.', C('Promis. Ou pas.', 'smile')],
+      ['…Ça monte au nez. Coâ ! Le marais retrouve son odeur.', C('Respire. C’est le wasabi.', 'laugh')],
+      ['Coâ. Va. Et reviens moins souvent.', C('Promis. Ou pas.', 'pout')],
     ],
   ),
   shogun: guardian(
     'shogun',
     [
-      ['Mon serment n’a plus de saveur. Ma lame, si.', C('Tu avais juré de protéger le safran. Pas de le laisser pourrir.'), 'Un serment fade reste un serment. En garde, enfant.', C('Une lame et deux canons. Désolé pour l’étiquette.', 'fierce')],
+      ['Mon serment n’a plus de saveur. Ma lame, si.', C('Tu avais juré de protéger le safran. Pas de le laisser pourrir.'), 'Un serment fade reste un serment. En garde, enfant.', C('Une lame et deux canons. Désolé pour l’étiquette.', 'smile')],
       ['Tu reviens. Ta garde a-t-elle progressé ?', C('Juge par toi-même.', 'fierce')],
       ['Le même duel. Encore.', C('Jusqu’à ce que tu t’en souviennes.', 'sad')],
     ],
@@ -126,13 +126,13 @@ export const TALKS: Record<string, { meet: Line[][]; freed: Line[][] }> = {
   tanuki: guardian(
     'tanuki',
     [
-      ['Encore un voleur de provisions ! Mon jardin ! Mon gingembre !', C('Ton jardin ? Regarde-le. Plus rien n’y a de goût.', 'surprised'), 'Menteur ! Je… je ne sens plus rien. C’est toi qui…', C('Ce n’est pas moi. Je vais te le prouver à ma façon.', 'fierce')],
-      ['Le voleur vert ! Cette fois je t’aplatis !', C('Tu dis ça le ventre vide.', 'smile')],
-      ['Rends-moi mon gingembre !', C('J’y travaille.')],
+      ['Encore un voleur de provisions ! Mon jardin ! Mon gingembre !', C('Ton jardin ? Regarde-le. Plus rien n’y a de goût.', 'surprised'), 'Menteur ! Je… je ne sens plus rien. C’est toi qui…', C('Ce n’est pas moi. Je vais te le prouver à ma façon.', 'shout')],
+      ['Le voleur vert ! Cette fois je t’aplatis !', C('Tu dis ça le ventre vide.', 'laugh')],
+      ['Rends-moi mon gingembre !', C('J’y travaille.', 'pout')],
     ],
     [
       ['Hé… Ce n’était pas toi, le voleur. C’était elle. La brume.', C('Mange quelque chose de relevé. Ça ira mieux.', 'smile')],
-      ['Reviens quand les cerisiers auront retrouvé leur parfum. Je régale.', C('J’apporterai le piment.', 'smile')],
+      ['Reviens quand les cerisiers auront retrouvé leur parfum. Je régale.', C('J’apporterai le piment.', 'laugh')],
     ],
   ),
   brasier: guardian(
@@ -140,7 +140,7 @@ export const TALKS: Record<string, { meet: Line[][]; freed: Line[][] }> = {
     [
       ['Je suis le dernier feu. Tu n’es qu’une étincelle.', C('Je suis né ici. Dans ta cendre.', 'sad'), 'Alors tu sais que tout finit en gris. Même les braises.', C('Pas celle-là.', 'fierce')],
       ['L’étincelle revient au foyer.', C('Pour le rallumer.')],
-      ['Brûle, ou éteins-toi.', C('Je choisis de brûler.', 'fierce')],
+      ['Brûle, ou éteins-toi.', C('Je choisis de brûler.', 'shout')],
     ],
     [
       ['…Tu brûles plus fort que moi. Emporte ma chaleur. Tu en auras besoin là-haut.', C('Merci. Je la rapporterai.')],
@@ -152,10 +152,10 @@ export const TALKS: Record<string, { meet: Line[][]; freed: Line[][] }> = {
     [
       ['Je ne vois plus que du gris. Même toi, tu es gris.', C('Vert et rouge. Regarde mieux.', 'surprised'), 'Mon œil est plein de sel. Il ne se réveille plus.', C('Alors je vais le faire pleurer un bon coup.', 'fierce')],
       ['Une tache de couleur… Ça fait mal à l’œil.', C('C’est bon signe.', 'smile')],
-      ['Gris. Gris. Gris.', C('Rouge.', 'fierce')],
+      ['Gris. Gris. Gris.', C('Rouge.', 'shout')],
     ],
     [
-      ['Des couleurs… Je les avais oubliées. Tu es… très vert.', C('On me le dit souvent.', 'smile')],
+      ['Des couleurs… Je les avais oubliées. Tu es… très vert.', C('On me le dit souvent.', 'shy')],
       ['Je garderai l’œil ouvert.', C('Un seul suffira.')],
     ],
   ),
@@ -167,7 +167,7 @@ export const TALKS: Record<string, { meet: Line[][]; freed: Line[][] }> = {
       ['Le froid se souvient de toi.', C('Moi aussi.')],
     ],
     [
-      ['Tu as fait fondre ma peur. La menthe… je la sens.', C('Elle pique moins que moi.', 'smile')],
+      ['Tu as fait fondre ma peur. La menthe… je la sens.', C('Elle pique moins que moi.', 'laugh')],
       ['Continue, braise. Le sommet n’est plus loin.', C('J’y vais.', 'fierce')],
     ],
   ),
@@ -175,23 +175,23 @@ export const TALKS: Record<string, { meet: Line[][]; freed: Line[][] }> = {
     'daitengu',
     [
       ['Je suis sa voix. La Fadeur n’a pas de fond, enfant.', C('Tout ce qu’elle a mangé tourne encore ici. Je le sens.', 'fierce'), 'Et après ? Tu rendras une épice, elle en reprendra mille.', C('Alors j’en rendrai mille et une.')],
-      ['Encore toi. Elle t’a recraché avec le reste.', C('Je suis indigeste.', 'smile')],
+      ['Encore toi. Elle t’a recraché avec le reste.', C('Je suis indigeste.', 'laugh')],
       ['Tu ne te lasses donc jamais ?', C('Demande à ma lame.', 'fierce')],
     ],
     [
       ['…Alors recommence. Tant qu’il reste une braise.', C('C’est tout ce que je sais faire.', 'sad')],
-      ['Elle revient déjà. Tu l’entends ?', C('Qu’elle vienne.', 'fierce')],
+      ['Elle revient déjà. Tu l’entends ?', C('Qu’elle vienne.', 'shout')],
     ],
   ),
   ancient: guardian(
     'ancient',
     [
-      ['Mes racines boivent le gris. La forêt a oublié son poivre.', C('Elle s’en souvenait. Je l’ai vue se réveiller.', 'surprised'), 'Un écho. Tout ici n’est qu’un écho.', C('Alors je crierai plus fort.', 'fierce')],
+      ['Mes racines boivent le gris. La forêt a oublié son poivre.', C('Elle s’en souvenait. Je l’ai vue se réveiller.', 'surprised'), 'Un écho. Tout ici n’est qu’un écho.', C('Alors je crierai plus fort.', 'shout')],
       ['Petit feu. Encore.', C('Encore.')],
       ['Les racines n’oublient pas, elles.', C('Tant mieux. Salue le Roi Gelée pour moi.', 'smile')],
     ],
     [
-      ['La sève revient… Elle brûle un peu.', C('C’est normal. C’est moi.', 'smile')],
+      ['La sève revient… Elle brûle un peu.', C('C’est normal. C’est moi.', 'laugh')],
       ['Va. La forêt tiendra un tour de plus.', C('C’est tout ce que je demande.')],
     ],
   ),
@@ -205,7 +205,12 @@ export function pickTalk(id: string, kind: 'meet' | 'freed', times: number): Lin
 }
 
 /** Derniers mots de Cayenne quand ses braises s'éteignent. */
-export const LAST_WORDS = ['Pas… encore fini.', 'La graine… repoussera.', 'Trop fade… pour moi.', 'Encore un tour. Juste un.'];
+export const LAST_WORDS: [string, Mood][] = [
+  ['Pas… encore fini.', 'hurt'],
+  ['La graine… repoussera.', 'sad'],
+  ['Trop fade… pour moi.', 'pout'],
+  ['Encore un tour. Juste un.', 'cry'],
+];
 
 // ── Outils de mise en scène ──
 
@@ -424,7 +429,7 @@ export function opening(): Scene[] {
       // Premiers mots : on découvre son visage.
       act: 5,
       cut: true,
-      talk: [C('… Ça sent le gris, par ici.', 'surprised'), C('Une lame. Deux pistolets. Et faim de tout.', 'calm'), C('Bon. Au travail.', 'fierce')],
+      talk: [C('… Ça sent le gris, par ici.', 'surprised'), C('Une lame. Deux pistolets. Et faim de tout.', 'smile'), C('Bon. Au travail.', 'fierce')],
       dur: 9,
       zoom: [1.3, 1.36],
       setup: (g, c) => {

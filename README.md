@@ -19,11 +19,11 @@ jeu lui-même (`Entrée`, clic ou toucher pour avancer, `Échap` pour passer ; b
 de l'écran titre pour le revoir). En jeu, chaque terre rappelle ce qu'elle a perdu, et un
 interlude explique pourquoi le monde recommence après le Néant.
 
-Les **dialogues** se jouent face à face, comme dans Hades : le portrait de Cayenne à gauche
-(six expressions), celui du gardien à droite, celui qui parle en pleine lumière. Chaque
-gardien échange avec lui à son arrivée, puis une fois délivré — et ils se souviennent des
-rencontres précédentes : les répliques changent d'une partie à l'autre.
-Ses expressions : [`docs/cayenne-portraits.png`](docs/cayenne-portraits.png).
+Les **dialogues** se jouent face à face, comme dans Hades : le portrait illustré de Cayenne à
+gauche (douze expressions, dans `src/assets/portraits/`), celui du gardien à droite, celui qui
+parle en pleine lumière. Chaque gardien échange avec lui à son arrivée, puis une fois délivré
+— et ils se souviennent des rencontres précédentes : les répliques changent d'une partie à
+l'autre.
 
 ## Jouer
 
@@ -94,14 +94,16 @@ npm run typecheck
 ```
 src/core/      moteur : aléatoire et bruit, outils pixel art, chargement des planches,
                rendu, entrées, audio
-src/game/      hero.ts (Cayenne : vues, poses, épée, pistolets), portrait.ts (son visage),
+src/game/      hero.ts (Cayenne : vues, poses, épée, pistolets), portrait.ts (ses portraits),
                story.ts (prologue, générique, dialogues), enemies.ts (bestiaire et comportements), bosses.ts (gardiens),
                world.ts (biomes, chunks, lieux remarquables), director.ts (vagues,
                mutations), upgrades.ts (cartes), game.ts (combat et cinématiques),
                render.ts (dessin d'une image), art.ts (icônes et décors lumineux)
 src/ui/        HUD, bannières, cartes, écrans
-src/assets/    planches de sprites, musiques et bruitages (voir CREDITS.md)
-scripts/       extraction des assets, build en un fichier, test de fumée, planche de sprites
+src/assets/    planches de sprites, portraits de Cayenne, musiques et bruitages
+               (voir CREDITS.md)
+scripts/       extraction des assets, découpe des portraits, build en un fichier, test de
+               fumée, planche de sprites
 docs/          planche de sprites de Cayenne
 ```
 

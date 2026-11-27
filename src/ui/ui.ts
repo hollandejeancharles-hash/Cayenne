@@ -4,7 +4,7 @@ import type { AudioSys } from '../core/audio';
 import type { Input } from '../core/input';
 import { MUTATIONS, roman } from '../game/director';
 import type { Game } from '../game/game';
-import { MOODS, portrait, type Mood } from '../game/portrait';
+import { portraitUrl, preloadPortraits, type Mood } from '../game/portrait';
 import { LAST_WORDS } from '../game/story';
 import { RARITIES, UPGRADE_BY_ID, type UpgradeDef } from '../game/upgrades';
 
@@ -141,7 +141,7 @@ const TEMPLATE = `
   <section class="screen" id="over" hidden>
     <div class="panel">
       <div class="over-head">
-        <canvas id="over-face" class="over-face" width="48" height="56"></canvas>
+        <img id="over-face" class="over-face" alt="" draggable="false">
         <p class="over-words" id="over-words"></p>
       </div>
       <div class="kicker" id="over-kicker"></div>
@@ -180,7 +180,7 @@ const TEMPLATE = `
   <div id="bars" aria-hidden="true"><i></i><i></i></div>
   <section id="talk" hidden>
     <div class="talk-stage">
-      <canvas id="talk-hero" class="talk-face hero" width="48" height="56"></canvas>
+      <img id="talk-hero" class="talk-face hero" alt="Cayenne" draggable="false">
       <canvas id="talk-other" class="talk-face other" width="38" height="38"></canvas>
     </div>
     <div class="talk-box">
@@ -247,7 +247,7 @@ export class UI {
       (e.currentTarget as HTMLElement).blur();
       game.talkSkip();
     });
-    MOODS.forEach((m) => portrait(m)); // peints une fois, au chargement
+    preloadPortraits();
     this.$('btn-skip').addEventListener('click', (e) => {
       e.stopPropagation();
       (e.currentTarget as HTMLElement).blur();
@@ -473,10 +473,9 @@ export class UI {
     if (g.state !== 'over') return;
     this.screen('over');
     this.$('over-kicker').textContent = record ? 'Nouveau record' : g.world.biome.name;
-    const face = this.$<HTMLCanvasElement>('over-face').getContext('2d')!;
-    face.clearRect(0, 0, 48, 56);
-    face.drawImage(portrait('hurt'), 0, 0);
-    this.$('over-words').textContent = `« ${LAST_WORDS[(g.kills + g.director.wave) % LAST_WORDS.length]} »`;
+    const [words, mood] = LAST_WORDS[(g.kills + g.director.wave) % LAST_WORDS.length];
+    this.$<HTMLImageElement>('over-face').src = portraitUrl(mood);
+    this.$('over-words').textContent = `« ${words} »`;
     const freed = g.director.act - 1;
     this.$('over-lore').textContent =
       (freed > 0 ? `${freed} gardien${freed > 1 ? 's' : ''} délivré${freed > 1 ? 's' : ''}. ` : 'La Fadeur garde ses terres. ') + 'Mais une graine de piment repousse toujours.';
@@ -592,12 +591,10 @@ export class UI {
   talk(o: TalkOpts): void {
     const root = this.$('talk');
     root.classList.remove('pending');
-    const hero = this.$<HTMLCanvasElement>('talk-hero');
+    const hero = this.$<HTMLImageElement>('talk-hero');
     const other = this.$<HTMLCanvasElement>('talk-other');
     if (o.mood) this.heroMood = o.mood;
-    const hg = hero.getContext('2d')!;
-    hg.clearRect(0, 0, hero.width, hero.height);
-    hg.drawImage(portrait(this.heroMood), 0, 0);
+    this.set('talk-hero', 'mood', this.heroMood, (el, v) => ((el as HTMLImageElement).src = portraitUrl(v as Mood)));
     other.hidden = !o.face;
     if (o.face) {
       const og = other.getContext('2d')!;
@@ -625,11 +622,11 @@ export class UI {
     this.heroMood = 'calm';
   }
 
-  /** Les portraits s'agrandissent par multiples entiers : chaque pixel reste carré. */
+  /** La vignette du gardien s'agrandit par multiples entiers : chaque pixel reste carré. */
   private fitFaces(): void {
     const h = this.root.clientHeight;
     const w = this.root.clientWidth;
-    const ps = Math.max(2, Math.min(6, Math.floor((h * 0.4) / 56), Math.floor((w * 0.42) / 48)));
+    const ps = Math.max(2, Math.min(6, Math.floor((h * 0.24) / 38), Math.floor((w * 0.3) / 38)));
     this.$('talk').style.setProperty('--ps', String(ps));
   }
 

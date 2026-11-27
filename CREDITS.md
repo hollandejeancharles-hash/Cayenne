@@ -26,10 +26,15 @@ biomes « écho »).
 
 ## Créé pour Cayenne
 
-Cayenne (ses 290 images d'animation, son portrait, son épée et ses pistolets), l'histoire, les
-dialogues, le prologue et le générique, le
-sol procédural, l'éclairage, les icônes d'épices, la lanterne de pierre, les cristaux,
+Cayenne en jeu (ses 290 images d'animation, son épée et ses pistolets), l'histoire, les
+dialogues, le prologue et le générique, le sol procédural, l'éclairage, les icônes d'épices, la lanterne de pierre, les cristaux,
 l'interface et le thème musical de secours sont générés par le code de ce dépôt.
+
+## Portraits de Cayenne
+
+Les douze illustrations de Cayenne affichées pendant les dialogues (`src/assets/portraits/`)
+ont été fournies par Mothzr, sous forme de deux planches d'expressions découpées par
+`scripts/portraits.py`.
 
 ## Polices
 

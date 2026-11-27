@@ -1064,10 +1064,10 @@ button:focus-visible {
   margin-bottom: -0.4em;
 }
 .over-face {
-  width: 96px;
-  height: 112px;
-  image-rendering: pixelated;
-  filter: grayscale(0.7) brightness(0.9);
+  width: 9.5em;
+  height: 9.5em;
+  margin: -1.2em 0 -0.6em;
+  filter: grayscale(0.45) brightness(0.92);
 }
 .over-words {
   max-width: 13em;
@@ -1415,14 +1415,20 @@ button:focus-visible {
   margin-bottom: -3px;
 }
 .talk-face {
-  image-rendering: pixelated;
-  width: calc(48px * var(--ps, 4));
-  height: calc(56px * var(--ps, 4));
   filter: brightness(0.4) saturate(0.5);
   transform: translateY(8px);
   transition: filter 0.18s, transform 0.18s;
 }
+/* Cayenne : une illustration en buste, dont le bas passe derrière la boîte de texte */
+.talk-face.hero {
+  --hw: min(60vw, 50vh, 480px);
+  width: var(--hw);
+  height: var(--hw);
+  margin: 0 0 calc(var(--hw) * -0.07) calc(var(--hw) * -0.04);
+  -webkit-user-drag: none;
+}
 .talk-face.other {
+  image-rendering: pixelated;
   width: calc(38px * var(--ps, 4));
   height: calc(38px * var(--ps, 4));
   margin-bottom: 16px;
@@ -1430,7 +1436,7 @@ button:focus-visible {
   box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--piment), 0 0 0 6px var(--ink);
 }
 .talk-face.on {
-  filter: drop-shadow(0 0 16px rgba(255, 200, 87, 0.28));
+  filter: drop-shadow(0 6px 0 rgba(8, 4, 14, 0.45)) drop-shadow(0 0 22px rgba(255, 200, 87, 0.22));
   transform: none;
 }
 .talk-face.other.on {
