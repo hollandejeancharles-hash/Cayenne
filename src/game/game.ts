@@ -731,6 +731,11 @@ export class Game {
     if (inp.specialHeld() && p.specT <= 0 && !p.dashing) this.special();
     this.updateScarf(dt);
     this.hero.update(dt, p);
+    // La lame reflète les épices acquises : braises, givre, étincelles.
+    const tip = this.hero.tip(p);
+    if (this.lvl('fantome') && this.rng.chance(dt * 16)) this.spark(tip.x, tip.y, '#ff9a4a', -28);
+    if (this.lvl('givre') && this.rng.chance(dt * 9)) this.spark(tip.x, tip.y, '#9adfff', 16);
+    if (this.lvl('sichuan') && this.rng.chance(dt * 7)) this.spark(tip.x + this.rng.range(-3, 3), tip.y + this.rng.range(-3, 3), '#ffe14a', 0);
   }
 
   private faceAim(): void {

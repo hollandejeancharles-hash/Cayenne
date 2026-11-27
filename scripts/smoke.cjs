@@ -1,5 +1,5 @@
 // Test de fumée : joue le début d'une partie dans Chromium sans écran et vérifie
-// l'enchaînement titre → vague → cartes → vague suivante, sans aucune erreur.
+// l'enchaînement titre → vague → cartes → vague suivante → gardien, sans aucune erreur.
 // Prérequis : `npm run build` et Playwright disponible (préinstallé dans l'environnement cloud).
 const http = require('node:http');
 const fs = require('node:fs');
@@ -86,6 +86,18 @@ function serve() {
   await page.waitForFunction(() => window.__cayenne.director.wave === 2, null, { timeout: 10000 });
   const s = await state();
   check(s.state === 'play' && s.powers === 1, 'la carte choisie est acquise et la vague 2 démarre');
+
+  // Saut à la vague 4 : la suivante doit amener le gardien du biome.
+  await page.evaluate(() => {
+    const g = window.__cayenne;
+    g.director.wave = 4;
+    g.director.queue = [];
+    for (const e of [...g.enemies]) g.killEnemy(e, true);
+  });
+  await page.waitForFunction(() => window.__cayenne.state === 'cards', null, { timeout: 10000 });
+  await page.keyboard.press('Digit1');
+  await page.waitForFunction(() => !!window.__cayenne.boss, null, { timeout: 15000 });
+  check((await page.evaluate(() => window.__cayenne.boss.def.name)) === 'Roi Gelée', 'le gardien du biome apparaît à la vague 5');
 
   await browser.close();
   srv.close();

@@ -726,10 +726,11 @@ function drawPlayer(g: Game): void {
   }
   r.light(p.x, p.y - 8, 104, g.world.biome.playerLight, 0.95);
   if (p.dashing) r.glow(p.x, p.y - 8, 18, '#4dffa0', 0.6);
-  if (p.swing) {
-    const tip = rig.tip(p);
-    r.glow(tip.x, tip.y, 7, '#ff5a6a', 0.7);
-  }
+  // Halo de la lame : rouge pendant un coup, teinté par les épices sinon.
+  const tip = rig.tip(p);
+  const aura = g.lvl('fantome') ? '#ff8a3c' : g.lvl('givre') ? '#8ad8ff' : g.lvl('sichuan') ? '#ffe14a' : null;
+  if (p.swing) r.glow(tip.x, tip.y, 8, aura ?? '#ff5a6a', 0.8);
+  else if (aura) r.glow(tip.x, tip.y, 6, aura, 0.45 + 0.15 * Math.sin(g.clock * 6));
 }
 
 function drawSlash(g: Game, sl: Slash): void {
