@@ -4,6 +4,7 @@ import type { AudioSys } from '../core/audio';
 import type { Input } from '../core/input';
 import { MUTATIONS, roman } from '../game/director';
 import type { Game } from '../game/game';
+import { GUARDIANS } from '../game/story';
 import { RARITIES, UPGRADE_BY_ID, type UpgradeDef } from '../game/upgrades';
 
 export interface BannerOpts {
@@ -13,8 +14,22 @@ export interface BannerOpts {
   /** Portrait affiché au-dessus du titre (gardiens). */
   face?: HTMLCanvasElement;
   lines: string[];
+  /** Mémoire du lieu ou parole du gardien, sous le titre. */
+  quote?: string;
   kind: 'act' | 'wave' | 'boss' | 'clear';
 }
+
+export interface CineOpts {
+  kicker?: string;
+  text?: string[];
+  credit?: [string, string];
+  logo: boolean;
+  index: number;
+  count: number;
+}
+
+/** Vitesse de la machine à écrire, en caractères par seconde. */
+const TYPE_CPS = 42;
 
 const TEMPLATE = `
 <canvas id="game" tabindex="0" aria-label="Cayenne — zone de jeu"></canvas>
@@ -68,7 +83,10 @@ const TEMPLATE = `
       <p class="tagline">Un monde sans fin. Des vagues qui évoluent.<br>Une épice par victoire.</p>
     </div>
     <div class="title-foot">
-      <button id="btn-start" type="button" class="btn primary">Commencer</button>
+      <div class="row">
+        <button id="btn-start" type="button" class="btn primary">Commencer</button>
+        <button id="btn-story" type="button" class="btn">Histoire</button>
+      </div>
       <div class="record" id="record" hidden></div>
       <dl class="controls" id="controls">
         <div><dt>Déplacement</dt><dd><kbd>ZQSD</kbd> ou <kbd>WASD</kbd></dd></div>
@@ -86,6 +104,7 @@ const TEMPLATE = `
     <div class="cards-head">
       <div class="kicker" id="cards-kicker"></div>
       <h2>Choisissez une épice</h2>
+      <p class="cards-quote" id="cards-quote" hidden></p>
     </div>
     <div class="cards-row" id="cards-row"></div>
     <div class="cards-foot">
@@ -112,6 +131,7 @@ const TEMPLATE = `
     <div class="panel">
       <div class="kicker" id="over-kicker"></div>
       <h2 id="over-title">Braises éteintes</h2>
+      <p class="over-lore" id="over-lore"></p>
       <div class="stats">
         <div><b id="over-wave">0</b><span>vague atteinte</span></div>
         <div><b id="over-kills">0</b><span>ennemis vaincus</span></div>
@@ -123,6 +143,23 @@ const TEMPLATE = `
         <button id="btn-title" type="button" class="btn">Écran titre</button>
       </div>
     </div>
+  </section>
+
+  <section id="cine" hidden>
+    <div class="cine-bar"></div>
+    <div class="cine-credit" id="cine-credit" hidden><span class="role" id="cine-role"></span><span class="names" id="cine-names"></span></div>
+    <div class="cine-logo" id="cine-logo" hidden>
+      <div class="logo-jp jp">カイエン</div>
+      <div class="logo">Cayenne<span class="seal jp" aria-hidden="true">辛</span></div>
+      <p class="tagline">Une épice par victoire.</p>
+    </div>
+    <div class="cine-caption">
+      <i id="cine-progress"></i>
+      <div class="kicker" id="cine-kicker" hidden></div>
+      <div class="cine-text" id="cine-text"></div>
+      <i class="cine-next" aria-hidden="true"></i>
+    </div>
+    <button id="btn-skip" type="button" class="cine-skip">Passer <kbd>Échap</kbd></button>
   </section>
 
   <div id="vfx"></div>
@@ -139,6 +176,10 @@ export class UI {
   private hpLag = 1;
   private bossLag = 1;
   private cardsLocked = false;
+  /** Lignes de narration en cours et nombre de caractères déjà révélés. */
+  private typed: { on: HTMLElement; off: HTMLElement; full: string }[] = [];
+  private typeN = 0;
+  private typeLen = 0;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -165,6 +206,13 @@ export class UI {
         f();
       });
     click('btn-start', () => this.start());
+    click('btn-story', () => this.story());
+    this.$('cine').addEventListener('click', () => game.storyAdvance());
+    this.$('btn-skip').addEventListener('click', (e) => {
+      e.stopPropagation();
+      (e.currentTarget as HTMLElement).blur();
+      game.storySkip();
+    });
     click('btn-retry', () => this.start());
     click('btn-title', () => game.toTitle());
     click('btn-resume', () => game.togglePause());
@@ -189,10 +237,21 @@ export class UI {
 
   /** Lance une partie (premier geste utilisateur : on peut ouvrir le son). */
   start(): void {
-    const st = this.game.state;
-    if (st !== 'title' && st !== 'over') return;
+    const g = this.game;
+    const st = g.state;
+    if ((st !== 'title' && st !== 'over') || g.cine) return;
     this.audio.init();
-    this.game.newRun();
+    // La toute première partie s'ouvre sur le prologue et le générique.
+    if (st === 'title' && g.storyPending) g.playOpening(() => g.newRun());
+    else g.newRun();
+  }
+
+  /** Rejoue le prologue et le générique depuis l'écran titre. */
+  story(): void {
+    const g = this.game;
+    if (g.state !== 'title' || g.cine) return;
+    this.audio.init();
+    g.playOpening(() => g.toTitle());
   }
 
   setMuted(m: boolean): void {
@@ -202,9 +261,10 @@ export class UI {
   }
 
   /** Affiche l'écran demandé et masque les autres. */
-  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over'): void {
-    for (const id of ['title', 'cards', 'pause', 'over']) this.$(id).hidden = id !== name;
-    this.$('hud').hidden = name === 'title';
+  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine'): void {
+    for (const id of ['title', 'cards', 'pause', 'over', 'cine']) this.$(id).hidden = id !== name;
+    this.$('hud').hidden = name === 'title' || name === 'cine';
+    if (name === 'cine') this.$('banner').hidden = true;
     this.$('touch').hidden = !(this.cache.touch && name === 'play');
     this.root.classList.toggle('playing', name === 'play');
   }
@@ -227,6 +287,7 @@ export class UI {
     el.innerHTML =
       (o.kanji ? `<div class="b-kanji jp" aria-hidden="true">${esc(o.kanji)}</div>` : '') +
       `<div class="b-kicker">${esc(o.kicker)}</div><div class="b-title">${esc(o.title)}</div>` +
+      (o.quote ? `<div class="b-quote">${esc(o.quote)}</div>` : '') +
       o.lines.map((l) => `<div class="b-line">${esc(l)}</div>`).join('');
     if (o.face) {
       const c = document.createElement('canvas');
@@ -237,7 +298,7 @@ export class UI {
       el.prepend(c);
     }
     el.hidden = false;
-    const dur = o.kind === 'act' ? 2600 : o.kind === 'clear' ? 1500 : 2500;
+    const dur = o.kind === 'act' ? 3600 : o.kind === 'clear' ? 1500 : o.quote ? 3400 : 2500;
     el.style.setProperty('--dur', dur + 'ms');
     void el.offsetWidth; // relance l'animation
     el.classList.add('show');
@@ -259,6 +320,10 @@ export class UI {
     this.screen('cards');
     this.cardsLocked = false;
     this.$('cards-kicker').textContent = g.director.isBossWave() ? `Gardien vaincu · vague ${g.director.wave}` : `Vague ${g.director.wave} terminée`;
+    const said = g.director.isBossWave() && g.freed ? GUARDIANS[g.freed]?.freed : undefined;
+    const quote = this.$('cards-quote');
+    quote.hidden = !said;
+    quote.textContent = said ?? '';
     const row = this.$('cards-row');
     row.innerHTML = '';
     choices.forEach((def, i) => {
@@ -309,7 +374,8 @@ export class UI {
     const h = scr.clientHeight;
     const stack = w < 560 && h > w;
     row.classList.toggle('stack', stack);
-    const z = stack ? Math.min(1, w / 340, (h - 170) / 372) : Math.min(1.15, w / 720, (h - 150) / 340);
+    const extra = this.$('cards-quote').hidden ? 0 : 34;
+    const z = stack ? Math.min(1, w / 340, (h - 170 - extra) / 372) : Math.min(1.15, w / 720, (h - 150 - extra) / 340);
     row.style.setProperty('zoom', String(Math.max(0.4, z)));
   }
 
@@ -367,6 +433,9 @@ export class UI {
     if (g.state !== 'over') return;
     this.screen('over');
     this.$('over-kicker').textContent = record ? 'Nouveau record' : g.world.biome.name;
+    const freed = g.director.act - 1;
+    this.$('over-lore').textContent =
+      (freed > 0 ? `${freed} gardien${freed > 1 ? 's' : ''} délivré${freed > 1 ? 's' : ''}. ` : 'La Fadeur garde ses terres. ') + 'Mais une graine de piment repousse toujours.';
     this.$('over-wave').textContent = String(g.director.wave);
     this.$('over-kills').textContent = String(g.kills);
     const owned = Object.entries(g.player.powers);
@@ -375,6 +444,84 @@ export class UI {
     el.innerHTML = '';
     for (const [id, lvl] of owned) el.appendChild(this.powerChip(UPGRADE_BY_ID[id], lvl));
     this.$('btn-retry').focus({ preventScroll: true });
+  }
+
+  // ── Cinématique : narration, cartons de générique, logo ───────────────────
+
+  /** Installe le texte d'un tableau ; la narration s'écrit ensuite lettre à lettre. */
+  cine(o: CineOpts): void {
+    const kicker = this.$('cine-kicker');
+    kicker.hidden = !o.kicker;
+    kicker.textContent = o.kicker ?? '';
+    const box = this.$('cine-text');
+    box.innerHTML = '';
+    this.typed = (o.text ?? []).map((full) => {
+      const p = document.createElement('p');
+      p.setAttribute('aria-label', full);
+      const on = document.createElement('span');
+      const off = document.createElement('span');
+      off.className = 'off';
+      off.textContent = full;
+      p.append(on, off);
+      box.appendChild(p);
+      return { on, off, full };
+    });
+    this.typeN = 0;
+    this.typeLen = this.typed.reduce((n, l) => n + l.full.length, 0);
+    const credit = this.$('cine-credit');
+    credit.hidden = !o.credit;
+    if (o.credit) {
+      this.$('cine-role').textContent = o.credit[0];
+      this.$('cine-names').textContent = o.credit[1];
+      credit.classList.toggle('alt', o.index % 2 === 1);
+      credit.classList.remove('show');
+      void credit.offsetWidth; // relance l'animation du carton
+      credit.classList.add('show');
+    }
+    const logo = this.$('cine-logo');
+    logo.hidden = !o.logo;
+    if (o.logo) {
+      logo.classList.remove('show');
+      void logo.offsetWidth;
+      logo.classList.add('show');
+    }
+    this.$('cine').classList.toggle('credits', !!o.credit || o.logo);
+  }
+
+  cineTyping(): boolean {
+    return this.typeN < this.typeLen;
+  }
+
+  /** Affiche d'un coup toute la narration du tableau. */
+  cineReveal(): void {
+    this.typeN = this.typeLen;
+    this.paintType();
+  }
+
+  cineTick(dt: number, progress: number): void {
+    if (this.cineTyping()) {
+      const before = Math.floor(this.typeN);
+      this.typeN = Math.min(this.typeLen, this.typeN + dt * TYPE_CPS);
+      if (Math.floor(this.typeN) !== before) this.paintType();
+    }
+    this.set('cine-progress', 'w', (progress * 100).toFixed(1), (el, v) => (el.style.width = v + '%'));
+    this.set('cine', 'done', this.typeLen && !this.cineTyping() ? '1' : '', (el, v) => el.classList.toggle('done', !!v));
+  }
+
+  private paintType(): void {
+    let left = Math.floor(this.typeN);
+    for (const l of this.typed) {
+      const n = Math.max(0, Math.min(l.full.length, left));
+      l.on.textContent = l.full.slice(0, n);
+      l.off.textContent = l.full.slice(n);
+      left -= l.full.length;
+    }
+  }
+
+  cineEnd(): void {
+    this.$('cine').hidden = true;
+    this.typed = [];
+    this.typeN = this.typeLen = 0;
   }
 
   /** Fondu au noir : `mid` s'exécute quand l'écran est couvert. */

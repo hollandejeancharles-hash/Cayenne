@@ -7,6 +7,19 @@ statistique en plus ou un nouveau pouvoir.
 
 Jouable au clavier/souris, à la manette et au tactile.
 
+## L'histoire
+
+Jadis, le Jardin des Mille Épices parfumait le monde, et neuf gardiens veillaient sur ses
+saveurs. Puis vint **la Fadeur** : une brume sans goût, affamée de tout ce qui en a. Elle fit
+des esprits des yōkai, et des gardiens ses chiens. Du Jardin, il ne resta qu'une graine de
+piment ; il en naquit un garçon aux yeux de braise. Une vague vaincue, une épice rendue.
+
+La première partie s'ouvre sur un **prologue en cinq tableaux** suivi du **générique**, joués
+par le moteur du jeu lui-même (`Entrée`, clic ou toucher pour avancer, `Échap` pour passer ;
+bouton « Histoire » de l'écran titre pour le revoir). En jeu, chaque terre rappelle ce qu'elle
+a perdu, chaque gardien parle à son arrivée puis une fois délivré, et un interlude explique
+pourquoi le monde recommence après le Néant.
+
 ## Jouer
 
 ```bash
@@ -23,6 +36,7 @@ npm run dev        # serveur local avec rechargement à chaud
 | Estocade          | frapper pendant la ruée     | Frappe pendant Ruée |
 | Choisir une carte | clic, `1` `2` `3`, `R` relance | toucher la carte |
 | Pause · son       | `Échap` · `M`               | boutons du HUD     |
+| Histoire          | `Entrée` avance, `Échap` passe | toucher · « Passer » |
 
 La lame tranche aussi les projectiles ennemis, les herbes hautes, les pots et les caisses.
 Les attaques ennemies sont toujours annoncées au sol (zone rouge) avant de frapper. Les
@@ -34,14 +48,19 @@ coffres des sanctuaires, ruines et campements s'ouvrent au contact.
 npm run build         # vérifie les types puis construit dist/
 npm run build:single  # + dist/cayenne.html : le jeu entier dans un seul fichier
 npm test              # test de fumée dans Chromium sans écran (Playwright requis)
+npm run sheet         # régénère docs/cayenne-sprites.png (après un build)
 npm run typecheck
 ```
 
 ## Ce que contient le jeu
 
-- **Cayenne articulé** : le héros est assemblé à chaque image à partir de pièces (jambes,
-  buste, bras, tête, mèches, épée sur 32 angles). Course en six temps, vue de face et de dos,
-  enchaînement de trois coups qui suivent la visée, estocade en ruée, incantation, chute.
+- **Cayenne en 245 images** : cinq vues dessinées (face, ¾ face, profil, ¾ dos, dos),
+  retournées en miroir pour huit directions, et dix animations image par image — repos, course
+  en huit temps, taille, coup lourd, estocade, ruée, salve, touché, victoire, chute. L'épée,
+  rendue sur 32 angles, reste dans sa main et suit le geste. Planche complète :
+  [`docs/cayenne-sprites.png`](docs/cayenne-sprites.png).
+- **Une histoire** : prologue animé, générique de début, mémoire des huit terres, paroles des
+  neuf gardiens et interlude de l'Écho (`src/game/story.ts`).
 - **Monde infini** : sol et décors sont déduits des coordonnées et de la graine de l'acte.
   Sanctuaires, ruines, cimetières, campements, cercles de pierres et bosquets apparaissent
   au fil de l'exploration.
@@ -61,19 +80,23 @@ npm run typecheck
 ```
 src/core/      moteur : aléatoire et bruit, outils pixel art, chargement des planches,
                rendu, entrées, audio
-src/game/      hero.ts (Cayenne articulé), enemies.ts (bestiaire et comportements),
-               bosses.ts (gardiens), world.ts (biomes, chunks, lieux remarquables),
-               director.ts (vagues, mutations), upgrades.ts (cartes), game.ts (combat),
+src/game/      hero.ts (Cayenne : vues, poses, épée), story.ts (prologue, générique,
+               paroles), enemies.ts (bestiaire et comportements), bosses.ts (gardiens),
+               world.ts (biomes, chunks, lieux remarquables), director.ts (vagues,
+               mutations), upgrades.ts (cartes), game.ts (combat et cinématiques),
                render.ts (dessin d'une image), art.ts (icônes et décors lumineux)
 src/ui/        HUD, bannières, cartes, écrans
 src/assets/    planches de sprites, musiques et bruitages (voir CREDITS.md)
-scripts/       extraction des assets, build en un fichier, test de fumée
+scripts/       extraction des assets, build en un fichier, test de fumée, planche de sprites
+docs/          planche de sprites de Cayenne
 ```
 
 Pour ajouter une carte : une entrée dans `UPGRADES` (`src/game/upgrades.ts`), puis son effet
 dans `game.ts` via `this.lvl('identifiant')`. Pour un ennemi : une entrée dans `ENEMIES`
 (`src/game/enemies.ts`) avec ses sprites et l'un des comportements existants, puis son nom
-dans le `roster` d'un biome (`src/game/world.ts`).
+dans le `roster` d'un biome (`src/game/world.ts`). Pour un tableau d'histoire : une `Scene`
+dans `opening()` (`src/game/story.ts`) — un biome, un texte, des figurants posés avec
+`g.actor(...)`. Le nom affiché au carton « Un jeu de » se règle avec `AUTHOR`, au même endroit.
 
 ## Assets et licences
 

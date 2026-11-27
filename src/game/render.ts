@@ -257,6 +257,8 @@ export function renderGame(g: Game): void {
   if (!p.dead) sorted.push({ y: p.y, f: () => drawPlayer(g) });
   sorted.sort((a, c) => a.y - c.y);
   for (const it of sorted) it.f();
+  // Tableau sans Cayenne : une lumière de narrateur tient lieu de sa lanterne.
+  if (g.cine?.focus && p.dead) r.light(g.cine.focus.x, g.cine.focus.y, 150, b.playerLight, 0.95);
 
   // ── Par-dessus : étoiles, projectiles, lames, étincelles ──
   const stars = g.lvl('badiane');
@@ -704,7 +706,8 @@ function drawPlayer(g: Game): void {
   const rig = g.hero;
   rig.compose(p);
   // De dos, l'écharpe flotte devant le manteau ; de face, derrière.
-  if (!p.back) drawScarf(g);
+  const away = p.view === 'back' || p.view === 'back34';
+  if (!away) drawScarf(g);
   const flash = p.hurtT >= 0.66;
   const blink = p.hurtT > 0 && !flash && Math.floor(g.clock * 18) % 2 === 0;
   const img = flash ? rig.silhouette('#ffffff') : rig.canvas;
@@ -714,7 +717,7 @@ function drawPlayer(g: Game): void {
   if (p.face < 0) s.scale(-1, 1);
   s.drawImage(img, -rig.ax, -rig.ay);
   s.restore();
-  if (p.back) drawScarf(g);
+  if (away) drawScarf(g);
 
   if (p.shieldUp) {
     s.strokeStyle = 'rgba(220,168,255,0.85)';

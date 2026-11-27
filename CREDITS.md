@@ -24,9 +24,9 @@ biomes « écho »).
 
 ## Créé pour Cayenne
 
-Cayenne (ses pièces animées et son épée), le sol procédural, l'éclairage, les icônes d'épices,
-la lanterne de pierre, les cristaux, l'interface et le thème musical de secours sont générés
-par le code de ce dépôt.
+Cayenne (ses 245 images d'animation et son épée), l'histoire, le prologue et le générique, le
+sol procédural, l'éclairage, les icônes d'épices, la lanterne de pierre, les cristaux,
+l'interface et le thème musical de secours sont générés par le code de ce dépôt.
 
 ## Polices
 

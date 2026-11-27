@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "build:single": "npm run build && node scripts/build-single.mjs",
-    "test": "node scripts/smoke.cjs"
+    "test": "node scripts/smoke.cjs",
+    "sheet": "node scripts/sprite-sheet.cjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

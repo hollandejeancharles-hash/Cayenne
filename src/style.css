@@ -458,6 +458,19 @@ button {
   letter-spacing: 0.03em;
   max-width: 44em;
 }
+.b-quote {
+  max-width: 34em;
+  font-size: 1.16em;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  color: var(--paper);
+  text-shadow: var(--outline);
+  text-wrap: balance;
+  margin-bottom: 0.25em;
+}
+.k-boss .b-quote {
+  color: #ffd9de;
+}
 .b-face {
   width: 7.6em;
   height: 7.6em;
@@ -668,6 +681,9 @@ button:focus-visible {
 .title-foot {
   gap: 1.1em;
 }
+.title-foot .row {
+  align-items: center;
+}
 .logo-jp {
   font-size: clamp(16px, 2.2em, 34px);
   letter-spacing: 0.7em;
@@ -756,6 +772,16 @@ button:focus-visible {
   flex-direction: column;
   gap: 0.6em;
   animation: rise 0.4s both;
+}
+.cards-quote {
+  max-width: 38em;
+  margin-inline: auto;
+  font-size: 1.12em;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  color: var(--jade-soft);
+  text-shadow: var(--outline);
+  text-wrap: balance;
 }
 .cards-row {
   display: flex;
@@ -1032,6 +1058,14 @@ button:focus-visible {
   background: var(--seigaiha), linear-gradient(#241a3b, #150d26);
   box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px #6a5a90, 0 0 0 6px var(--ink), 0 14px 0 2px rgba(6, 3, 12, 0.5);
 }
+.over-lore {
+  max-width: 30em;
+  margin-top: -0.6em;
+  font-size: 1.05em;
+  line-height: 1.3;
+  color: var(--mist);
+  text-wrap: balance;
+}
 .panel-cols {
   display: flex;
   flex-wrap: wrap;
@@ -1106,6 +1140,206 @@ button:focus-visible {
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--mist);
+}
+
+/* ── Cinématique : bandes noires, narration, générique ───────────── */
+#cine {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  overflow: hidden;
+}
+.cine-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: clamp(30px, 10vh, 100px);
+  background: var(--ink);
+  box-shadow: 0 1px 0 #4a3a70, 0 3px 0 var(--ink);
+}
+.cine-caption {
+  position: absolute;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  min-height: clamp(84px, 23vh, 220px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55em;
+  padding: 1.1em max(20px, env(safe-area-inset-right, 0px)) 1.5em max(20px, env(safe-area-inset-left, 0px));
+  text-align: center;
+  background: var(--seigaiha), var(--ink);
+  box-shadow: 0 -1px 0 #4a3a70, 0 -3px 0 var(--ink);
+  transition: min-height 0.3s;
+}
+#cine.credits .cine-caption {
+  min-height: clamp(30px, 10vh, 100px);
+  padding-block: 0;
+}
+#cine-progress {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 2px;
+  width: 0;
+  background: var(--piment);
+  box-shadow: 0 0 8px rgba(232, 51, 74, 0.8);
+}
+.cine-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  max-width: 36em;
+  font-size: 1.5em;
+  line-height: 1.22;
+  letter-spacing: 0.03em;
+  color: var(--paper);
+}
+.cine-text p {
+  text-wrap: balance;
+}
+.cine-text .off {
+  visibility: hidden;
+}
+.cine-next {
+  position: absolute;
+  right: max(20px, env(safe-area-inset-right, 0px));
+  bottom: 0.9em;
+  width: 0;
+  height: 0;
+  border: 0.42em solid transparent;
+  border-top-color: var(--gold);
+  border-bottom-width: 0;
+  opacity: 0;
+}
+#cine.done .cine-next {
+  opacity: 1;
+  animation: nudge 0.8s ease-in-out infinite;
+}
+.cine-skip {
+  position: absolute;
+  top: 0;
+  right: max(12px, env(safe-area-inset-right, 0px));
+  height: clamp(30px, 10vh, 100px);
+  max-height: 64px;
+  padding: 0 0.6em;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.95em;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--mist);
+  cursor: pointer;
+}
+.cine-skip:hover {
+  color: var(--paper);
+}
+.touch .cine-skip kbd {
+  display: none;
+}
+.cine-credit {
+  position: absolute;
+  top: 22%;
+  left: max(7%, 20px);
+  max-width: 82%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3em;
+  text-align: left;
+}
+.cine-credit.alt {
+  left: auto;
+  right: max(7%, 20px);
+  align-items: flex-end;
+  text-align: right;
+}
+.cine-credit.show {
+  animation: credit 3.1s both;
+}
+.cine-credit .role {
+  font-size: 1em;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-shadow: var(--outline);
+}
+.cine-credit .role::after {
+  content: '';
+  display: block;
+  width: 3.2em;
+  height: 3px;
+  margin-top: 0.4em;
+  background: var(--piment);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.cine-credit.alt .role::after {
+  margin-left: auto;
+}
+.cine-credit .names {
+  font-family: var(--font-display);
+  font-size: clamp(24px, 2.7em, 58px);
+  line-height: 1;
+  letter-spacing: 0.05em;
+  text-wrap: balance;
+  color: var(--paper);
+  text-shadow: 0 0.06em 0 var(--piment), 0 0.12em 0 var(--ink), 0.05em 0 0 var(--ink), -0.05em 0 0 var(--ink), 0 -0.05em 0 var(--ink),
+    0.05em 0.12em 0 var(--ink), -0.05em 0.12em 0 var(--ink);
+}
+.cine-logo {
+  position: absolute;
+  inset: 13% 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.cine-logo .logo {
+  font-size: clamp(46px, 13vmin, 128px);
+}
+.cine-logo.show {
+  animation: logo-in 0.7s 1.15s both;
+}
+@keyframes credit {
+  0% {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  11% {
+    opacity: 1;
+    transform: none;
+  }
+  86% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+@keyframes logo-in {
+  0% {
+    opacity: 0;
+    transform: scale(1.5);
+    filter: brightness(3);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.97);
+    filter: brightness(1.6);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes nudge {
+  50% {
+    transform: translateY(0.3em);
+  }
 }
 
 /* ── Effets plein écran ──────────────────────────────────────────── */
@@ -1218,6 +1452,9 @@ button:focus-visible {
   .who .jp {
     display: none;
   }
+  .cine-text {
+    font-size: 1.3em;
+  }
   /* En portrait, la vague passe sous la ligne des jauges. */
   .hud-row {
     flex-wrap: wrap;
@@ -1258,7 +1495,10 @@ button:focus-visible {
   .card.r-legend .c-art {
     animation: none;
   }
-  #banner.show {
+  #banner.show,
+  .cine-credit.show,
+  .cine-logo.show,
+  #cine.done .cine-next {
     animation: none;
   }
   .card,

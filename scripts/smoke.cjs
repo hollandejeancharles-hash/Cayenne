@@ -1,5 +1,5 @@
 // Test de fumée : joue le début d'une partie dans Chromium sans écran et vérifie
-// l'enchaînement titre → vague → cartes → vague suivante → gardien, sans aucune erreur.
+// l'enchaînement titre → prologue → vague → cartes → vague suivante → gardien, sans aucune erreur.
 // Prérequis : `npm run build` et Playwright disponible (préinstallé dans l'environnement cloud).
 const http = require('node:http');
 const fs = require('node:fs');
@@ -60,7 +60,20 @@ function serve() {
   await page.waitForFunction(() => !!window.__cayenne);
   check((await state()).state === 'title', "l'écran titre s'affiche");
 
+  // Première partie : le prologue s'ouvre, la narration s'écrit, Entrée enchaîne, Échap rend la main.
   await page.click('#btn-start');
+  await page.waitForFunction(() => window.__cayenne.state === 'cine' && !window.__cayenne.cine.busy, null, { timeout: 15000 });
+  check(await page.isVisible('#cine'), "la première partie s'ouvre sur le prologue");
+  await page.waitForFunction(() => document.querySelector('#cine-text').textContent.length > 0);
+  await page.keyboard.press('Enter');
+  check(!(await page.evaluate(() => window.__cayenne.ui.cineTyping())), 'Entrée achève la narration en cours');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__cayenne.cine && window.__cayenne.cine.i === 1 && !window.__cayenne.cine.busy, null, { timeout: 15000 });
+  check(true, 'Entrée passe au tableau suivant');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__cayenne.state === 'play' && !window.__cayenne.cine, null, { timeout: 15000 });
+  check(await page.isHidden('#cine'), 'Échap passe le prologue et lance la partie');
+
   await page.waitForFunction(() => window.__cayenne.director.wave === 1 && window.__cayenne.enemies.length > 0, null, { timeout: 15000 });
   check(true, 'la vague 1 fait apparaître des ennemis');
 
@@ -98,6 +111,7 @@ function serve() {
   await page.keyboard.press('Digit1');
   await page.waitForFunction(() => !!window.__cayenne.boss, null, { timeout: 15000 });
   check((await page.evaluate(() => window.__cayenne.boss.def.name)) === 'Roi Gelée', 'le gardien du biome apparaît à la vague 5');
+  check(((await page.textContent('#banner .b-quote')) || '').includes('«'), 'le gardien prend la parole');
 
   await browser.close();
   srv.close();

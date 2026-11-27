@@ -3,6 +3,7 @@
 
 import { BOSSES } from './bosses';
 import { ENEMIES, type EnemyDef } from './enemies';
+import { GUARDIANS, LORE } from './story';
 import { cycleOf } from './world';
 import type { Game } from './game';
 
@@ -84,9 +85,9 @@ export class Director {
   /** Annonce l'acte puis lance la première vague. */
   beginAct(g: Game): void {
     this.phase = 'intro';
-    this.t = 2.6;
+    this.t = 3.4;
     const b = g.world.biome;
-    g.ui.banner({ kicker: `ACTE ${roman(this.act)}`, title: b.name, kanji: b.kanji, lines: [], kind: 'act' });
+    g.ui.banner({ kicker: `ACTE ${roman(this.act)}`, title: b.name, kanji: b.kanji, quote: LORE[b.id], lines: [], kind: 'act' });
     g.audio.sfx('start');
   }
 
@@ -143,17 +144,19 @@ export class Director {
     }
 
     let bossName = '';
+    let taunt: string | undefined;
     let face: HTMLCanvasElement | undefined;
     if (boss) {
       const id = biome.boss[Math.min(cycle, biome.boss.length - 1)];
       this.queue.unshift(id);
       const def = BOSSES[id];
       bossName = def.name;
+      taunt = GUARDIANS[id]?.taunt;
       face = g.assets.strip('bosses', def.sprites[cycle % def.sprites.length] + '/Face').frames[0].img;
     }
     this.phase = 'spawn';
     this.groupT = 1.1;
-    if (boss) g.ui.banner({ kicker: `Gardien · Vague ${w}`, title: bossName, face, lines, kind: 'boss' });
+    if (boss) g.ui.banner({ kicker: `Gardien · Vague ${w}`, title: bossName, face, quote: taunt, lines, kind: 'boss' });
     else g.ui.banner({ kicker: g.world.biome.name, title: `Vague ${w}`, lines, kind: 'wave' });
     g.audio.sfx(boss ? 'boss' : 'wave');
   }

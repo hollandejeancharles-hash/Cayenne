@@ -1,69 +1,246 @@
-// Cayenne articulé. Plutôt qu'une poignée d'images figées, le héros est assemblé à chaque
-// image à partir de pièces (jambes, buste, bras, tête, mèches, épée) pilotées par des poses :
-// course en six temps, épée toujours en main, coups qui suivent réellement la visée,
-// ruée, incantation, coup reçu, chute. Vue de face et vue de dos.
+// Cayenne, personnage à huit directions. Cinq vues dessinées (face, trois-quarts face, profil,
+// trois-quarts dos, dos) — les trois autres directions sont leurs miroirs — et dix animations
+// image par image : repos, course, deux coups, coup lourd, estocade, ruée, incantation,
+// coup reçu, victoire, chute. Chaque image est une pose du squelette (bassin, buste, tête,
+// jambes, bras) ; l'épée, tracée sur 32 angles, suit la visée par-dessus.
 
 import { ctxOf, fromMap, makeCanvas, OUTLINE } from '../core/pixel';
 import { angDiff, TAU } from '../core/rng';
 import { HERO_PAL } from './art';
 
-// ── Pièces dessinées en texte (16 colonnes, personnage tourné vers la droite) ──
+export type View = 'front' | 'front34' | 'side' | 'back34' | 'back';
+type Face = 'normal' | 'blink' | 'fierce';
+export type Anim = 'idle' | 'run' | 'slash' | 'heavy' | 'thrust' | 'dash' | 'cast' | 'hurt' | 'cheer' | 'fall';
 
-const HEAD_FRONT = [
-  '.....oooooo.....',
-  '...ooGLLLGGoo...',
-  '..oGGLLGGGGGGo..',
-  '.oGGLGGGGGGGGGo.',
-  '.oGGGGGGGGGGGGo.',
-  '.oGgGGGgGGGgGGo.',
-  '.oGggGsGGssGsGo.',
-  '.oGggseesseesGo.',
-  '.oGggsrrssrrsGo.',
-  '.oGggsssssssSgo.',
-  '.oGGgosssSssoGo.',
-];
-/** Lignes 7 et 8 de la tête quand Cayenne cligne des yeux. */
-const BLINK = ['.oGggssssssssGo.', '.oGggseesseesGo.'];
-/** Lignes 7 et 8 : regard déterminé pendant un coup (sourcils froncés). */
-const FIERCE = ['.oGggsoessoesGo.', '.oGggsrrssrrsGo.'];
+// ── Têtes (16 × 11), mèches (16 × 2) et bustes (16 × 7), personnage tourné vers la droite ──
 
-const HEAD_BACK = [
-  '.....oooooo.....',
-  '...ooGGLLGGoo...',
-  '..oGGGLLLGGGGo..',
-  '.oGGGLLGGGGGGGo.',
-  '.oGGGLGGGGGGGGo.',
-  '.oGGGGGGGGGGGGo.',
-  '.oGGGGGGgGGGGgo.',
-  '.oGgGGGgGGGGggo.',
-  '.oGgGGggGGGgGgo.',
-  '.oGggGgGGgGgggo.',
-  '.oGggggGgggGggo.',
-];
+const HEADS: Record<View, string[]> = {
+  front: [
+    '.....oooooo.....',
+    '...ooGGLLGGoo...',
+    '..oGGGLLLGGGGo..',
+    '.oGGGLLGGGGGGGo.',
+    '.oGGGGGGGGGGGGo.',
+    '.oGGgGGGGGGgGGo.',
+    '.oGgGsGGGGsGgGo.',
+    '.oGgseesseesgGo.',
+    '.oGgsrrssrrsgGo.',
+    '.oGgssssssssgGo.',
+    '.oGGossSSssoGGo.',
+  ],
+  front34: [
+    '.....oooooo.....',
+    '...ooGLLLGGoo...',
+    '..oGGLLGGGGGGo..',
+    '.oGGLGGGGGGGGGo.',
+    '.oGGGGGGGGGGGGo.',
+    '.oGgGGGgGGGgGGo.',
+    '.oGggGsGGssGsGo.',
+    '.oGggseesseesGo.',
+    '.oGggsrrssrrsGo.',
+    '.oGggsssssssSgo.',
+    '.oGGgosssSssoGo.',
+  ],
+  side: [
+    '.....oooooo.....',
+    '...ooGLLLGGoo...',
+    '..oGGLLGGGGGGo..',
+    '.oGGLGGGGGGGGGo.',
+    '.oGGGGGGGGGGGGo.',
+    '.oGgGGGGGGGGGgo.',
+    '.oGggGGGGGssGso.',
+    '.oGgggGGGseesso.',
+    '.oGgggGGGsrrsso.',
+    '.oGgggGGgsssso..',
+    '.oGGggGgosssso..',
+  ],
+  back34: [
+    '.....oooooo.....',
+    '...ooGGLLGGoo...',
+    '..oGGGLLLGGGGo..',
+    '.oGGGLLGGGGGGGo.',
+    '.oGGGLGGGGGGGGo.',
+    '.oGGGGGGGGGGGGo.',
+    '.oGGGGGGgGGGGso.',
+    '.oGgGGGgGGGGgso.',
+    '.oGgGGggGGGgGso.',
+    '.oGggGgGGgGggo..',
+    '.oGggggGgggGgo..',
+  ],
+  back: [
+    '.....oooooo.....',
+    '...ooGGLLGGoo...',
+    '..oGGGLLLGGGGo..',
+    '.oGGGLLGGGGGGGo.',
+    '.oGGGLGGGGGGGGo.',
+    '.oGGGGGGGGGGGGo.',
+    '.oGGGGGGgGGGGgo.',
+    '.oGgGGGgGGGGggo.',
+    '.oGgGGggGGGgGgo.',
+    '.oGggGgGGgGgggo.',
+    '.oGggggGgggGggo.',
+  ],
+};
 
-const TIPS_FRONT = ['.oGgGg......Ggo.', '..ogGo......ogo.'];
-const TIPS_BACK = ['.oGgGgggGggGggo.', '..ogogGgogGgoo..'];
+/** Lignes 7 et 8 de la tête : yeux clos, puis sourcils froncés pendant un coup. */
+const EYES: Partial<Record<View, Record<'blink' | 'fierce', [string, string]>>> = {
+  front: { blink: ['.oGgssssssssgGo.', '.oGgseesseesgGo.'], fierce: ['.oGgsoesseosgGo.', '.oGgsrrssrrsgGo.'] },
+  front34: { blink: ['.oGggssssssssGo.', '.oGggseesseesGo.'], fierce: ['.oGggsoessoesGo.', '.oGggsrrssrrsGo.'] },
+  side: { blink: ['.oGgggGGGssssso.', '.oGgggGGGseesso.'], fierce: ['.oGgggGGGsoesso.', '.oGgggGGGsrrsso.'] },
+};
 
-const TORSO_FRONT = [
-  '......oRRRRo....',
-  '.....oCRRRRdo...',
-  '....oCCCyCCCo...',
-  '....oDCCyCCco...',
-  '....oCCCyCCco...',
-  '....oCCCyCcco...',
+const TIPS: Record<View, string[]> = {
+  front: ['.oGgGo....oGgGo.', '..ogo......ogo..'],
+  front34: ['.oGgGg......Ggo.', '..ogGo......ogo.'],
+  side: ['.oGgggGo........', '..oggGo.........'],
+  back34: ['.oGgGgggGggGgo..', '..ogogGgogGoo...'],
+  back: ['.oGgGgggGggGggo.', '..ogogGgogGgoo..'],
+};
+
+const TORSO_FRONT34 = ['......oRRRRo....', '.....oCRRRRdo...', '....oCCCyCCCo...', '....oDCCyCCco...', '....oCCCyCCco...', '....oCCCyCcco...', '....oCCcoCCco...'];
+const TORSO_BACK = ['......oRRRRo....', '.....oCRRRdCo...', '....oCCCCCCCo...', '....oDCCcCCco...', '....oCCCcCCco...', '....oCCCcCcco...', '....oCCCcCcco...'];
+const TORSOS: Record<View, string[]> = {
+  front: ['.....oRRRRRo....', '....oCRRRRRCo...', '....oCCCyCCCo...', '....oDCCyCCco...', '....oCCCyCCco...', '....oCCCyCcco...', '....oCCcoCCco...'],
+  front34: TORSO_FRONT34,
+  side: ['......oRRRo.....', '.....oRRRRdo....', '.....oCCCCyo....', '.....oDCCCyo....', '.....oCCCCyo....', '.....oCCCcco....', '.....oCCccco....'],
+  back34: TORSO_BACK,
+  back: TORSO_BACK,
+};
+
+/** Cayenne à terre (dernières images de la chute). */
+const FALLEN = [
+  '...oooo...............',
+  '..oGGLGooooooooooo....',
+  '.oGGGGGsoCCCCCCCppoo..',
+  '.oGGgGsroCyCCCCCppbbo.',
+  '..oGgssooCCCCCCcpooo..',
+  '...oooo.ooooooooo.....',
 ];
-const TORSO_BACK = [
-  '......oRRRRo....',
-  '.....oCRRRdCo...',
-  '....oCCCCCCCo...',
-  '....oDCCcCCco...',
-  '....oCCCcCCco...',
-  '....oCCCcCcco...',
-];
-const HEM_SPLIT = ['....oCCcoCCco...'];
-const HEM_JOINED = ['....oCCCCCCco...'];
 
 // ── Poses ──
+
+/** Une image d'animation, décrite de profil : `a`/`b` = pied arrière / avant [avancée, levée]. */
+interface Pose {
+  hip: number;
+  lean: number;
+  hd: [number, number];
+  a: [number, number];
+  b: [number, number];
+  arm: [number, number];
+  tail: number;
+  tips: number;
+  hop: number;
+  face?: Face;
+  lie?: boolean;
+}
+
+const P = (hip: number, lean: number, hd: [number, number], a: [number, number], b: [number, number], arm: [number, number], o: Partial<Pose> = {}): Pose => ({
+  hip, lean, hd, a, b, arm, tail: 0, tips: 0, hop: 0, ...o,
+});
+
+const ANIMS: Record<Anim, Pose[]> = {
+  // Respiration : le bassin descend, la tête puis les mèches suivent avec un temps de retard.
+  idle: [
+    P(0, 0, [0, 0], [-1, 0], [1, 0], [0, 3]),
+    P(1, 0, [0, -1], [-1, 0], [1, 0], [0, 3]),
+    P(1, 0, [0, 0], [-1, 0], [1, 0], [0, 3], { tips: -1 }),
+    P(1, 0, [0, 0], [-1, 0], [1, 0], [0, 2]),
+    P(0, 0, [0, 1], [-1, 0], [1, 0], [0, 2]),
+    P(0, 0, [0, 0], [-1, 0], [1, 0], [0, 3], { tips: 1 }),
+  ],
+  // Course en huit temps : appui, amorti, passage, poussée — puis l'autre jambe.
+  run: [
+    P(0, 1, [0, 0], [-4, 0], [4, 0], [2, 2], { tail: 2 }),
+    P(1, 1, [0, -1], [-3, 1], [2, 0], [1, 3], { tail: 3 }),
+    P(0, 1, [0, 0], [-1, 2], [0, 0], [0, 3], { tail: 3, tips: -1 }),
+    P(-1, 1, [0, 1], [2, 2], [-2, 0], [-1, 3], { tail: 2 }),
+    P(0, 1, [0, 0], [4, 0], [-4, 0], [-2, 2], { tail: 2 }),
+    P(1, 1, [0, -1], [2, 0], [-3, 1], [-1, 3], { tail: 3 }),
+    P(0, 1, [0, 0], [0, 0], [-1, 2], [0, 3], { tail: 3, tips: -1 }),
+    P(-1, 1, [0, 1], [-2, 0], [2, 2], [1, 3], { tail: 2 }),
+  ],
+  // Coup : armé en arrière, fente, plein appui, retour.
+  slash: [
+    P(0, -1, [-1, 0], [-2, 0], [1, 0], [-2, 2], { face: 'fierce' }),
+    P(1, 1, [0, 0], [-3, 0], [3, 0], [-3, 1], { face: 'fierce', tail: 1 }),
+    P(1, 2, [1, 0], [-4, 0], [4, 0], [-3, 0], { face: 'fierce', tail: 2 }),
+    P(1, 1, [0, 0], [-3, 0], [3, 0], [-2, 1], { face: 'fierce', tail: 1 }),
+    P(0, 0, [0, 0], [-2, 0], [2, 0], [-1, 2]),
+  ],
+  // Coup lourd : Cayenne se ramasse, bondit et abat sa lame.
+  heavy: [
+    P(2, -1, [-1, 1], [-2, 0], [2, 0], [-2, 2], { face: 'fierce' }),
+    P(0, 0, [0, 0], [-2, 2], [2, 2], [-3, 0], { face: 'fierce', hop: 3, tail: 1 }),
+    P(0, 1, [0, 0], [-3, 3], [1, 3], [-3, -1], { face: 'fierce', hop: 5, tail: 3, tips: -1 }),
+    P(0, 2, [1, 0], [-4, 1], [4, 0], [-3, 0], { face: 'fierce', hop: 2, tail: 3 }),
+    P(2, 3, [1, 1], [-5, 0], [5, 0], [-3, 1], { face: 'fierce', tail: 2, tips: 1 }),
+    P(2, 2, [1, 0], [-4, 0], [4, 0], [-2, 2], { face: 'fierce', tail: 1 }),
+    P(1, 1, [0, 0], [-3, 0], [3, 0], [-1, 2]),
+  ],
+  thrust: [
+    P(1, 3, [1, 1], [-5, 0], [5, 0], [-3, 1], { face: 'fierce', tail: 4, tips: -1 }),
+    P(1, 3, [1, 1], [-5, 0], [6, 0], [-3, 1], { face: 'fierce', tail: 4 }),
+    P(1, 2, [1, 0], [-4, 0], [4, 0], [-2, 2], { face: 'fierce', tail: 2 }),
+  ],
+  dash: [
+    P(1, 3, [1, 1], [-5, 0], [5, 1], [-3, 1], { tail: 5, tips: -1 }),
+    P(1, 3, [1, 1], [-5, 1], [5, 0], [-3, 1], { tail: 4, tips: -1 }),
+  ],
+  cast: [
+    P(0, -1, [-1, 0], [-2, 0], [1, 0], [1, 0], { face: 'fierce' }),
+    P(1, 1, [0, 0], [-3, 0], [3, 0], [3, -1], { face: 'fierce', tail: 2 }),
+    P(0, 0, [0, 0], [-2, 0], [2, 0], [2, 0], { face: 'fierce', tail: 1 }),
+  ],
+  hurt: [
+    P(0, -2, [-1, -1], [-3, 0], [-1, 1], [-3, -2], { face: 'blink', tips: 1 }),
+    P(1, -2, [-1, 0], [-3, 0], [0, 0], [-3, 0], { face: 'blink' }),
+    P(0, -1, [0, 0], [-2, 0], [1, 0], [-1, 2], { face: 'blink' }),
+  ],
+  cheer: [
+    P(1, 0, [0, 0], [-1, 0], [1, 0], [0, 3], { face: 'blink' }),
+    P(0, 0, [0, 0], [-1, 1], [1, 1], [-2, -3], { face: 'blink', hop: 2, tips: -1 }),
+    P(0, 0, [0, -1], [-2, 2], [2, 2], [-2, -4], { face: 'blink', hop: 3 }),
+    P(0, 0, [0, 0], [-1, 1], [1, 1], [-2, -3], { face: 'blink', hop: 1, tips: 1 }),
+  ],
+  // Chute : Cayenne chancelle, plie les genoux, s'effondre.
+  fall: [
+    P(0, -1, [-1, 0], [-2, 0], [1, 0], [-2, 1], { face: 'blink' }),
+    P(1, -2, [-1, 0], [-3, 0], [0, 0], [-3, 1], { face: 'blink' }),
+    P(2, -1, [0, 0], [-2, 0], [2, 0], [-2, 2], { face: 'blink' }),
+    P(3, 0, [0, 1], [-2, 0], [2, 0], [-1, 2], { face: 'blink' }),
+    P(4, 2, [1, 2], [-3, 0], [2, 0], [0, 2], { face: 'blink', tips: 1 }),
+    P(5, 4, [2, 3], [-3, 0], [2, 0], [1, 2], { face: 'blink', tips: 1 }),
+    P(0, 0, [0, 0], [0, 0], [0, 0], [0, 0], { lie: true }),
+    P(0, 0, [0, 0], [0, 0], [0, 0], [0, 0], { lie: true }),
+  ],
+};
+
+interface ViewDef {
+  /** Projection à l'écran d'une avancée d'un pixel vue de profil. */
+  fwd: [number, number];
+  /** Demi-écart des hanches. */
+  hip: number;
+  /** Abscisse de l'épaule qui tient l'épée (l'autre est symétrique). */
+  shoulder: number;
+  /** De dos, les bras passent derrière le buste. */
+  armsBehind: boolean;
+  /** Angles de l'épée : au repos, en course, en ruée. */
+  idle: number;
+  run: number;
+  dash: number;
+  /** En course, l'épée traîne derrière le corps. */
+  trail: boolean;
+  /** Visée « droit devant » dans cette vue (planche de sprites). */
+  aim: number;
+}
+
+const VIEWS: Record<View, ViewDef> = {
+  front: { fwd: [0, 0.5], hip: 2, shoulder: 4, armsBehind: false, idle: 1.05, run: 0.95, dash: 0.8, trail: false, aim: Math.PI / 2 },
+  front34: { fwd: [0.72, 0.36], hip: 2, shoulder: 4, armsBehind: false, idle: 0.5, run: 2.72, dash: 3.0, trail: true, aim: 0.6 },
+  side: { fwd: [1, 0], hip: 0, shoulder: 1, armsBehind: false, idle: 0.5, run: 2.72, dash: 3.0, trail: true, aim: 0 },
+  back34: { fwd: [0.72, -0.36], hip: 2, shoulder: 4, armsBehind: true, idle: -0.3, run: 2.5, dash: 2.8, trail: true, aim: -0.6 },
+  back: { fwd: [0, -0.5], hip: 2, shoulder: 4, armsBehind: true, idle: 0.75, run: 1.0, dash: 1.1, trail: false, aim: -Math.PI / 2 },
+};
 
 /** Balayage d'épée en cours (angles en repère monde). */
 export interface Swing {
@@ -82,7 +259,7 @@ export interface HeroState {
   vx: number;
   vy: number;
   face: number;
-  back: boolean;
+  view: View;
   aim: number;
   moving: boolean;
   dashing: boolean;
@@ -92,32 +269,18 @@ export interface HeroState {
   swing: Swing | null;
   /** > 0 : incantation de la salve. */
   castT: number;
-  hurtT: number;
   /** > 0 : épée levée après une vague vaincue. */
   cheerT: number;
+  hurtT: number;
   /** 0 → 1 : chute de Cayenne. */
   fall: number;
 }
 
-const SIZE = 56;
-const CX = 28;
-const CY = 42;
+const SIZE = 64;
+const CX = 32;
+const CY = 46;
 const SWORD_STEPS = 32;
 const BLADE = 13;
-
-interface LegPose {
-  dx: number;
-  lift: number;
-}
-/** Course en six temps : appui, amorti, passage, puis l'autre jambe. [jambe arrière, jambe avant, hauteur du corps] */
-const RUN: [LegPose, LegPose, number][] = [
-  [{ dx: -2, lift: 0 }, { dx: 2, lift: 0 }, 0],
-  [{ dx: -1, lift: 1 }, { dx: 1, lift: 0 }, 1],
-  [{ dx: 1, lift: 1 }, { dx: 0, lift: 0 }, -1],
-  [{ dx: 2, lift: 0 }, { dx: -2, lift: 0 }, 0],
-  [{ dx: 1, lift: 0 }, { dx: -1, lift: 1 }, 1],
-  [{ dx: 0, lift: 0 }, { dx: 1, lift: 1 }, -1],
-];
 
 function swordSprite(angle: number, bare = false): HTMLCanvasElement {
   const raw = makeCanvas(40, 40);
@@ -149,20 +312,26 @@ function swordSprite(angle: number, bare = false): HTMLCanvasElement {
   return out;
 }
 
+interface Parts {
+  head: Record<Face, HTMLCanvasElement>;
+  tips: HTMLCanvasElement;
+  torso: HTMLCanvasElement;
+}
+
 export class HeroRig {
   /** Image assemblée du héros, tournée vers la droite (le miroir se fait à l'affichage). */
   canvas = makeCanvas(SIZE, SIZE);
   private g = ctxOf(this.canvas);
   private white = makeCanvas(SIZE, SIZE);
-  private parts: Record<string, HTMLCanvasElement>;
+  private parts = {} as Record<View, Parts>;
+  private fallen: HTMLCanvasElement;
   private swords: HTMLCanvasElement[] = [];
   private blades: HTMLCanvasElement[] = [];
-  /** Angle courant de l'épée (repère local, héros tourné vers la droite). */
+  /** Angle courant de l'épée et position de la main (repère local, héros tourné vers la droite). */
   private sword = 0.5;
   private handX = 5;
   private handY = -4;
   private tipsLag = 0;
-  private lean = 0;
   private blinkT = 2;
   /** Angles récents de la lame, pour sa traînée. */
   private trail: number[] = [];
@@ -170,21 +339,24 @@ export class HeroRig {
   readonly ax = CX;
   readonly ay = CY;
 
+  /** Animations et nombre d'images, pour la planche de sprites. */
+  static readonly SHEET: [Anim, number][] = (Object.keys(ANIMS) as Anim[]).map((a) => [a, ANIMS[a].length]);
+  static readonly VIEWS: View[] = ['front', 'front34', 'side', 'back34', 'back'];
+  static readonly SIZE = SIZE;
+
   constructor() {
     const mk = (rows: string[], name: string) => fromMap(rows, HERO_PAL, name);
-    const head = (rows: string[], eyes?: string[]) => mk(eyes ? [...rows.slice(0, 7), ...eyes, ...rows.slice(9)] : rows, 'head');
-    this.parts = {
-      headFront: head(HEAD_FRONT),
-      headBlink: head(HEAD_FRONT, BLINK),
-      headFierce: head(HEAD_FRONT, FIERCE),
-      headBack: head(HEAD_BACK),
-      tipsFront: mk(TIPS_FRONT, 'tips'),
-      tipsBack: mk(TIPS_BACK, 'tips'),
-      torsoFront: mk(TORSO_FRONT, 'torso'),
-      torsoBack: mk(TORSO_BACK, 'torso'),
-      hemSplit: mk(HEM_SPLIT, 'hem'),
-      hemJoined: mk(HEM_JOINED, 'hem'),
-    };
+    for (const v of HeroRig.VIEWS) {
+      const rows = HEADS[v];
+      const eyes = EYES[v];
+      const variant = (e?: [string, string]) => mk(e ? [...rows.slice(0, 7), ...e, ...rows.slice(9)] : rows, 'head-' + v);
+      this.parts[v] = {
+        head: { normal: variant(), blink: variant(eyes?.blink), fierce: variant(eyes?.fierce) },
+        tips: mk(TIPS[v], 'tips-' + v),
+        torso: mk(TORSOS[v], 'torso-' + v),
+      };
+    }
+    this.fallen = mk(FALLEN, 'fallen');
     for (let i = 0; i < SWORD_STEPS; i++) {
       this.swords.push(swordSprite((i / SWORD_STEPS) * TAU));
       this.blades.push(swordSprite((i / SWORD_STEPS) * TAU, true));
@@ -206,61 +378,61 @@ export class HeroRig {
     return a - dir * sw.half + dir * 2 * sw.half * sweep;
   }
 
-  /** Fait avancer les poses (ressorts) ; à appeler une fois par image, avant `compose`. */
-  update(dt: number, h: HeroState): void {
-    let target = 0.5 + Math.sin(h.anim * 2.2) * 0.07;
-    let hx = 5;
-    let hy = -4;
-    let snap = false;
-    if (h.fall > 0) {
-      target = 1.45;
-      hx = 6;
-      hy = -2;
-    } else if (h.swing) {
-      target = this.swingAngle(h.swing, h.face);
+  /** Image d'animation correspondant à l'état du héros. */
+  private pick(h: HeroState): Pose {
+    const A = ANIMS;
+    const at = (list: Pose[], k: number) => list[Math.max(0, Math.min(list.length - 1, Math.floor(k * list.length)))];
+    if (h.fall > 0) return at(A.fall, h.fall * 0.999);
+    if (h.swing) return at(A[h.swing.kind], h.swing.t / h.swing.dur);
+    if (h.castT > 0) return at(A.cast, 1 - h.castT / 0.24);
+    if (h.dashing) return A.dash[Math.floor(h.anim * 20) % 2];
+    if (h.hurtT > 0.5) return at(A.hurt, (0.8 - h.hurtT) / 0.3);
+    if (h.cheerT > 0 && !h.moving) return A.cheer[Math.floor(h.anim * 7) % 4];
+    if (h.moving) return A.run[Math.floor(h.anim * 12) % 8];
+    return A.idle[Math.floor(h.anim * 5) % 6];
+  }
+
+  /** Pose visée par l'épée pour l'état donné : [angle, main x, main y, immédiat]. */
+  private swordTarget(h: HeroState): [number, number, number, boolean] {
+    const v = VIEWS[h.view];
+    const sx = v.shoulder;
+    if (h.fall > 0) return [1.45, sx + 2, -2, false];
+    if (h.swing) {
+      const a = this.swingAngle(h.swing, h.face);
       const reach = h.swing.kind === 'thrust' ? 6 : 4.5;
-      hx = 3 + Math.cos(target) * reach;
-      hy = -7 + Math.sin(target) * reach;
-      snap = true;
-    } else if (h.castT > 0) {
-      target = this.local(h.aim, h.face);
-      hx = 3 + Math.cos(target) * 5;
-      hy = -8 + Math.sin(target) * 4;
-      snap = true;
-    } else if (h.cheerT > 0 && !h.moving) {
-      target = -1.2 + Math.sin(h.anim * 9) * 0.05;
-      hx = 6;
-      hy = -10;
-    } else if (h.dashing) {
-      target = 3.0;
-      hx = -1;
-      hy = -5;
-    } else if (h.hurtT > 0.6) {
-      target = 1.3;
-      hx = 6;
-      hy = -3;
-    } else if (h.moving) {
-      const ph = Math.sin(h.anim * 10.5 * (TAU / 6));
-      target = 2.72 + ph * 0.08;
-      hx = 1 + ph * 1.2;
-      hy = -4;
+      return [a, sx - 1 + Math.cos(a) * reach, -7 + Math.sin(a) * reach, true];
     }
-    const k = snap ? 1 : 1 - Math.exp(-20 * dt);
+    if (h.castT > 0) {
+      const a = this.local(h.aim, h.face);
+      return [a, sx - 1 + Math.cos(a) * 5, -8 + Math.sin(a) * 4, true];
+    }
+    if (h.dashing) return [v.dash, sx - (v.trail ? 5 : 0), -5, false];
+    if (h.hurtT > 0.5) return [1.3, sx + 2, -3, false];
+    if (h.cheerT > 0 && !h.moving) return [-1.2 + Math.sin(h.anim * 9) * 0.05, sx + 2, -10, false];
+    if (h.moving) {
+      const ph = Math.sin(h.anim * 12 * (TAU / 8));
+      return [v.run + ph * 0.08, v.trail ? sx - 3 + ph * 1.2 : sx + 1, -4 + (v.trail ? 0 : Math.abs(ph)), false];
+    }
+    return [v.idle + Math.sin(h.anim * 2.2) * 0.07, sx + 1, -4, false];
+  }
+
+  /** Fait avancer l'épée et les mèches ; à appeler une fois par image, avant `compose`. */
+  update(dt: number, h: HeroState, snap = false): void {
+    const [target, hx, hy, now] = this.swordTarget(h);
+    const k = now || snap ? 1 : 1 - Math.exp(-20 * dt);
     this.sword += angDiff(this.sword, target) * k;
     this.handX += (hx - this.handX) * k;
     this.handY += (hy - this.handY) * k;
 
-    // Les mèches et le buste suivent le mouvement avec un temps de retard.
+    // Les mèches suivent le mouvement avec un temps de retard.
     const vx = h.face >= 0 ? h.vx : -h.vx;
     const want = h.dashing ? -2 : Math.max(-1, Math.min(1, -vx / 60));
-    this.tipsLag += (want - this.tipsLag) * (1 - Math.exp(-12 * dt));
-    const leanTo = h.swing ? Math.cos(this.local(h.swing.a, h.face)) * (h.swing.kind === 'heavy' ? 2 : 1) : h.dashing ? 2 : h.hurtT > 0.6 ? -1 : 0;
-    this.lean += (leanTo - this.lean) * (1 - Math.exp(-24 * dt));
+    this.tipsLag += (want - this.tipsLag) * (snap ? 1 : 1 - Math.exp(-12 * dt));
 
     this.blinkT -= dt;
     if (this.blinkT < -0.12) this.blinkT = 1.8 + Math.random() * 2.6;
 
-    if (h.swing) {
+    if (h.swing && !snap) {
       this.trail.unshift(this.sword);
       if (this.trail.length > 4) this.trail.pop();
     } else if (this.trail.length) this.trail.pop();
@@ -271,30 +443,25 @@ export class HeroRig {
     g.drawImage((bare ? this.blades : this.swords)[i], Math.round(x) - 19, Math.round(y) - 19);
   }
 
-  private arm(sx: number, sy: number, hx: number, hy: number, sleeve: string): void {
+  /** Membre : trait contouré de l'attache à l'extrémité ; `tip` colore les derniers pixels. */
+  private limb(x0: number, y0: number, x1: number, y1: number, w: number, col: string, tip: string, tipLen: number, toe = 0): void {
     const g = this.g;
-    const n = Math.max(1, Math.ceil(Math.max(Math.abs(hx - sx), Math.abs(hy - sy))));
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
     const pts: [number, number][] = [];
-    for (let i = 0; i <= n; i++) pts.push([Math.round(CX + sx + ((hx - sx) * i) / n), Math.round(CY + sy + ((hy - sy) * i) / n)]);
-    g.fillStyle = OUTLINE;
-    for (const [x, y] of pts) g.fillRect(x - 1, y - 1, 3, 3);
-    g.fillStyle = sleeve;
-    for (const [x, y] of pts) g.fillRect(x, y, 1, 1);
+    for (let i = 0; i <= n; i++) pts.push([Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n)]);
+    const half = Math.floor(w / 2);
     const [ex, ey] = pts[pts.length - 1];
-    g.fillStyle = HERO_PAL.s;
-    g.fillRect(ex, ey, 1, 1);
-  }
-
-  private leg(cx: number, p: LegPose, far: boolean, sink: number): void {
-    const g = this.g;
-    const x = CX + cx + p.dx;
-    const y = CY - p.lift + sink;
     g.fillStyle = OUTLINE;
-    g.fillRect(x - 2, y - 2, 4, 3);
-    g.fillStyle = far ? '#231c40' : HERO_PAL.p;
-    g.fillRect(x - 1, y - 2, 2, 1);
-    g.fillStyle = far ? '#1c1630' : '#2a2140';
-    g.fillRect(x - 1, y - 1, 2, 1);
+    for (const [x, y] of pts) g.fillRect(x - half - 1, y - 1, w + 2, 3);
+    if (toe) g.fillRect(ex - half - 1 + (toe > 0 ? 1 : -1), ey - 1, w + 2, 3);
+    for (let i = 0; i < pts.length; i++) {
+      g.fillStyle = i >= pts.length - tipLen ? tip : col;
+      g.fillRect(pts[i][0] - half, pts[i][1], w, 1);
+    }
+    if (toe) {
+      g.fillStyle = tip;
+      g.fillRect(toe > 0 ? ex - half + w : ex - half - 1, ey, 1, 1);
+    }
   }
 
   /** Assemble l'image du héros pour l'état donné. */
@@ -302,31 +469,24 @@ export class HeroRig {
     const g = this.g;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, SIZE, SIZE);
-    const P = this.parts;
-    const running = h.moving || h.dashing;
-    const frame = Math.floor(h.anim * 10.5) % 6;
-    let back: LegPose = { dx: 0, lift: 0 };
-    let front: LegPose = { dx: 0, lift: 0 };
-    let bob = Math.floor(h.anim * 1.7) % 2;
-    if (h.dashing) {
-      back = { dx: -3, lift: 1 };
-      front = { dx: 3, lift: 0 };
-      bob = 1;
-    } else if (running) [back, front, bob] = RUN[frame];
-    else if (h.swing) {
-      const lunge = h.swing.kind === 'slash' ? 1 : 2;
-      back = { dx: -lunge, lift: 0 };
-      front = { dx: lunge, lift: 0 };
-      bob = h.swing.kind === 'heavy' ? 1 : 0;
+    const pose = this.pick(h);
+    if (pose.lie) {
+      g.drawImage(this.fallen, CX - 11, CY - 5);
+      return;
     }
-    // Chute : le corps s'affaisse, la tête tombe.
-    const sink = Math.round(h.fall * 5);
-    const body = bob + sink;
-    const lean = Math.round(this.lean);
-    const headDy = body + (h.fall > 0.5 ? 1 : 0);
-    const behind = Math.sin(this.sword) < -0.25 || ((h.moving || h.dashing) && !h.swing && h.castT <= 0);
-    const hx = CX + this.handX + (h.swing || h.castT > 0 ? lean * 0.5 : 0);
-    const hy = CY + this.handY + body;
+    const v = VIEWS[h.view];
+    const parts = this.parts[h.view];
+    const [fx, fy] = v.fwd;
+    const oy = CY - pose.hop;
+    const hip = pose.hip;
+    // Le buste se penche le long de la direction du regard ; vers la caméra ou au loin, il se tasse.
+    const leanX = pose.lean * fx;
+    const leanY = Math.round(Math.abs(pose.lean * fy) * 0.8);
+    const shift = (row: number) => Math.round((leanX * (5 - Math.min(row, 5))) / 5);
+    const running = h.moving || h.dashing;
+    const swordBehind = Math.sin(this.sword) < -0.25 || (v.trail && running && !h.swing && h.castT <= 0);
+    const hx = CX + this.handX + shift(2);
+    const hy = oy + this.handY + hip + leanY;
 
     // Traînée de la lame pendant un coup
     if (h.swing && this.trail.length > 1) {
@@ -336,44 +496,93 @@ export class HeroRig {
       }
       g.globalAlpha = 1;
     }
-    if (behind) this.drawSword(g, this.sword, hx, hy);
+    if (swordBehind) this.drawSword(g, this.sword, hx, hy);
 
-    // Pan du manteau qui vole derrière en course
-    if (running) {
-      const len = h.dashing ? 5 : 2 + (frame % 2);
+    // Pan du manteau qui vole derrière (vues où l'on avance de côté)
+    if (pose.tail > 0 && Math.abs(fx) > 0.3) {
+      const edge = h.view === 'side' ? -3 : -4;
       g.fillStyle = OUTLINE;
-      g.fillRect(CX - 5 - len, CY - 6 + body, len + 2, 4);
+      g.fillRect(CX + edge - pose.tail - 1, oy - 7 + hip, pose.tail + 2, 4);
       g.fillStyle = HERO_PAL.c;
-      g.fillRect(CX - 4 - len, CY - 5 + body, len + 1, 2);
+      g.fillRect(CX + edge - pose.tail, oy - 6 + hip, pose.tail + 1, 2);
     }
 
-    // Bras arrière : balancier en course, en garde pendant un coup
-    const ph = Math.sin(h.anim * 10.5 * (TAU / 6));
-    const bx = h.swing ? -6 : h.castT > 0 ? -5 : running ? -5 - ph * 1.5 : -5;
-    const by = h.swing ? -6 : running ? -4 : -4;
-    this.arm(-4, -7 + body, bx, by + body, HERO_PAL.c);
+    const shoulderY = oy - 7 + hip + leanY;
+    const offArm = () => {
+      const sx = CX - v.shoulder + shift(2);
+      this.limb(sx, shoulderY, sx + Math.round(pose.arm[0] * (fx || 0.4)) - (v.hip ? 1 : 0), shoulderY + pose.arm[1] + Math.round(pose.arm[0] * fy), 1, HERO_PAL.c, HERO_PAL.s, 1);
+    };
+    const swordArm = () => this.limb(CX + v.shoulder + shift(2), shoulderY, hx, hy, 1, HERO_PAL.D, HERO_PAL.s, 1);
+    offArm();
+    if (v.armsBehind) swordArm();
 
-    if (!h.back) {
-      this.leg(-2, back, true, 0);
-      this.leg(2, front, false, 0);
-    } else {
-      this.leg(2, front, true, 0);
-      this.leg(-2, back, false, 0);
+    // Jambes : celle qui est la plus loin de la caméra d'abord, en plus sombre.
+    const foot = (lat: number, p: [number, number]): [number, number, number, number] => [
+      CX + lat,
+      oy - 3 + Math.min(hip, 2),
+      CX + lat + p[0] * fx,
+      oy - 1 - p[1] + p[0] * fy,
+    ];
+    const legs: [[number, number, number, number], boolean][] = [
+      [foot(-v.hip, pose.a), true],
+      [foot(v.hip, pose.b), false],
+    ];
+    if (v.hip && legs[0][0][3] > legs[1][0][3]) legs.reverse();
+    const toe = Math.abs(fx) > 0.3 ? 1 : 0;
+    for (const [[x0, y0, x1, y1], far] of legs) {
+      // À genoux, la jambe se couche au sol.
+      const y1c = Math.max(y1, y0);
+      // Bottes lie-de-vin, assorties à l'écharpe : le mouvement des pieds se lit mieux.
+      this.limb(x0, Math.min(y0, oy - 1), x1, y1c, 2, far && !v.hip ? '#231c40' : HERO_PAL.p, far && !v.hip ? '#4f1730' : '#7c2440', 1, toe);
     }
-    const apart = Math.abs(back.dx - front.dx) > 1 || !running;
-    g.drawImage(apart ? P.hemSplit : P.hemJoined, CX - 8, CY - 3 + Math.min(body, 1));
-    g.drawImage(h.back ? P.torsoBack : P.torsoFront, CX - 8 + (lean > 1 ? 1 : 0), CY - 9 + body);
 
-    const tips = Math.round(this.tipsLag);
-    const hxo = lean > 0 ? 1 : lean < 0 ? -1 : 0;
-    g.drawImage(h.back ? P.tipsBack : P.tipsFront, CX - 8 + hxo + tips, CY - 9 + headDy);
-    const blink = this.blinkT < 0 || h.hurtT > 0.6 || h.fall > 0.4;
-    const head = h.back ? P.headBack : blink ? P.headBlink : h.swing || h.castT > 0 ? P.headFierce : P.headFront;
-    g.drawImage(head, CX - 8 + hxo, CY - 20 + headDy);
+    // Buste, ligne par ligne pour l'incliner
+    for (let row = 0; row < 7; row++) {
+      g.drawImage(parts.torso, 0, row, 16, 1, CX - 8 + shift(row), oy - 9 + hip + row + (row < 2 ? leanY : 0), 16, 1);
+    }
 
-    // Bras d'épée, puis l'épée si elle passe devant
-    this.arm(4 + (lean > 1 ? 1 : 0), -7 + body, hx - CX, hy - CY, HERO_PAL.D);
-    if (!behind) this.drawSword(g, this.sword, hx, hy);
+    const headX = CX - 8 + Math.round(leanX) + Math.round(pose.hd[0] * fx);
+    const headY = oy - 20 + hip + leanY + pose.hd[1] + Math.round(Math.abs(pose.hd[0] * fy));
+    const lag = Math.abs(fx) > 0.3 ? Math.round(this.tipsLag) : 0;
+    g.drawImage(parts.tips, headX + lag, headY + 11 + pose.tips);
+    const face: Face = pose.face ?? (this.blinkT < 0 ? 'blink' : 'normal');
+    g.drawImage(parts.head[face], headX, headY);
+
+    if (!v.armsBehind) swordArm();
+    if (!swordBehind) this.drawSword(g, this.sword, hx, hy);
+  }
+
+  /** Dessine une image précise d'une animation (planche de sprites, portrait). */
+  bake(view: View, anim: Anim, index: number): void {
+    const n = ANIMS[anim].length;
+    const k = (index + 0.5) / n;
+    const v = VIEWS[view];
+    const h: HeroState = {
+      x: 0, y: 0, vx: 0, vy: 0, face: 1, view, aim: v.aim, moving: false, dashing: false, dashX: 1, dashY: 0, anim: 0,
+      swing: null, castT: 0, cheerT: 0, hurtT: 0, fall: 0,
+    };
+    if (anim === 'idle') h.anim = (index + 0.5) / 5;
+    else if (anim === 'run') {
+      h.moving = true;
+      h.vx = 90;
+      h.anim = (index + 0.5) / 12;
+    } else if (anim === 'slash' || anim === 'heavy' || anim === 'thrust') {
+      const dur = anim === 'heavy' ? 0.36 : anim === 'thrust' ? 0.3 : 0.24;
+      h.swing = { a: v.aim, half: anim === 'heavy' ? 1.5 : anim === 'thrust' ? 0.3 : 1.05, dir: 1, t: k * dur, dur, kind: anim };
+      h.dashing = anim === 'thrust';
+    } else if (anim === 'dash') {
+      h.dashing = true;
+      h.anim = (index + 0.5) / 20;
+    } else if (anim === 'cast') h.castT = 0.24 * (1 - k);
+    else if (anim === 'hurt') h.hurtT = 0.8 - k * 0.3;
+    else if (anim === 'cheer') {
+      h.cheerT = 1;
+      h.anim = (index + 0.5) / 7;
+    } else h.fall = k;
+    this.blinkT = 1;
+    this.trail.length = 0;
+    this.update(0, h, true);
+    this.compose(h);
   }
 
   /** Silhouette unie de l'image courante (flash d'impact, rémanences de ruée). */
@@ -389,12 +598,10 @@ export class HeroRig {
     return c;
   }
 
-  /** Pointe de l'épée en coordonnées monde (pour les étincelles et la salve). */
+  /** Pointe de l'épée en coordonnées monde (étincelles, halo). */
   tip(h: HeroState): { x: number; y: number } {
     const lx = this.handX + Math.cos(this.sword) * (BLADE + 2);
     const ly = this.handY + Math.sin(this.sword) * (BLADE + 2);
     return { x: h.x + (h.face >= 0 ? lx : -lx), y: h.y + ly };
   }
-
-  static readonly SIZE = SIZE;
 }

@@ -13,6 +13,7 @@ import { Director } from './director';
 import { ENEMIES, look, type Enemy, type EnemyDef, type Shot, type Telegraph } from './enemies';
 import { HeroRig, type HeroState } from './hero';
 import { renderGame } from './render';
+import { echo, opening, type Cine, type Scene } from './story';
 import { rollChoices, type UpgradeDef } from './upgrades';
 import { biomeForAct, Kind, World, type Decor } from './world';
 
@@ -226,13 +227,14 @@ interface HitOpts {
   quiet?: boolean;
 }
 
-type State = 'title' | 'play' | 'cards' | 'pause' | 'over';
+type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine';
 
 const BASE_DMG = 12;
 const BASE_SPEED = 92;
 const DASH_CD = 0.75;
 const SPEC_CD = 2.8;
 const BEST_KEY = 'cayenne.best.v1';
+const STORY_KEY = 'cayenne.story.v1';
 const EMBER: Shot = { color: '#ff7a2a' };
 
 export class Game {
@@ -279,6 +281,11 @@ export class Game {
   best = { wave: 0, kills: 0 };
   /** Simulation sans affichage (tests et équilibrage automatiques). */
   headless = false;
+  /** Cinématique en cours (prologue, générique, interlude). */
+  cine: Cine | null = null;
+  /** Dernier gardien délivré : sa parole accompagne le choix des épices. */
+  freed: string | null = null;
+  private storySeen = false;
 
   constructor(
     public r: Renderer,
@@ -292,6 +299,7 @@ export class Game {
     try {
       const raw = localStorage.getItem(BEST_KEY);
       if (raw) this.best = { ...this.best, ...JSON.parse(raw) };
+      this.storySeen = localStorage.getItem(STORY_KEY) === '1';
     } catch {
       /* stockage indisponible : on joue sans record */
     }
@@ -301,7 +309,7 @@ export class Game {
 
   private resetPlayer(): void {
     this.player = {
-      x: 0, y: 0, vx: 0, vy: 0, lx: 0, ly: 0, face: 1, back: false, aim: 0, moving: false, dashing: false, dashX: 1, dashY: 0, anim: 0,
+      x: 0, y: 0, vx: 0, vy: 0, lx: 0, ly: 0, face: 1, view: 'front34', aim: 0, moving: false, dashing: false, dashX: 1, dashY: 0, anim: 0,
       swing: null, castT: 0, cheerT: 0, hurtT: 0, fall: 0,
       hp: 100, maxHp: 100, dmgMult: 1, atkSpeed: 1, speedMult: 1, crit: 0.05, critMult: 1.8, rangeMult: 1, armor: 0, regen: 0,
       dashMax: 1, dashCharges: 1, dashCd: 0, dashT: 0,
@@ -337,6 +345,7 @@ export class Game {
     this.resetPlayer();
     this.clearField();
     this.kills = 0;
+    this.freed = null;
     this.haste = 1;
     this.rerolls = 2;
     this.time = 0;
@@ -453,7 +462,7 @@ export class Game {
     this.rerolls++;
     this.heal(this.player.maxHp * 0.3);
     d.phase = 'idle';
-    this.ui.fade(() => {
+    const enter = (): void => {
       const p = this.player;
       this.world.setBiome(biomeForAct(d.act), this.rng.int(1, 99999), p.x, p.y);
       this.zones = [];
@@ -463,7 +472,190 @@ export class Game {
       this.audio.newMelody(this.rng.int(1, 9999));
       this.audio.music(this.world.biome.music);
       d.beginAct(this);
+    };
+    // Le dernier gardien tombé, le monde recommence : l'interlude dit pourquoi.
+    if ((d.act - 1) % 8 === 0) {
+      this.playStory(echo(), () => {
+        this.state = 'play';
+        this.ui.screen('play');
+        enter();
+      });
+    } else this.ui.fade(enter);
+  }
+
+  // ── Histoire : prologue, générique, interlude ─────────────────────────────
+
+  /** Le prologue n'est imposé qu'une fois ; il reste rejouable depuis le titre. */
+  get storyPending(): boolean {
+    return !this.storySeen;
+  }
+
+  playOpening(then: () => void): void {
+    this.storySeen = true;
+    try {
+      localStorage.setItem(STORY_KEY, '1');
+    } catch {
+      /* sans stockage, le prologue se rejouera à la prochaine visite */
+    }
+    this.playStory(opening(), then);
+  }
+
+  playStory(scenes: Scene[], then: () => void): void {
+    if (this.cine) return;
+    const c: Cine = { scenes, i: 0, t: 0, focus: null, ox: 0, n: 0, m: 0, busy: true, skip: false, then };
+    const kills = this.kills;
+    c.then = () => {
+      this.kills = kills;
+      then();
+    };
+    this.cine = c;
+    this.ui.fade(() => {
+      if (this.cine !== c) return;
+      this.state = 'cine';
+      this.ui.screen('cine');
+      this.enterScene(0);
     });
+  }
+
+  private enterScene(i: number): void {
+    const c = this.cine!;
+    const sc = c.scenes[i];
+    c.i = i;
+    c.t = 0;
+    c.n = 0;
+    c.m = 0;
+    c.ox = 0;
+    c.focus = null;
+    c.busy = false;
+    this.clearField();
+    this.hitstop = 0;
+    this.slowmo = 0;
+    this.shakeAmt = 0;
+    // Graine fixe : chaque tableau se rejoue à l'identique.
+    this.world.setBiome(biomeForAct(sc.act), 4100 + i * 53 + sc.act * 7, 0, 0);
+    const p = this.player;
+    p.swing = null;
+    p.cheerT = 0;
+    p.hurtT = 0;
+    p.castT = 0;
+    p.dashing = false;
+    p.lx = 0;
+    p.ly = 0;
+    sc.setup(this, c);
+    for (const q of p.scarf) {
+      q.x = p.x;
+      q.y = p.y - 10;
+    }
+    this.hero.update(0, p, true);
+    const [tx, ty] = this.cineTarget();
+    this.cam.x = tx;
+    this.cam.y = ty;
+    if (sc.music) this.audio.music(sc.music, !!sc.calm);
+    this.ui.cine({ kicker: sc.kicker, text: sc.text, credit: sc.credit, logo: !!sc.logo, index: i, count: c.scenes.length });
+  }
+
+  private cineTarget(): [number, number] {
+    const c = this.cine!;
+    if (c.focus) return [c.focus.x, c.focus.y];
+    return [this.player.x - c.ox, this.player.y - 10];
+  }
+
+  /** Entrée, clic ou toucher : achève le texte en cours, sinon passe au tableau suivant. */
+  storyAdvance(): void {
+    const c = this.cine;
+    if (!c || c.busy || this.state !== 'cine') return;
+    if (this.ui.cineTyping()) this.ui.cineReveal();
+    else this.storyNext();
+  }
+
+  private storyNext(): void {
+    const c = this.cine!;
+    if (c.busy) return;
+    const next = c.i + 1;
+    if (next < c.scenes.length && c.scenes[next].cut) this.enterScene(next);
+    else this.storyFade(next);
+  }
+
+  /** Coupe court à la cinématique et rend la main. */
+  storySkip(): void {
+    const c = this.cine;
+    if (!c || this.state !== 'cine') return;
+    c.skip = true;
+    if (!c.busy) this.storyFade(c.scenes.length);
+  }
+
+  private storyFade(next: number): void {
+    const c = this.cine!;
+    c.busy = true;
+    this.ui.fade(() => {
+      if (this.cine !== c) return;
+      if (!c.skip && next < c.scenes.length) {
+        this.enterScene(next);
+        return;
+      }
+      this.cine = null;
+      this.clearField();
+      const p = this.player;
+      p.dead = false;
+      p.fall = 0;
+      p.vx = 0;
+      p.vy = 0;
+      p.moving = false;
+      p.swing = null;
+      p.cheerT = 0;
+      this.ui.cineEnd();
+      c.then();
+    });
+  }
+
+  /** Figurant d'un tableau : une créature sans portail ni volonté, qui suit sa trajectoire. */
+  actor(id: string, x: number, y: number, vx = 0, vy = 0): Enemy {
+    const e = this.makeEnemy(id, x, y, false);
+    e.spawnT = 0;
+    e.vx = vx;
+    e.vy = vy;
+    e.face = vx < 0 ? -1 : 1;
+    if (vx || vy) look(e, vx, vy);
+    this.enemies.push(e);
+    return e;
+  }
+
+  private cineStep(dt: number): void {
+    const c = this.cine!;
+    const sc = c.scenes[c.i];
+    this.time += dt;
+    c.t += dt;
+    sc.update?.(this, c, dt);
+    const p = this.player;
+    if (!p.dead) {
+      p.anim += dt;
+      p.cheerT -= dt;
+      p.hurtT -= dt;
+      p.castT -= dt;
+      if (p.swing) {
+        p.swing.t += dt;
+        if (p.swing.t >= p.swing.dur) p.swing = null;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      this.world.resolve(p, 4);
+      this.touchDecor(p.x, p.y, 10, false);
+      this.updateScarf(dt);
+      this.hero.update(dt, p);
+    }
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      e.anim += dt;
+      e.ft += dt;
+      e.flash -= dt;
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+      if (!e.def.fly && !e.boss) this.world.resolve(e, e.r * 0.7);
+    }
+    if (this.enemies.some((e) => e.dead)) this.enemies = this.enemies.filter((e) => !e.dead);
+    this.updateFx(dt);
+    this.ui.cineTick(dt, (c.i + Math.min(1, c.t / sc.dur)) / c.scenes.length);
+    if (!c.busy && c.t >= sc.dur) this.storyNext();
   }
 
   // ── Boucle ────────────────────────────────────────────────────────────────
@@ -474,8 +666,13 @@ export class Game {
     const inp = this.input;
     const p = this.player;
     if (inp.hit('KeyM')) this.ui.setMuted(this.audio.toggleMute());
-    if (inp.hit('Escape', 'KeyP')) this.togglePause();
-    if ((this.state === 'title' || this.state === 'over') && inp.hit('Enter', 'Space')) this.ui.start();
+    if (this.state === 'cine') {
+      if (inp.hit('Escape')) this.storySkip();
+      else if (inp.hit('Enter') || inp.dashPressed()) this.storyAdvance();
+    } else {
+      if (inp.hit('Escape', 'KeyP')) this.togglePause();
+      if ((this.state === 'title' || this.state === 'over') && inp.hit('Enter', 'Space')) this.ui.start();
+    }
     if (this.state === 'cards') {
       if (inp.hit('Digit1', 'Numpad1')) this.pick(0);
       else if (inp.hit('Digit2', 'Numpad2')) this.pick(1);
@@ -494,6 +691,8 @@ export class Game {
       }
       if (dt > 0) this.step(dt);
       this.director.update(this, dt, rdt);
+    } else if (this.state === 'cine') {
+      this.cineStep(rdt);
     } else if (this.state === 'title') {
       p.anim += rdt;
       this.updateScarf(rdt);
@@ -549,6 +748,7 @@ export class Game {
     const p = this.player;
     let tx = p.x;
     let ty = p.y - 10;
+    if (this.cine && this.state === 'cine') [tx, ty] = this.cineTarget();
     if (this.state === 'play' && this.input.usingMouse && !this.input.usingTouch) {
       tx += Math.cos(p.aim) * 14;
       ty += Math.sin(p.aim) * 10;
@@ -664,8 +864,7 @@ export class Game {
       p.inv = Math.max(p.inv, 0.26);
       p.swingT = 0;
       p.swing = null;
-      if (p.dashX) p.face = p.dashX > 0 ? 1 : -1;
-      p.back = p.dashY < -0.5;
+      this.setView(p.dashX, p.dashY);
       this.audio.sfx('dash');
       this.fx('smoke', p.x, p.y - 4, { fps: 18, scale: 0.6 });
     }
@@ -716,10 +915,8 @@ export class Game {
       p.ly -= p.ly * decay;
       // Orientation : la visée pendant un coup, sinon le déplacement.
       if (p.swing || p.castT > 0) this.faceAim();
-      else if (p.moving) {
-        if (Math.abs(mx) > 0.2) p.face = mx > 0 ? 1 : -1;
-        p.back = my < -0.35;
-      } else if (inp.usingMouse && !inp.usingTouch) this.faceAim();
+      else if (p.moving) this.setView(mx, my);
+      else if (inp.usingMouse && !inp.usingTouch) this.faceAim();
     }
     this.world.resolve(p, 4);
     this.touchDecor(p.x, p.y, 10, false);
@@ -739,17 +936,32 @@ export class Game {
   }
 
   private faceAim(): void {
+    this.setView(Math.cos(this.player.aim), Math.sin(this.player.aim));
+  }
+
+  /** Oriente Cayenne dans l'une de ses huit directions (cinq vues, miroir compris). */
+  setView(fx: number, fy: number): void {
     const p = this.player;
-    const c = Math.cos(p.aim);
-    if (Math.abs(c) > 0.15) p.face = c > 0 ? 1 : -1;
-    p.back = Math.sin(p.aim) < -0.45;
+    if (Math.abs(fx) > 0.12) p.face = fx > 0 ? 1 : -1;
+    // Élévation du regard : +π/2 vers la caméra, −π/2 vers le fond.
+    const phi = Math.atan2(fy, Math.abs(fx));
+    const order = ['back', 'back34', 'side', 'front34', 'front'] as const;
+    const bounds = [-1.18, -0.4, 0.4, 1.18];
+    let i = 0;
+    while (i < 4 && phi > bounds[i]) i++;
+    // Petite marge avant de changer de vue, pour ne pas clignoter à la frontière.
+    const cur = order.indexOf(p.view);
+    if (i !== cur) {
+      const edge = bounds[Math.min(i, cur)];
+      if (Math.abs(i - cur) > 1 || Math.abs(phi - edge) > 0.07) p.view = order[i];
+    }
   }
 
   private updateScarf(dt: number): void {
     const p = this.player;
     const s = p.scarf;
     const bob = !p.moving && Math.floor(p.anim * 1.7) % 2 ? 1 : 0;
-    s[0].x = p.x - p.face * 3;
+    s[0].x = p.x - p.face * { front: 1, front34: 3, side: 2, back34: 2, back: 0 }[p.view];
     s[0].y = p.y - 10 + bob + Math.round(p.fall * 5);
     const k = Math.min(1, 26 * dt);
     for (let i = 1; i < s.length; i++) {
@@ -1161,6 +1373,7 @@ export class Game {
       for (let i = 0; i < k; i++) this.enemyBullet(e.x, e.y - 5, off + (i / k) * TAU, 58, e.dmg * 0.5, e.def.shot, 2.2);
     }
     if (e.boss) {
+      this.freed = e.def.id;
       this.slowmo = 1.1;
       this.shake(14);
       this.stop(0.12);
@@ -1244,19 +1457,8 @@ export class Game {
 
   spawnEnemy(id: string, x: number, y: number, delay = 0): Enemy {
     const def: EnemyDef = ENEMIES[id] ?? BOSSES[id];
-    const d = this.director;
-    const elite = !def.boss && this.rng.chance(0.08 * d.level('elite'));
-    const hp = def.hp * d.hpMul() * (elite ? 2.6 : 1);
-    // Variante de sprite : une par cycle de biomes ; les élites portent la suivante.
-    const v = d.tier() + (elite ? 1 : 0);
-    const e: Enemy = {
-      id: this.nextId++, def, x, y, vx: 0, vy: 0, kx: 0, ky: 0, r: def.r * (elite ? 1.2 : 1), hp, maxHp: hp,
-      dmg: def.dmg * d.dmgMul() * (elite ? 1.2 : 1), speed: def.speed * d.speedMul(), state: 'idle', t: this.rng.range(0.2, 0.6),
-      cd: this.rng.range(1, 2.4), n: 0, m: 0, ax: 1, ay: 0, tx: x, ty: y, face: x < this.player.x ? 1 : -1, dir: 0, anim: this.rng.range(0, 3), pose: 0,
-      z: 0, flash: 0, squash: 0, alpha: 1, spawnT: 0.75 + delay, burn: 0, burnDps: 0, burnTick: 0, chill: 0, elite, boss: !!def.boss,
-      scale: (def.scale ?? 1) * (elite ? 1.25 : 1), tier: d.tier(), dead: false, contact: !!def.contact, hidden: false, armor: 1, orbitCd: 0,
-      tele: null, blink: false, skin: def.sprites[v % def.sprites.length], hue: Math.floor(v / def.sprites.length) * 70, strip: 'Idle', ft: 0, fps: 8, loop: true,
-    };
+    const e = this.makeEnemy(id, x, y, !def.boss && this.rng.chance(0.08 * this.director.level('elite')));
+    e.spawnT = 0.75 + delay;
     this.enemies.push(e);
     this.portals.push({ x, y, t: 0, dur: e.spawnT, r: e.r + (def.boss ? 10 : 4), boss: !!def.boss });
     if (def.boss) {
@@ -1268,6 +1470,23 @@ export class Game {
         e.t = 1.1;
       }
     }
+    return e;
+  }
+
+  private makeEnemy(id: string, x: number, y: number, elite: boolean): Enemy {
+    const def: EnemyDef = ENEMIES[id] ?? BOSSES[id];
+    const d = this.director;
+    const hp = def.hp * d.hpMul() * (elite ? 2.6 : 1);
+    // Variante de sprite : une par cycle de biomes ; les élites portent la suivante.
+    const v = d.tier() + (elite ? 1 : 0);
+    const e: Enemy = {
+      id: this.nextId++, def, x, y, vx: 0, vy: 0, kx: 0, ky: 0, r: def.r * (elite ? 1.2 : 1), hp, maxHp: hp,
+      dmg: def.dmg * d.dmgMul() * (elite ? 1.2 : 1), speed: def.speed * d.speedMul(), state: 'idle', t: this.rng.range(0.2, 0.6),
+      cd: this.rng.range(1, 2.4), n: 0, m: 0, ax: 1, ay: 0, tx: x, ty: y, face: x < this.player.x ? 1 : -1, dir: 0, anim: this.rng.range(0, 3), pose: 0,
+      z: 0, flash: 0, squash: 0, alpha: 1, spawnT: 0, burn: 0, burnDps: 0, burnTick: 0, chill: 0, elite, boss: !!def.boss,
+      scale: (def.scale ?? 1) * (elite ? 1.25 : 1), tier: d.tier(), dead: false, contact: !!def.contact, hidden: false, armor: 1, orbitCd: 0,
+      tele: null, blink: false, skin: def.sprites[v % def.sprites.length], hue: Math.floor(v / def.sprites.length) * 70, strip: 'Idle', ft: 0, fps: 8, loop: true,
+    };
     return e;
   }
 
