@@ -7,7 +7,7 @@ import type { Enemy } from './enemies';
 import type { Game } from './game';
 
 /** Nom affiché au générique sous « Un jeu de » ; laissé vide, le carton n'apparaît pas. */
-export const AUTHOR = '';
+export const AUTHOR = 'Mothzr';
 
 export interface Cine {
   scenes: Scene[];

@@ -1,5 +1,7 @@
 # Crédits
 
+Un jeu de **Mothzr**.
+
 ## Ninja Adventure Asset Pack — CC0 1.0
 
 Créatures, gardiens, personnages, décors, effets, objets, musiques et bruitages viennent du
