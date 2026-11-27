@@ -302,7 +302,7 @@ export class Game {
   private resetPlayer(): void {
     this.player = {
       x: 0, y: 0, vx: 0, vy: 0, lx: 0, ly: 0, face: 1, back: false, aim: 0, moving: false, dashing: false, dashX: 1, dashY: 0, anim: 0,
-      swing: null, castT: 0, hurtT: 0, fall: 0,
+      swing: null, castT: 0, cheerT: 0, hurtT: 0, fall: 0,
       hp: 100, maxHp: 100, dmgMult: 1, atkSpeed: 1, speedMult: 1, crit: 0.05, critMult: 1.8, rangeMult: 1, armor: 0, regen: 0,
       dashMax: 1, dashCharges: 1, dashCd: 0, dashT: 0,
       atkT: 0, combo: 0, comboT: 0, swingT: 0, specT: 0, specMax: SPEC_CD, specCount: 3, specCdMult: 1,
@@ -404,6 +404,7 @@ export class Game {
     this.hazards = [];
     this.lobs = [];
     this.audio.sfx('clear');
+    this.player.cheerT = 1.6;
     this.heal(this.player.maxHp * 0.1, true); // un souffle entre deux vagues
     this.ui.banner({ kicker: `Vague ${this.director.wave}`, title: 'Terminée', lines: ['Choisissez une épice'], kind: 'clear' });
   }
@@ -622,6 +623,7 @@ export class Game {
     p.swingT -= dt;
     p.hurtT -= dt;
     p.castT -= dt;
+    p.cheerT -= dt;
     p.anim += dt;
     if (p.swing) {
       p.swing.t += dt;
@@ -722,11 +724,10 @@ export class Game {
     this.world.resolve(p, 4);
     this.touchDecor(p.x, p.y, 10, false);
 
-    if (inp.attackHeld() && p.atkT <= 0) {
-      if (p.dashing) {
-        if (!p.dashHit) this.dashStrike();
-      } else this.attack();
-    }
+    // Frapper pendant la ruée porte une estocade (une par ruée), sans attendre la cadence.
+    if (p.dashing) {
+      if (inp.attackHeld() && !p.dashHit && p.dashT < 0.12) this.dashStrike();
+    } else if (inp.attackHeld() && p.atkT <= 0) this.attack();
     if (inp.specialHeld() && p.specT <= 0 && !p.dashing) this.special();
     this.updateScarf(dt);
     this.hero.update(dt, p);

@@ -17,7 +17,7 @@ Seuls les éléments utilisés sont versionnés, regroupés par `scripts/extract
 | ---------------------- | -------------------------------------------------------------------- |
 | `src/assets/atlas/`    | planches de sprites : monstres, personnages, gardiens, décors, effets |
 | `src/assets/music/`    | 7 pistes : Adventure Begin, Fight, Temple, The Cave, Dark Castle, Ruins, Tension |
-| `src/assets/sfx/`      | 36 bruitages (combat, menus)                                          |
+| `src/assets/sfx/`      | 29 bruitages (combat, menus)                                          |
 
 Certaines teintes sont modifiées à l'exécution (feuillages d'automne, variantes d'ennemis,
 biomes « écho »).

@@ -245,13 +245,13 @@ MUSIC = {
     '10 - Dark Castle': 'castle', '30 - Ruins': 'ruins', '28 - Tension': 'boss',
 }
 SFX = {
-    'Game/Sword': 'sword', 'Game/Sword2': 'sword2', 'Game/Hit': 'hit', 'Game/Hit1': 'hit1', 'Game/Hit3': 'hit3', 'Game/Hit4': 'hit4',
+    'Game/Sword': 'sword', 'Game/Sword2': 'sword2', 'Game/Hit1': 'hit1', 'Game/Hit3': 'hit3', 'Game/Hit4': 'hit4',
     'Game/Hit5': 'hit5', 'Game/Hit6': 'hit6', 'Game/Hit7': 'hit7', 'Game/Kill': 'kill', 'Game/Explosion': 'explosion',
-    'Game/Explosion2': 'explosion2', 'Game/Explosion3': 'explosion3', 'Game/Fireball': 'fireball', 'Game/Fireball2': 'fireball2',
-    'Game/Jump': 'jump', 'Game/Coin': 'coin', 'Game/Bonus': 'bonus', 'Game/PowerUp1': 'powerup', 'Game/PowerUp2': 'powerup2',
+    'Game/Explosion2': 'explosion2', 'Game/Fireball': 'fireball', 'Game/Fireball2': 'fireball2',
+    'Game/Jump': 'jump', 'Game/Coin': 'coin', 'Game/Bonus': 'bonus', 'Game/PowerUp1': 'powerup', 
     'Game/Success1': 'success', 'Game/Alert': 'alert', 'Game/Alert2': 'alert2', 'Game/Magic1': 'magic', 'Game/Magic2': 'magic2',
-    'Game/Spirit': 'spirit', 'Game/Fire': 'fire', 'Game/MiniImpact': 'impact', 'Game/Gold1': 'gold', 'Game/Voice1': 'voice',
-    'Game/GameOver2': 'gameover', 'Menu/Accept': 'accept', 'Menu/Accept2': 'accept2', 'Menu/Cancel': 'cancel', 'Menu/Menu1': 'menu',
+    'Game/Spirit': 'spirit', 'Game/MiniImpact': 'impact', 'Game/Gold1': 'gold', 
+    'Game/GameOver2': 'gameover', 'Menu/Accept2': 'accept2', 'Menu/Menu1': 'menu',
     'Menu/Menu3': 'menu3',
 }
 

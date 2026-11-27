@@ -580,7 +580,7 @@ function drawDecor(g: Game, d: Decor): void {
   s.globalAlpha = 1;
   if (d.kind === Kind.Fire) {
     const fire = g.assets.strip('fx', 'pt_fire');
-    const f = fire.frames[Math.floor(g.clock * 12 + d.x) % fire.frames.length];
+    const f = fire.frames[Math.floor(g.clock * 12 + Math.abs(d.x)) % fire.frames.length];
     s.drawImage(f.img, Math.round(d.x - 9), Math.round(d.y - 22), 18, 18);
     r.glow(d.x, d.y - 12, 16, '#ff9a4a', 0.8);
   }

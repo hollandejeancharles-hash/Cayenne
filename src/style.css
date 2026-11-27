@@ -391,6 +391,19 @@ button {
   background: linear-gradient(#ff9a5a 0 30%, var(--piment) 30% 70%, var(--piment-deep) 70%);
 }
 
+/* Au tactile, la jauge du gardien monte sous l'indicateur de vague pour dégager les boutons. */
+.touch .boss {
+  bottom: auto;
+  top: 6.6em;
+  width: min(26em, 50%);
+}
+@media (max-width: 620px) {
+  .touch .boss {
+    top: 10.4em;
+    width: 70%;
+  }
+}
+
 /* ── Bannières ───────────────────────────────────────────────────── */
 #banner {
   position: absolute;
@@ -444,6 +457,14 @@ button {
   box-shadow: 0 0 0 1px #4a3a70;
   letter-spacing: 0.03em;
   max-width: 44em;
+}
+.b-face {
+  width: 7.6em;
+  height: 7.6em;
+  image-rendering: pixelated;
+  background: var(--lacquer);
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--piment), 0 0 0 6px var(--ink), 0 0 34px rgba(232, 51, 74, 0.6);
+  margin-bottom: 0.5em;
 }
 .b-kanji {
   position: absolute;

@@ -93,6 +93,8 @@ export interface HeroState {
   /** > 0 : incantation de la salve. */
   castT: number;
   hurtT: number;
+  /** > 0 : épée levée après une vague vaincue. */
+  cheerT: number;
   /** 0 → 1 : chute de Cayenne. */
   fall: number;
 }
@@ -225,6 +227,10 @@ export class HeroRig {
       hx = 3 + Math.cos(target) * 5;
       hy = -8 + Math.sin(target) * 4;
       snap = true;
+    } else if (h.cheerT > 0 && !h.moving) {
+      target = -1.2 + Math.sin(h.anim * 9) * 0.05;
+      hx = 6;
+      hy = -10;
     } else if (h.dashing) {
       target = 3.0;
       hx = -1;

@@ -30,10 +30,17 @@ async function boot(): Promise<Game> {
   void document.fonts?.load('20px "DotGothic16"', '死');
 
   let last = performance.now();
+  let failed = false;
   const loop = (now: number): void => {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
-    game.frame(dt);
+    // Une erreur dans une image ne doit jamais figer le jeu : on la signale et on continue.
+    try {
+      game.frame(dt);
+    } catch (err) {
+      if (!failed) console.error(err);
+      failed = true;
+    }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

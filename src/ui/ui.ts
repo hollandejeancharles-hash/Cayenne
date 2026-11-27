@@ -10,6 +10,8 @@ export interface BannerOpts {
   kicker: string;
   title: string;
   kanji?: string;
+  /** Portrait affiché au-dessus du titre (gardiens). */
+  face?: HTMLCanvasElement;
   lines: string[];
   kind: 'act' | 'wave' | 'boss' | 'clear';
 }
@@ -76,7 +78,7 @@ const TEMPLATE = `
       <div><dt>Estocade</dt><dd>frapper pendant la ruée</dd></div>
         <div><dt>Pause · Son</dt><dd><kbd>Échap</kbd> · <kbd>M</kbd></dd></div>
       </dl>
-      <p class="controls-touch" id="controls-touch" hidden>Glissez à gauche pour bouger. Les boutons à droite frappent, lancent la salve et déclenchent la ruée. Cayenne vise seul.</p>
+      <p class="controls-touch" id="controls-touch" hidden>Glissez à gauche pour bouger. Les boutons à droite frappent, lancent la salve et déclenchent la ruée. Frappe maintenue pendant la ruée : estocade. Cayenne vise seul.</p>
     </div>
   </section>
 
@@ -178,6 +180,7 @@ export class UI {
   private enableTouch(): void {
     if (this.cache.touch) return;
     this.cache.touch = '1';
+    this.root.classList.add('touch');
     this.$('touch').hidden = this.game.state !== 'play';
     this.$('controls').hidden = true;
     this.$('controls-touch').hidden = false;
@@ -225,6 +228,14 @@ export class UI {
       (o.kanji ? `<div class="b-kanji jp" aria-hidden="true">${esc(o.kanji)}</div>` : '') +
       `<div class="b-kicker">${esc(o.kicker)}</div><div class="b-title">${esc(o.title)}</div>` +
       o.lines.map((l) => `<div class="b-line">${esc(l)}</div>`).join('');
+    if (o.face) {
+      const c = document.createElement('canvas');
+      c.className = 'b-face';
+      c.width = o.face.width;
+      c.height = o.face.height;
+      c.getContext('2d')!.drawImage(o.face, 0, 0);
+      el.prepend(c);
+    }
     el.hidden = false;
     const dur = o.kind === 'act' ? 2600 : o.kind === 'clear' ? 1500 : 2500;
     el.style.setProperty('--dur', dur + 'ms');

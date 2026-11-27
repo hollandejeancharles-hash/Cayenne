@@ -143,14 +143,17 @@ export class Director {
     }
 
     let bossName = '';
+    let face: HTMLCanvasElement | undefined;
     if (boss) {
       const id = biome.boss[Math.min(cycle, biome.boss.length - 1)];
       this.queue.unshift(id);
-      bossName = BOSSES[id].name;
+      const def = BOSSES[id];
+      bossName = def.name;
+      face = g.assets.strip('bosses', def.sprites[cycle % def.sprites.length] + '/Face').frames[0].img;
     }
     this.phase = 'spawn';
     this.groupT = 1.1;
-    if (boss) g.ui.banner({ kicker: `Gardien · Vague ${w}`, title: bossName, lines, kind: 'boss' });
+    if (boss) g.ui.banner({ kicker: `Gardien · Vague ${w}`, title: bossName, face, lines, kind: 'boss' });
     else g.ui.banner({ kicker: g.world.biome.name, title: `Vague ${w}`, lines, kind: 'wave' });
     g.audio.sfx(boss ? 'boss' : 'wave');
   }

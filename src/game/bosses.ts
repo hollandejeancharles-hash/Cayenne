@@ -623,14 +623,14 @@ const boss = (d: Omit<EnemyDef, 'boss' | 'cost' | 'kb' | 'shot'> & { shot?: Shot
 
 export const BOSSES: Record<string, EnemyDef> = Object.fromEntries(
   [
-    boss({ id: 'king', name: 'Roi Gelée', sprites: ['GiantSlime', 'GiantSlime2'], ai: king, hp: 380, dmg: 13, speed: 40, r: 16, contact: true, shot: { color: '#8ad8ff', spr: 'p_ball' } }),
-    boss({ id: 'frog', name: 'Crapaud Géant', sprites: ['GiantFrog', 'GiantFrog2'], ai: frog, hp: 420, dmg: 13, speed: 40, r: 14, contact: true, shot: { color: '#a8ffb8', spr: 'p_ball' } }),
-    boss({ id: 'shogun', name: 'Shogun Écarlate', sprites: ['GiantRedSamurai', 'GiantBlueSamurai'], ai: shogun, hp: 460, dmg: 16, speed: 52, r: 14, shot: { color: '#ffd0d8' } }),
-    boss({ id: 'tanuki', name: 'Grand Tanuki', sprites: ['GiantRacoon', 'GiantRacoonGold'], ai: tanuki, hp: 480, dmg: 15, speed: 44, r: 17, contact: true, shot: { color: '#c8a070', spr: 'p_rock' } }),
-    boss({ id: 'brasier', name: 'Grand Brasier', sprites: ['GiantFlam'], ai: brasier, hp: 440, dmg: 14, speed: 40, r: 14, fly: true, light: '#ff9a4a', shot: { color: '#ff7a2a', spr: 'p_fire' } }),
-    boss({ id: 'cyclop', name: 'Cyclope Démon', sprites: ['DemonCyclop', 'DemonCyclop2'], ai: cyclop, hp: 520, dmg: 17, speed: 34, r: 15 }),
-    boss({ id: 'esprit', name: 'Esprit des Neiges', sprites: ['GiantSpirit'], ai: esprit, hp: 460, dmg: 14, speed: 46, r: 14, fly: true, light: '#b0e0ff', shot: { color: '#b0e0ff', spr: 'p_ice', rot: true } }),
-    boss({ id: 'daitengu', name: 'Grand Tengu', sprites: ['TenguRed', 'TenguBlue'], ai: tengu, hp: 560, dmg: 16, speed: 56, r: 16, fly: true, shot: { color: '#ffd0a0', spr: 'p_kunai', rot: true } }),
-    boss({ id: 'ancient', name: 'Bambou Ancestral', sprites: ['GiantBamboo', 'GiantBamboo2'], ai: ancient, hp: 500, dmg: 15, speed: 30, r: 15, shot: { color: '#8ad84a', spr: 'p_plant', rot: true } }),
+    boss({ id: 'king', name: 'Roi Gelée', sprites: ['GiantSlime', 'GiantSlime2'], ai: king, hp: 480, dmg: 13, speed: 40, r: 16, contact: true, shot: { color: '#8ad8ff', spr: 'p_ball' } }),
+    boss({ id: 'frog', name: 'Crapaud Géant', sprites: ['GiantFrog', 'GiantFrog2'], ai: frog, hp: 520, dmg: 13, speed: 40, r: 14, contact: true, shot: { color: '#a8ffb8', spr: 'p_ball' } }),
+    boss({ id: 'shogun', name: 'Shogun Écarlate', sprites: ['GiantRedSamurai', 'GiantBlueSamurai'], ai: shogun, hp: 580, dmg: 16, speed: 52, r: 14, shot: { color: '#ffd0d8' } }),
+    boss({ id: 'tanuki', name: 'Grand Tanuki', sprites: ['GiantRacoon', 'GiantRacoonGold'], ai: tanuki, hp: 600, dmg: 15, speed: 44, r: 17, contact: true, shot: { color: '#c8a070', spr: 'p_rock' } }),
+    boss({ id: 'brasier', name: 'Grand Brasier', sprites: ['GiantFlam'], ai: brasier, hp: 550, dmg: 14, speed: 40, r: 14, fly: true, light: '#ff9a4a', shot: { color: '#ff7a2a', spr: 'p_fire' } }),
+    boss({ id: 'cyclop', name: 'Cyclope Démon', sprites: ['DemonCyclop', 'DemonCyclop2'], ai: cyclop, hp: 650, dmg: 17, speed: 34, r: 15 }),
+    boss({ id: 'esprit', name: 'Esprit des Neiges', sprites: ['GiantSpirit'], ai: esprit, hp: 580, dmg: 14, speed: 46, r: 14, fly: true, light: '#b0e0ff', shot: { color: '#b0e0ff', spr: 'p_ice', rot: true } }),
+    boss({ id: 'daitengu', name: 'Grand Tengu', sprites: ['TenguRed', 'TenguBlue'], ai: tengu, hp: 700, dmg: 16, speed: 56, r: 16, fly: true, shot: { color: '#ffd0a0', spr: 'p_kunai', rot: true } }),
+    boss({ id: 'ancient', name: 'Bambou Ancestral', sprites: ['GiantBamboo', 'GiantBamboo2'], ai: ancient, hp: 620, dmg: 15, speed: 30, r: 15, shot: { color: '#8ad84a', spr: 'p_plant', rot: true } }),
   ].map((d) => [d.id, d]),
 );
