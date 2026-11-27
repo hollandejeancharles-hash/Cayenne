@@ -208,8 +208,16 @@ kbd {
 .spec.ready i {
   background: linear-gradient(#ffd98a, var(--gold) 40%, #f08a2a);
 }
+/* Une encoche par balle du chargeur */
+.spec::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--n, 12) - 1px), #0c0714 0 calc(100% / var(--n, 12)));
+}
 .spec span {
   position: absolute;
+  z-index: 1;
   inset: 0;
   display: grid;
   place-items: center;
@@ -773,16 +781,6 @@ button:focus-visible {
   gap: 0.6em;
   animation: rise 0.4s both;
 }
-.cards-quote {
-  max-width: 38em;
-  margin-inline: auto;
-  font-size: 1.12em;
-  line-height: 1.25;
-  letter-spacing: 0.03em;
-  color: var(--jade-soft);
-  text-shadow: var(--outline);
-  text-wrap: balance;
-}
 .cards-row {
   display: flex;
   gap: 22px;
@@ -1058,6 +1056,27 @@ button:focus-visible {
   background: var(--seigaiha), linear-gradient(#241a3b, #150d26);
   box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px #6a5a90, 0 0 0 6px var(--ink), 0 14px 0 2px rgba(6, 3, 12, 0.5);
 }
+.over-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1.1em;
+  margin-bottom: -0.4em;
+}
+.over-face {
+  width: 96px;
+  height: 112px;
+  image-rendering: pixelated;
+  filter: grayscale(0.7) brightness(0.9);
+}
+.over-words {
+  max-width: 13em;
+  padding-bottom: 0.6em;
+  font-size: 1.25em;
+  line-height: 1.25;
+  text-align: left;
+  color: var(--paper);
+}
 .over-lore {
   max-width: 30em;
   margin-top: -0.6em;
@@ -1257,7 +1276,7 @@ button:focus-visible {
   text-align: right;
 }
 .cine-credit.show {
-  animation: credit 3.1s both;
+  animation: credit 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .cine-credit .role {
   font-size: 1em;
@@ -1302,21 +1321,9 @@ button:focus-visible {
   animation: logo-in 0.7s 1.15s both;
 }
 @keyframes credit {
-  0% {
+  from {
     opacity: 0;
     transform: translateX(-28px);
-  }
-  11% {
-    opacity: 1;
-    transform: none;
-  }
-  86% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(10px);
   }
 }
 @keyframes logo-in {
@@ -1342,6 +1349,174 @@ button:focus-visible {
   }
 }
 
+/* ── Bandes noires en jeu (entrée d'un gardien, dialogue) ────────── */
+#bars i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(26px, 9vh, 90px);
+  background: var(--ink);
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+#bars i:first-child {
+  top: 0;
+  transform: translateY(-101%);
+  box-shadow: 0 1px 0 #4a3a70;
+}
+#bars i:last-child {
+  bottom: 0;
+  transform: translateY(101%);
+  box-shadow: 0 -1px 0 #4a3a70;
+}
+.cinema #bars i {
+  transform: none;
+}
+#hud {
+  transition: opacity 0.25s;
+}
+.cinema #hud {
+  opacity: 0;
+}
+
+/* ── Dialogues : portraits et boîte de texte ─────────────────────── */
+#talk {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 0 max(12px, env(safe-area-inset-right, 0px)) clamp(14px, 6vh, 56px) max(12px, env(safe-area-inset-left, 0px));
+  pointer-events: none;
+}
+#talk.solo {
+  pointer-events: auto;
+  cursor: pointer;
+}
+#talk:not(.solo) #btn-talk-skip {
+  display: none;
+}
+.talk-stage,
+.talk-box {
+  transition: opacity 0.2s;
+}
+#talk.pending .talk-stage,
+#talk.pending .talk-box {
+  opacity: 0;
+}
+.talk-stage {
+  box-sizing: border-box;
+  width: min(100%, 62em);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 1.1em;
+  margin-bottom: -3px;
+}
+.talk-face {
+  image-rendering: pixelated;
+  width: calc(48px * var(--ps, 4));
+  height: calc(56px * var(--ps, 4));
+  filter: brightness(0.4) saturate(0.5);
+  transform: translateY(8px);
+  transition: filter 0.18s, transform 0.18s;
+}
+.talk-face.other {
+  width: calc(38px * var(--ps, 4));
+  height: calc(38px * var(--ps, 4));
+  margin-bottom: 16px;
+  background: var(--lacquer);
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--piment), 0 0 0 6px var(--ink);
+}
+.talk-face.on {
+  filter: drop-shadow(0 0 16px rgba(255, 200, 87, 0.28));
+  transform: none;
+}
+.talk-face.other.on {
+  filter: none;
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--piment), 0 0 0 6px var(--ink), 0 0 30px rgba(232, 51, 74, 0.55);
+}
+.talk-face.hop {
+  animation: hop 0.26s;
+}
+.talk-box {
+  position: relative;
+  box-sizing: border-box;
+  width: min(100%, 62em);
+  min-height: 6.4em;
+  padding: 1.55em 1.7em 1.3em;
+  text-align: left;
+  background: var(--seigaiha), linear-gradient(#241a3b, #150d26);
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px #6a5a90, 0 0 0 6px var(--ink), 0 10px 0 2px rgba(6, 3, 12, 0.5);
+}
+.talk-name {
+  position: absolute;
+  left: 1.1em;
+  top: -0.95em;
+  padding: 0.2em 0.9em 0.28em;
+  font-family: var(--font-display);
+  font-size: 1.4em;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--paper);
+  background: var(--piment);
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px var(--gold), 0 0 0 5px var(--ink);
+  transform: rotate(-2deg);
+}
+.talk-name.right {
+  left: auto;
+  right: 1.1em;
+  background: var(--lacquer-2);
+  transform: rotate(2deg);
+}
+.talk-text {
+  font-size: 1.5em;
+  line-height: 1.24;
+  letter-spacing: 0.03em;
+  color: var(--paper);
+  min-height: 2.5em;
+}
+.talk-text .off {
+  visibility: hidden;
+}
+.talk-box .cine-next {
+  right: 1em;
+  bottom: 0.7em;
+}
+#talk.done .cine-next {
+  opacity: 1;
+  animation: nudge 0.8s ease-in-out infinite;
+}
+@keyframes hop {
+  40% {
+    transform: translateY(-7px);
+  }
+}
+
+/* Lignes de vitesse (courses du générique) */
+#speed {
+  position: absolute;
+  inset: clamp(30px, 10vh, 100px) 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+  background-repeat: repeat;
+  background-size: 512px 256px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0 24%, transparent 42% 58%, #000 76%);
+  mask-image: linear-gradient(180deg, #000 0 24%, transparent 42% 58%, #000 76%);
+  animation: speed 0.3s linear infinite;
+}
+#speed.on {
+  opacity: 0.9;
+}
+@keyframes speed {
+  to {
+    background-position-x: -512px;
+  }
+}
+
 /* ── Effets plein écran ──────────────────────────────────────────── */
 #vfx,
 #fade {
@@ -1357,6 +1532,19 @@ button:focus-visible {
 #vfx.heal {
   background: radial-gradient(ellipse at center, transparent 55%, rgba(53, 196, 119, 0.4));
   animation: flash 0.5s both;
+}
+#vfx.impact {
+  background: #fff;
+  animation: impact 0.34s both;
+}
+@keyframes impact {
+  0%,
+  14% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 #vfx.low {
   opacity: 1;
@@ -1452,8 +1640,12 @@ button:focus-visible {
   .who .jp {
     display: none;
   }
-  .cine-text {
+  .cine-text,
+  .talk-text {
     font-size: 1.3em;
+  }
+  .talk-box {
+    padding: 1.4em 1.1em 1.2em;
   }
   /* En portrait, la vague passe sous la ligne des jauges. */
   .hud-row {
@@ -1498,7 +1690,10 @@ button:focus-visible {
   #banner.show,
   .cine-credit.show,
   .cine-logo.show,
-  #cine.done .cine-next {
+  #cine.done .cine-next,
+  #talk.done .cine-next,
+  .talk-face.hop,
+  #speed {
     animation: none;
   }
   .card,

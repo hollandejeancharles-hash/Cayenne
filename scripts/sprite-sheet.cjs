@@ -40,9 +40,9 @@ const serve = () =>
     await Promise.all([document.fonts.load('20px "Jersey 25"'), document.fonts.load('14px "Jersey 15"')]).catch(() => {});
     const rig = window.__cayenne.hero;
     const R = rig.constructor;
-    const NAMES = { idle: 'Repos', run: 'Course', slash: 'Taille', heavy: 'Coup lourd', thrust: 'Estocade', dash: 'Ruée', cast: 'Salve', hurt: 'Touché', cheer: 'Victoire', fall: 'Chute' };
+    const NAMES = { idle: 'Repos', run: 'Course', slash: 'Taille', heavy: 'Coup lourd', thrust: 'Estocade', dash: 'Ruée', akimbo: 'Akimbo', gunrun: 'Tir en course', hurt: 'Touché', cheer: 'Victoire', fall: 'Chute' };
     const VIEWS = { front: 'face', front34: '¾ face', side: 'profil', back34: '¾ dos', back: 'dos' };
-    const LAYOUT = [['idle', 'run'], ['slash', 'heavy', 'thrust'], ['dash', 'cast', 'hurt', 'cheer'], ['fall']];
+    const LAYOUT = [['idle', 'run'], ['slash', 'heavy', 'thrust'], ['akimbo', 'gunrun', 'dash'], ['hurt', 'cheer', 'fall']];
     const count = Object.fromEntries(R.SHEET);
     const S = 2; // agrandissement
     const CW = 44; // fenêtre utile autour de l'ancre

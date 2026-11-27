@@ -4,7 +4,8 @@ import type { AudioSys } from '../core/audio';
 import type { Input } from '../core/input';
 import { MUTATIONS, roman } from '../game/director';
 import type { Game } from '../game/game';
-import { GUARDIANS } from '../game/story';
+import { MOODS, portrait, type Mood } from '../game/portrait';
+import { LAST_WORDS } from '../game/story';
 import { RARITIES, UPGRADE_BY_ID, type UpgradeDef } from '../game/upgrades';
 
 export interface BannerOpts {
@@ -24,8 +25,19 @@ export interface CineOpts {
   text?: string[];
   credit?: [string, string];
   logo: boolean;
+  /** Le tableau est un dialogue : la boîte à portraits remplace la narration. */
+  talk?: boolean;
   index: number;
   count: number;
+}
+
+export interface TalkOpts {
+  /** Cayenne parle (sinon : son interlocuteur). */
+  hero: boolean;
+  name: string;
+  text: string;
+  mood?: Mood;
+  face?: HTMLCanvasElement | null;
 }
 
 /** Vitesse de la machine à écrire, en caractères par seconde. */
@@ -43,7 +55,7 @@ const TEMPLATE = `
           <div class="hp" id="hp"><i id="hp-lag"></i><i id="hp-fill"></i><span id="hp-text"></span></div>
           <div class="meters">
             <div class="pips" id="dash-pips" title="Ruée"></div>
-            <div class="spec" id="spec"><i id="spec-fill"></i><span>Salve</span></div>
+            <div class="spec" id="spec" title="Akimbo"><i id="spec-fill"></i><span>Akimbo</span></div>
           </div>
         </div>
       </div>
@@ -71,7 +83,7 @@ const TEMPLATE = `
 
   <div id="touch" hidden>
     <div id="stick-zone"><div id="stick-base" hidden><div id="stick-knob"></div></div></div>
-    <button id="t-special" type="button" class="tbtn" aria-label="Salve de braises">Salve</button>
+    <button id="t-special" type="button" class="tbtn" aria-label="Akimbo : tirer">Akimbo</button>
     <button id="t-dash" type="button" class="tbtn" aria-label="Ruée">Ruée</button>
     <button id="t-attack" type="button" class="tbtn big" aria-label="Attaque">Frappe</button>
   </div>
@@ -91,12 +103,12 @@ const TEMPLATE = `
       <dl class="controls" id="controls">
         <div><dt>Déplacement</dt><dd><kbd>ZQSD</kbd> ou <kbd>WASD</kbd></dd></div>
         <div><dt>Frappe</dt><dd><kbd>Clic gauche</kbd> · <kbd>J</kbd></dd></div>
-        <div><dt>Salve de braises</dt><dd><kbd>Clic droit</kbd> · <kbd>K</kbd></dd></div>
+        <div><dt>Akimbo</dt><dd><kbd>Clic droit</kbd> · <kbd>K</kbd> maintenu</dd></div>
         <div><dt>Ruée</dt><dd><kbd>Espace</kbd></dd></div>
       <div><dt>Estocade</dt><dd>frapper pendant la ruée</dd></div>
         <div><dt>Pause · Son</dt><dd><kbd>Échap</kbd> · <kbd>M</kbd></dd></div>
       </dl>
-      <p class="controls-touch" id="controls-touch" hidden>Glissez à gauche pour bouger. Les boutons à droite frappent, lancent la salve et déclenchent la ruée. Frappe maintenue pendant la ruée : estocade. Cayenne vise seul.</p>
+      <p class="controls-touch" id="controls-touch" hidden>Glissez à gauche pour bouger. Les boutons à droite frappent, tirent aux akimbo (maintenir) et déclenchent la ruée. Frappe maintenue pendant la ruée : estocade. Cayenne vise seul.</p>
     </div>
   </section>
 
@@ -104,7 +116,6 @@ const TEMPLATE = `
     <div class="cards-head">
       <div class="kicker" id="cards-kicker"></div>
       <h2>Choisissez une épice</h2>
-      <p class="cards-quote" id="cards-quote" hidden></p>
     </div>
     <div class="cards-row" id="cards-row"></div>
     <div class="cards-foot">
@@ -129,6 +140,10 @@ const TEMPLATE = `
 
   <section class="screen" id="over" hidden>
     <div class="panel">
+      <div class="over-head">
+        <canvas id="over-face" class="over-face" width="48" height="56"></canvas>
+        <p class="over-words" id="over-words"></p>
+      </div>
       <div class="kicker" id="over-kicker"></div>
       <h2 id="over-title">Braises éteintes</h2>
       <p class="over-lore" id="over-lore"></p>
@@ -162,6 +177,21 @@ const TEMPLATE = `
     <button id="btn-skip" type="button" class="cine-skip">Passer <kbd>Échap</kbd></button>
   </section>
 
+  <div id="bars" aria-hidden="true"><i></i><i></i></div>
+  <section id="talk" hidden>
+    <div class="talk-stage">
+      <canvas id="talk-hero" class="talk-face hero" width="48" height="56"></canvas>
+      <canvas id="talk-other" class="talk-face other" width="38" height="38"></canvas>
+    </div>
+    <div class="talk-box">
+      <div class="talk-name" id="talk-name"></div>
+      <div class="talk-text" id="talk-text"></div>
+      <i class="cine-next" aria-hidden="true"></i>
+    </div>
+    <button id="btn-talk-skip" type="button" class="cine-skip">Passer <kbd>Échap</kbd></button>
+  </section>
+  <div id="speed" aria-hidden="true"></div>
+
   <div id="vfx"></div>
   <div id="fade"></div>
 </div>`;
@@ -180,6 +210,9 @@ export class UI {
   private typed: { on: HTMLElement; off: HTMLElement; full: string }[] = [];
   private typeN = 0;
   private typeLen = 0;
+  /** La réplique en cours est « parlée » : un petit bip accompagne les lettres. */
+  private voiced = false;
+  private heroMood: Mood = 'calm';
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -208,6 +241,13 @@ export class UI {
     click('btn-start', () => this.start());
     click('btn-story', () => this.story());
     this.$('cine').addEventListener('click', () => game.storyAdvance());
+    this.$('talk').addEventListener('click', () => (game.state === 'cine' ? game.storyAdvance() : game.talkAdvance()));
+    this.$('btn-talk-skip').addEventListener('click', (e) => {
+      e.stopPropagation();
+      (e.currentTarget as HTMLElement).blur();
+      game.talkSkip();
+    });
+    MOODS.forEach((m) => portrait(m)); // peints une fois, au chargement
     this.$('btn-skip').addEventListener('click', (e) => {
       e.stopPropagation();
       (e.currentTarget as HTMLElement).blur();
@@ -261,10 +301,15 @@ export class UI {
   }
 
   /** Affiche l'écran demandé et masque les autres. */
-  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine'): void {
+  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk'): void {
     for (const id of ['title', 'cards', 'pause', 'over', 'cine']) this.$(id).hidden = id !== name;
     this.$('hud').hidden = name === 'title' || name === 'cine';
-    if (name === 'cine') this.$('banner').hidden = true;
+    if (name === 'cine' || name === 'talk') this.$('banner').hidden = true;
+    // Le dialogue garde sa boîte fermée tant qu'aucune réplique n'est posée.
+    const talk = this.$('talk');
+    talk.hidden = name !== 'talk';
+    talk.classList.toggle('pending', name === 'talk');
+    talk.classList.toggle('solo', name === 'talk');
     this.$('touch').hidden = !(this.cache.touch && name === 'play');
     this.root.classList.toggle('playing', name === 'play');
   }
@@ -320,10 +365,6 @@ export class UI {
     this.screen('cards');
     this.cardsLocked = false;
     this.$('cards-kicker').textContent = g.director.isBossWave() ? `Gardien vaincu · vague ${g.director.wave}` : `Vague ${g.director.wave} terminée`;
-    const said = g.director.isBossWave() && g.freed ? GUARDIANS[g.freed]?.freed : undefined;
-    const quote = this.$('cards-quote');
-    quote.hidden = !said;
-    quote.textContent = said ?? '';
     const row = this.$('cards-row');
     row.innerHTML = '';
     choices.forEach((def, i) => {
@@ -374,8 +415,7 @@ export class UI {
     const h = scr.clientHeight;
     const stack = w < 560 && h > w;
     row.classList.toggle('stack', stack);
-    const extra = this.$('cards-quote').hidden ? 0 : 34;
-    const z = stack ? Math.min(1, w / 340, (h - 170 - extra) / 372) : Math.min(1.15, w / 720, (h - 150 - extra) / 340);
+    const z = stack ? Math.min(1, w / 340, (h - 170) / 372) : Math.min(1.15, w / 720, (h - 150) / 340);
     row.style.setProperty('zoom', String(Math.max(0.4, z)));
   }
 
@@ -433,6 +473,10 @@ export class UI {
     if (g.state !== 'over') return;
     this.screen('over');
     this.$('over-kicker').textContent = record ? 'Nouveau record' : g.world.biome.name;
+    const face = this.$<HTMLCanvasElement>('over-face').getContext('2d')!;
+    face.clearRect(0, 0, 48, 56);
+    face.drawImage(portrait('hurt'), 0, 0);
+    this.$('over-words').textContent = `« ${LAST_WORDS[(g.kills + g.director.wave) % LAST_WORDS.length]} »`;
     const freed = g.director.act - 1;
     this.$('over-lore').textContent =
       (freed > 0 ? `${freed} gardien${freed > 1 ? 's' : ''} délivré${freed > 1 ? 's' : ''}. ` : 'La Fadeur garde ses terres. ') + 'Mais une graine de piment repousse toujours.';
@@ -448,14 +492,10 @@ export class UI {
 
   // ── Cinématique : narration, cartons de générique, logo ───────────────────
 
-  /** Installe le texte d'un tableau ; la narration s'écrit ensuite lettre à lettre. */
-  cine(o: CineOpts): void {
-    const kicker = this.$('cine-kicker');
-    kicker.hidden = !o.kicker;
-    kicker.textContent = o.kicker ?? '';
-    const box = this.$('cine-text');
+  /** Pose des lignes dans `box` ; elles s'écrivent ensuite lettre à lettre. */
+  private type(box: HTMLElement, lines: string[], voiced: boolean): void {
     box.innerHTML = '';
-    this.typed = (o.text ?? []).map((full) => {
+    this.typed = lines.map((full) => {
       const p = document.createElement('p');
       p.setAttribute('aria-label', full);
       const on = document.createElement('span');
@@ -467,7 +507,16 @@ export class UI {
       return { on, off, full };
     });
     this.typeN = 0;
-    this.typeLen = this.typed.reduce((n, l) => n + l.full.length, 0);
+    this.typeLen = lines.reduce((n, l) => n + l.length, 0);
+    this.voiced = voiced;
+  }
+
+  /** Installe le texte d'un tableau : narration, carton de générique, logo ou dialogue. */
+  cine(o: CineOpts): void {
+    const kicker = this.$('cine-kicker');
+    kicker.hidden = !o.kicker;
+    kicker.textContent = o.kicker ?? '';
+    this.type(this.$('cine-text'), o.text ?? [], false);
     const credit = this.$('cine-credit');
     credit.hidden = !o.credit;
     if (o.credit) {
@@ -485,27 +534,42 @@ export class UI {
       void logo.offsetWidth;
       logo.classList.add('show');
     }
-    this.$('cine').classList.toggle('credits', !!o.credit || o.logo);
+    this.$('cine').classList.toggle('credits', !!o.credit || o.logo || !!o.talk);
+    const talk = this.$('talk');
+    talk.hidden = !o.talk;
+    talk.classList.remove('solo');
+    talk.classList.toggle('pending', !!o.talk);
   }
 
   cineTyping(): boolean {
     return this.typeN < this.typeLen;
   }
 
-  /** Affiche d'un coup toute la narration du tableau. */
+  /** Affiche d'un coup tout le texte en cours. */
   cineReveal(): void {
     this.typeN = this.typeLen;
     this.paintType();
   }
 
-  cineTick(dt: number, progress: number): void {
+  /** Fait avancer la machine à écrire. */
+  typeTick(dt: number): void {
     if (this.cineTyping()) {
       const before = Math.floor(this.typeN);
       this.typeN = Math.min(this.typeLen, this.typeN + dt * TYPE_CPS);
-      if (Math.floor(this.typeN) !== before) this.paintType();
+      const now = Math.floor(this.typeN);
+      if (now !== before) {
+        this.paintType();
+        if (this.voiced && now % 2 === 0) this.audio.sfx('talk');
+      }
     }
+    const done = this.typeLen > 0 && !this.cineTyping() ? '1' : '';
+    this.set('cine', 'done', done, (el, v) => el.classList.toggle('done', !!v));
+    this.set('talk', 'done', done, (el, v) => el.classList.toggle('done', !!v));
+  }
+
+  cineTick(dt: number, progress: number): void {
+    this.typeTick(dt);
     this.set('cine-progress', 'w', (progress * 100).toFixed(1), (el, v) => (el.style.width = v + '%'));
-    this.set('cine', 'done', this.typeLen && !this.cineTyping() ? '1' : '', (el, v) => el.classList.toggle('done', !!v));
   }
 
   private paintType(): void {
@@ -520,8 +584,92 @@ export class UI {
 
   cineEnd(): void {
     this.$('cine').hidden = true;
+    this.talkEnd();
+  }
+
+  // ── Dialogues : le visage de Cayenne à gauche, son interlocuteur à droite ──
+
+  talk(o: TalkOpts): void {
+    const root = this.$('talk');
+    root.classList.remove('pending');
+    const hero = this.$<HTMLCanvasElement>('talk-hero');
+    const other = this.$<HTMLCanvasElement>('talk-other');
+    if (o.mood) this.heroMood = o.mood;
+    const hg = hero.getContext('2d')!;
+    hg.clearRect(0, 0, hero.width, hero.height);
+    hg.drawImage(portrait(this.heroMood), 0, 0);
+    other.hidden = !o.face;
+    if (o.face) {
+      const og = other.getContext('2d')!;
+      og.clearRect(0, 0, other.width, other.height);
+      og.drawImage(o.face, 0, 0);
+    }
+    hero.classList.toggle('on', o.hero);
+    other.classList.toggle('on', !o.hero);
+    // Petit sursaut de celui qui prend la parole
+    const speaker = o.hero ? hero : other;
+    speaker.classList.remove('hop');
+    void speaker.offsetWidth;
+    speaker.classList.add('hop');
+    const name = this.$('talk-name');
+    name.textContent = o.name;
+    name.classList.toggle('right', !o.hero);
+    this.type(this.$('talk-text'), [o.text], true);
+    this.fitFaces();
+  }
+
+  talkEnd(): void {
+    this.$('talk').hidden = true;
     this.typed = [];
     this.typeN = this.typeLen = 0;
+    this.heroMood = 'calm';
+  }
+
+  /** Les portraits s'agrandissent par multiples entiers : chaque pixel reste carré. */
+  private fitFaces(): void {
+    const h = this.root.clientHeight;
+    const w = this.root.clientWidth;
+    const ps = Math.max(2, Math.min(6, Math.floor((h * 0.4) / 56), Math.floor((w * 0.42) / 48)));
+    this.$('talk').style.setProperty('--ps', String(ps));
+  }
+
+  /** Bandes noires pendant le jeu (entrée d'un gardien, dialogue). */
+  bars(on: boolean): void {
+    this.root.classList.toggle('cinema', on);
+  }
+
+  /** Lignes de vitesse sur les bords de l'image. */
+  speed(on: boolean): void {
+    const el = this.$('speed');
+    if (on && !this.cache.speedTex) {
+      // Texture de traits horizontaux, tirée une fois.
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 256;
+      const g = c.getContext('2d')!;
+      let seed = 7;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 26; i++) {
+        const len = 50 + rnd() * 190;
+        g.fillStyle = `rgba(255,255,255,${(0.12 + rnd() * 0.3).toFixed(2)})`;
+        g.fillRect(rnd() * 512, Math.floor(rnd() * 256), len, rnd() < 0.3 ? 2 : 1);
+      }
+      this.cache.speedTex = '1';
+      el.style.backgroundImage = `url(${c.toDataURL()})`;
+    }
+    el.classList.toggle('on', on);
+  }
+
+  /** Cadre de la caméra : zoom et couleur drainée, appliqués au canvas entier. */
+  view(zoom: number, gray: number): void {
+    const z = zoom.toFixed(3);
+    const k = gray.toFixed(2);
+    if (this.cache.viewZ === z && this.cache.viewG === k) return;
+    this.cache.viewZ = z;
+    this.cache.viewG = k;
+    const st = this.$('game').style;
+    st.transform = Math.abs(zoom - 1) < 0.002 ? '' : `scale(${z})`;
+    st.filter = gray < 0.015 ? '' : `grayscale(${k}) brightness(${(1 - gray * 0.12).toFixed(2)})`;
   }
 
   /** Fondu au noir : `mid` s'exécute quand l'écran est couvert. */
@@ -534,9 +682,9 @@ export class UI {
     }, 420);
   }
 
-  flash(kind: 'hurt' | 'heal'): void {
+  flash(kind: 'hurt' | 'heal' | 'impact'): void {
     const el = this.$('vfx');
-    el.classList.remove('hurt', 'heal');
+    el.classList.remove('hurt', 'heal', 'impact');
     void el.offsetWidth;
     el.classList.add(kind);
   }
@@ -565,9 +713,10 @@ export class UI {
     this.set('dash-pips', 'n', `${p.dashMax}:${p.dashCharges}`, (el) => {
       el.innerHTML = Array.from({ length: p.dashMax }, (_, i) => `<i class="${i < p.dashCharges ? 'on' : ''}"></i>`).join('');
     });
-    const spec = p.specT <= 0 ? 1 : 1 - p.specT / p.specMax;
+    const spec = p.ammo / p.ammoMax;
     this.set('spec-fill', 'w', (spec * 100).toFixed(0), (el, v) => (el.style.width = v + '%'));
-    this.set('spec', 'r', spec >= 1 ? '1' : '', (el, v) => el.classList.toggle('ready', !!v));
+    this.set('spec', 'n', String(p.ammoMax), (el, v) => el.style.setProperty('--n', v));
+    this.set('spec', 'r', p.ammo > 0 ? '1' : '', (el, v) => el.classList.toggle('ready', !!v));
     this.set('act-kanji', 't', g.world.biome.kanji, (el, v) => (el.textContent = v));
     this.set('wave-label', 't', d.wave > 0 ? `Vague ${d.wave}` : `Acte ${roman(d.act)}`, (el, v) => (el.textContent = v));
     const left = d.remaining(g);

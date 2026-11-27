@@ -26,7 +26,8 @@ biomes « écho »).
 
 ## Créé pour Cayenne
 
-Cayenne (ses 245 images d'animation et son épée), l'histoire, le prologue et le générique, le
+Cayenne (ses 290 images d'animation, son portrait, son épée et ses pistolets), l'histoire, les
+dialogues, le prologue et le générique, le
 sol procédural, l'éclairage, les icônes d'épices, la lanterne de pierre, les cristaux,
 l'interface et le thème musical de secours sont générés par le code de ce dépôt.
 

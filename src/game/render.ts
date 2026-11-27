@@ -313,6 +313,17 @@ export function renderGame(g: Game): void {
       }
       r.glow(q.x, q.y, 11, q.shot.color, 0.9);
       r.light(q.x, q.y, 24, q.shot.color, 0.45);
+    } else if (q.kind === 'shot') {
+      // Balle traçante : un trait bref, du blanc chaud à l'orange.
+      const sp = Math.hypot(q.vx, q.vy) || 1;
+      const dx = q.vx / sp;
+      const dy = q.vy / sp;
+      const cols = ['#fff6c8', '#ffe08a', '#ffc457', '#ff9a3a', '#ff7a2a', '#e8334a'];
+      for (let i = 5; i >= 0; i--) {
+        s.fillStyle = cols[i];
+        s.fillRect(Math.round(q.x - dx * i * 1.6), Math.round(q.y - dy * i * 1.6), i < 2 ? 2 : 1, i < 2 ? 2 : 1);
+      }
+      r.glow(q.x, q.y, 7, '#ffb347', 0.9);
     } else if (q.kind === 'ember') {
       const sp = Math.hypot(q.vx, q.vy) || 1;
       const dx = q.vx / sp;
@@ -729,11 +740,16 @@ function drawPlayer(g: Game): void {
   }
   r.light(p.x, p.y - 8, 104, g.world.biome.playerLight, 0.95);
   if (p.dashing) r.glow(p.x, p.y - 8, 18, '#4dffa0', 0.6);
+  // Éclair de bouche des akimbo
+  if (g.muzzle.t > 0) {
+    r.glow(g.muzzle.x, g.muzzle.y, 9, '#ffc857', 1);
+    r.light(g.muzzle.x, g.muzzle.y, 46, '#ffb347', 0.75);
+  }
   // Halo de la lame : rouge pendant un coup, teinté par les épices sinon.
   const tip = rig.tip(p);
   const aura = g.lvl('fantome') ? '#ff8a3c' : g.lvl('givre') ? '#8ad8ff' : g.lvl('sichuan') ? '#ffe14a' : null;
   if (p.swing) r.glow(tip.x, tip.y, 8, aura ?? '#ff5a6a', 0.8);
-  else if (aura) r.glow(tip.x, tip.y, 6, aura, 0.45 + 0.15 * Math.sin(g.clock * 6));
+  else if (aura && p.gunT <= 0) r.glow(tip.x, tip.y, 6, aura, 0.45 + 0.15 * Math.sin(g.clock * 6));
 }
 
 function drawSlash(g: Game, sl: Slash): void {

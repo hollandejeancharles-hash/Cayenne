@@ -7,7 +7,8 @@ import { Rng } from './rng';
 export type Sfx =
   | 'slash' | 'slash3' | 'hit' | 'crit' | 'kill' | 'dash' | 'hurt' | 'special' | 'shoot'
   | 'hover' | 'pick' | 'wave' | 'clear' | 'boss' | 'boom' | 'zap' | 'heal' | 'spawn'
-  | 'shield' | 'over' | 'parry' | 'start' | 'reroll' | 'coin' | 'break' | 'chest' | 'cut' | 'thrust';
+  | 'shield' | 'over' | 'parry' | 'start' | 'reroll' | 'coin' | 'break' | 'chest' | 'cut' | 'thrust'
+  | 'gun' | 'empty' | 'reload' | 'talk' | 'impact';
 
 type Mode = 'off' | 'calm' | 'battle' | 'boss';
 
@@ -266,6 +267,25 @@ export class AudioSys {
         break;
       case 'shoot':
         this.tone('square', 660 * r(), 330, 0.09, 0.08);
+        break;
+      case 'gun':
+        // Claquement sec : souffle bref, puis un coup grave qui retombe.
+        this.noise(0.05, 0.2, 'highpass', 2600 * r(), 900);
+        this.tone('square', 310 * r(), 70, 0.06, 0.13);
+        break;
+      case 'empty':
+        this.tone('square', 1500, 1200, 0.02, 0.06);
+        break;
+      case 'reload':
+        this.tone('square', 900, 1300, 0.03, 0.07);
+        this.tone('square', 1300, 1700, 0.03, 0.07, 0.07);
+        break;
+      case 'talk':
+        this.tone('square', 420 * r(), 400, 0.025, 0.045);
+        break;
+      case 'impact':
+        this.noise(0.35, 0.5, 'lowpass', 2600, 120);
+        this.tone('sine', 150, 38, 0.4, 0.5);
         break;
       case 'hover':
         this.tone('triangle', 880, 990, 0.04, 0.1);

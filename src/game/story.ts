@@ -1,13 +1,22 @@
-// L'histoire de Cayenne : prologue en tableaux animés, générique de début, paroles des gardiens,
-// mémoire de chaque terre, et l'interlude qui explique pourquoi le monde recommence.
+// L'histoire de Cayenne : prologue en tableaux animés, générique de début, dialogues avec les
+// gardiens, mémoire de chaque terre, et l'interlude qui explique pourquoi le monde recommence.
 // Les tableaux sont joués par le moteur du jeu lui-même (mêmes biomes, mêmes créatures).
 
 import { TAU } from '../core/rng';
 import type { Enemy } from './enemies';
 import type { Game } from './game';
+import type { Mood } from './portrait';
 
 /** Nom affiché au générique sous « Un jeu de » ; laissé vide, le carton n'apparaît pas. */
 export const AUTHOR = 'Mothzr';
+
+/** Une réplique : `who` vaut « cayenne » ou l'identifiant d'un gardien. */
+export interface Line {
+  who: string;
+  text: string;
+  /** Expression de Cayenne pendant la réplique (la sienne ou celle qu'il écoute). */
+  mood?: Mood;
+}
 
 export interface Cine {
   scenes: Scene[];
@@ -20,6 +29,9 @@ export interface Cine {
   /** Mémoire libre d'un tableau (étapes, compteurs). */
   n: number;
   m: number;
+  /** Réplique en cours quand le tableau est un dialogue. */
+  line: number;
+  lineT: number;
   /** Un fondu est en cours : les entrées attendent. */
   busy: boolean;
   /** Le joueur a demandé à passer. */
@@ -32,6 +44,8 @@ export interface Scene {
   act: number;
   kicker?: string;
   text?: string[];
+  /** Dialogue joué à la place de la narration. */
+  talk?: Line[];
   /** Carton de générique : rôle, puis noms. */
   credit?: [string, string];
   logo?: boolean;
@@ -41,6 +55,12 @@ export interface Scene {
   /** Piste jouée pendant le tableau ; `calm` l'étouffe sous la narration. */
   music?: string;
   calm?: boolean;
+  /** Mouvement de caméra : zoom au début et à la fin du tableau. */
+  zoom?: [number, number];
+  /** Couleur drainée par la Fadeur : 0 intacte, 1 grise (début, fin). */
+  gray?: [number, number];
+  /** Lignes de vitesse (courses du générique). */
+  speed?: boolean;
   setup: (g: Game, c: Cine) => void;
   update?: (g: Game, c: Cine, dt: number) => void;
 }
@@ -57,18 +77,135 @@ export const LORE: Record<string, string> = {
   void: 'Le ventre de la Fadeur. Ce qu’elle a mangé y tourne encore.',
 };
 
-/** Paroles des gardiens : à leur arrivée, puis une fois délivrés. */
-export const GUARDIANS: Record<string, { taunt: string; freed: string }> = {
-  king: { taunt: '« Plus… de goût… Donne… »', freed: '« J’avais faim depuis si longtemps. Merci, petit piment. »' },
-  frog: { taunt: '« Coâ. Tu sens le feu. Je vais t’éteindre. »', freed: '« Le marais retrouve son odeur. Va. »' },
-  shogun: { taunt: '« Mon serment n’a plus de saveur. Ma lame, si. »', freed: '« Tu frappes comme on assaisonne : juste assez. »' },
-  tanuki: { taunt: '« Encore un voleur de provisions ! »', freed: '« Hé… Ce n’était pas toi, le voleur. C’était elle. »' },
-  brasier: { taunt: '« Je suis le dernier feu. Tu n’es qu’une étincelle. »', freed: '« Emporte ma chaleur. Tu en auras besoin là-haut. »' },
-  cyclop: { taunt: '« Je ne vois plus que du gris. »', freed: '« Des couleurs… Je les avais oubliées. »' },
-  esprit: { taunt: '« Le froid, lui, ne ment jamais. »', freed: '« Tu as fait fondre ma peur. Continue. »' },
-  daitengu: { taunt: '« Je suis sa voix. La Fadeur n’a pas de fond, enfant. »', freed: '« Alors recommence. Tant qu’il reste une braise. »' },
-  ancient: { taunt: '« Mes racines boivent le gris. »', freed: '« La sève revient… »' },
+const C = (text: string, mood: Mood = 'calm'): Line => ({ who: 'cayenne', text, mood });
+
+/** Échanges avec un gardien : à la rencontre, puis une fois délivré.
+ * La première entrée sert à la première fois ; les suivantes alternent, car ils se souviennent. */
+function guardian(id: string, meet: (string | Line)[][], freed: (string | Line)[][]): { meet: Line[][]; freed: Line[][] } {
+  const cast = (rows: (string | Line)[][]): Line[][] => rows.map((r) => r.map((l) => (typeof l === 'string' ? { who: id, text: l } : l)));
+  return { meet: cast(meet), freed: cast(freed) };
+}
+
+export const TALKS: Record<string, { meet: Line[][]; freed: Line[][] }> = {
+  king: guardian(
+    'king',
+    [
+      ['Plus… de goût… Donne…', C('Tu gardais le poivre vert. Tu t’en souviens ?'), 'Faim… Tout est… gris…', C('Alors ouvre grand. Je te rends ce qu’on t’a pris.', 'fierce')],
+      ['Encore… toi… Le petit… piment…', C('Encore moi. Tu vas finir par aimer ça.', 'smile')],
+      ['Faim…', C('Je sais. On recommence.', 'fierce')],
+    ],
+    [
+      ['Oh… Ça pique. Ça… réveille. J’avais faim depuis si longtemps.', C('Garde la forêt. Je m’occupe du reste.', 'smile')],
+      ['Merci, petit piment. La prochaine fois, je me souviendrai.', C('C’est ce que tu dis à chaque fois.', 'sad')],
+    ],
+  ),
+  frog: guardian(
+    'frog',
+    [
+      ['Coâ. Tu sens le feu. Je vais t’éteindre.', C('Les kappa te confiaient le wasabi. Maintenant tu gardes de la vase.'), 'La vase ne brûle pas la langue. La vase ne fait pas pleurer.', C('Justement.', 'fierce')],
+      ['Coâ… Encore l’allumette.', C('Encore l’extincteur. Prêt ?', 'smile')],
+      ['Le marais t’avalera.', C('Il a déjà essayé.', 'fierce')],
+    ],
+    [
+      ['…Ça monte au nez. Coâ ! Le marais retrouve son odeur.', C('Respire. C’est le wasabi.', 'smile')],
+      ['Coâ. Va. Et reviens moins souvent.', C('Promis. Ou pas.', 'smile')],
+    ],
+  ),
+  shogun: guardian(
+    'shogun',
+    [
+      ['Mon serment n’a plus de saveur. Ma lame, si.', C('Tu avais juré de protéger le safran. Pas de le laisser pourrir.'), 'Un serment fade reste un serment. En garde, enfant.', C('Une lame et deux canons. Désolé pour l’étiquette.', 'fierce')],
+      ['Tu reviens. Ta garde a-t-elle progressé ?', C('Juge par toi-même.', 'fierce')],
+      ['Le même duel. Encore.', C('Jusqu’à ce que tu t’en souviennes.', 'sad')],
+    ],
+    [
+      ['Tu frappes comme on assaisonne : juste assez. Je me souviens du safran.', C('Garde tes ruines, Shogun. Elles sentent déjà meilleur.', 'smile')],
+      ['Mon serment a de nouveau un goût. Merci.', C('Tiens-le, cette fois.')],
+    ],
+  ),
+  tanuki: guardian(
+    'tanuki',
+    [
+      ['Encore un voleur de provisions ! Mon jardin ! Mon gingembre !', C('Ton jardin ? Regarde-le. Plus rien n’y a de goût.', 'surprised'), 'Menteur ! Je… je ne sens plus rien. C’est toi qui…', C('Ce n’est pas moi. Je vais te le prouver à ma façon.', 'fierce')],
+      ['Le voleur vert ! Cette fois je t’aplatis !', C('Tu dis ça le ventre vide.', 'smile')],
+      ['Rends-moi mon gingembre !', C('J’y travaille.')],
+    ],
+    [
+      ['Hé… Ce n’était pas toi, le voleur. C’était elle. La brume.', C('Mange quelque chose de relevé. Ça ira mieux.', 'smile')],
+      ['Reviens quand les cerisiers auront retrouvé leur parfum. Je régale.', C('J’apporterai le piment.', 'smile')],
+    ],
+  ),
+  brasier: guardian(
+    'brasier',
+    [
+      ['Je suis le dernier feu. Tu n’es qu’une étincelle.', C('Je suis né ici. Dans ta cendre.', 'sad'), 'Alors tu sais que tout finit en gris. Même les braises.', C('Pas celle-là.', 'fierce')],
+      ['L’étincelle revient au foyer.', C('Pour le rallumer.')],
+      ['Brûle, ou éteins-toi.', C('Je choisis de brûler.', 'fierce')],
+    ],
+    [
+      ['…Tu brûles plus fort que moi. Emporte ma chaleur. Tu en auras besoin là-haut.', C('Merci. Je la rapporterai.')],
+      ['Va, fils de ma cendre.', C('À bientôt, vieux feu.', 'smile')],
+    ],
+  ),
+  cyclop: guardian(
+    'cyclop',
+    [
+      ['Je ne vois plus que du gris. Même toi, tu es gris.', C('Vert et rouge. Regarde mieux.', 'surprised'), 'Mon œil est plein de sel. Il ne se réveille plus.', C('Alors je vais le faire pleurer un bon coup.', 'fierce')],
+      ['Une tache de couleur… Ça fait mal à l’œil.', C('C’est bon signe.', 'smile')],
+      ['Gris. Gris. Gris.', C('Rouge.', 'fierce')],
+    ],
+    [
+      ['Des couleurs… Je les avais oubliées. Tu es… très vert.', C('On me le dit souvent.', 'smile')],
+      ['Je garderai l’œil ouvert.', C('Un seul suffira.')],
+    ],
+  ),
+  esprit: guardian(
+    'esprit',
+    [
+      ['Le froid, lui, ne ment jamais. Le froid ne perd rien.', C('Tu gardais la menthe. Elle gelait la langue des voyageurs, et ils riaient.'), 'Rire fait fondre. Fondre fait peur.', C('Alors n’aie pas peur. Ça va chauffer.', 'fierce')],
+      ['Tu reviens fondre ma neige.', C('Juste ce qu’il faut.', 'smile')],
+      ['Le froid se souvient de toi.', C('Moi aussi.')],
+    ],
+    [
+      ['Tu as fait fondre ma peur. La menthe… je la sens.', C('Elle pique moins que moi.', 'smile')],
+      ['Continue, braise. Le sommet n’est plus loin.', C('J’y vais.', 'fierce')],
+    ],
+  ),
+  daitengu: guardian(
+    'daitengu',
+    [
+      ['Je suis sa voix. La Fadeur n’a pas de fond, enfant.', C('Tout ce qu’elle a mangé tourne encore ici. Je le sens.', 'fierce'), 'Et après ? Tu rendras une épice, elle en reprendra mille.', C('Alors j’en rendrai mille et une.')],
+      ['Encore toi. Elle t’a recraché avec le reste.', C('Je suis indigeste.', 'smile')],
+      ['Tu ne te lasses donc jamais ?', C('Demande à ma lame.', 'fierce')],
+    ],
+    [
+      ['…Alors recommence. Tant qu’il reste une braise.', C('C’est tout ce que je sais faire.', 'sad')],
+      ['Elle revient déjà. Tu l’entends ?', C('Qu’elle vienne.', 'fierce')],
+    ],
+  ),
+  ancient: guardian(
+    'ancient',
+    [
+      ['Mes racines boivent le gris. La forêt a oublié son poivre.', C('Elle s’en souvenait. Je l’ai vue se réveiller.', 'surprised'), 'Un écho. Tout ici n’est qu’un écho.', C('Alors je crierai plus fort.', 'fierce')],
+      ['Petit feu. Encore.', C('Encore.')],
+      ['Les racines n’oublient pas, elles.', C('Tant mieux. Salue le Roi Gelée pour moi.', 'smile')],
+    ],
+    [
+      ['La sève revient… Elle brûle un peu.', C('C’est normal. C’est moi.', 'smile')],
+      ['Va. La forêt tiendra un tour de plus.', C('C’est tout ce que je demande.')],
+    ],
+  ),
 };
+
+/** Échange à jouer pour la n-ième fois (0 : la première). */
+export function pickTalk(id: string, kind: 'meet' | 'freed', times: number): Line[] | null {
+  const set = TALKS[id]?.[kind];
+  if (!set?.length) return null;
+  return times <= 0 || set.length === 1 ? set[0] : set[1 + ((times - 1) % (set.length - 1))];
+}
+
+/** Derniers mots de Cayenne quand ses braises s'éteignent. */
+export const LAST_WORDS = ['Pas… encore fini.', 'La graine… repoussera.', 'Trop fade… pour moi.', 'Encore un tour. Juste un.'];
 
 // ── Outils de mise en scène ──
 
@@ -88,15 +225,23 @@ function hero(g: Game, x: number, y: number, fx: number, fy: number, speed = 0):
   g.setView(fx, fy);
 }
 
+function nearestActor(g: Game): Enemy | null {
+  const p = g.player;
+  let best: Enemy | null = null;
+  for (const e of g.enemies) if (!e.dead && (!best || Math.hypot(e.x - p.x, e.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y))) best = e;
+  return best;
+}
+
 /** Cayenne frappe la créature la plus proche si elle est à portée. */
 function strikeNearest(g: Game, c: Cine): void {
   const p = g.player;
   if (p.swing) return;
-  let best: Enemy | null = null;
-  for (const e of g.enemies) if (!e.dead && (!best || Math.abs(e.x - p.x) < Math.abs(best.x - p.x))) best = e;
+  const best = nearestActor(g);
   if (!best || Math.hypot(best.x - p.x, best.y - p.y) > 34) return;
   const a = Math.atan2(best.y - 5 - (p.y - 7), best.x - p.x);
   const heavy = c.n % 3 === 2;
+  p.gunT = 0;
+  g.setView(Math.cos(a), Math.sin(a));
   p.swing = { a, half: heavy ? 1.5 : 1.05, dir: c.n % 2 ? -1 : 1, t: 0, dur: heavy ? 0.36 : 0.24, kind: heavy ? 'heavy' : 'slash' };
   g.slashes.push({ x: 0, y: 0, follow: true, a, r: heavy ? 37 : 30, half: heavy ? 1.5 : 1.05, t: 0.06, dur: heavy ? 0.3 : 0.21, dir: c.n % 2 ? -1 : 1, color: heavy ? '#ffb347' : '#ff3b5c' });
   g.audio.sfx(heavy ? 'slash3' : 'slash');
@@ -107,6 +252,22 @@ function strikeNearest(g: Game, c: Cine): void {
   c.n++;
 }
 
+/** Cayenne vide ses akimbo sur la créature la plus proche ; chaque balle qui porte l'abat. */
+function gunNearest(g: Game, c: Cine, dt: number, every = 0.11): void {
+  const p = g.player;
+  const best = nearestActor(g);
+  if (!best) return;
+  c.m -= dt;
+  if (c.m > 0) return;
+  c.m = every;
+  g.shoot(Math.atan2(best.y - 5 - (p.y - 8), best.x - p.x));
+  if (++c.n % 3 === 0) {
+    g.fx('cut', best.x, best.y - 7, { fps: 22, glow: true });
+    g.killEnemy(best, true);
+    g.audio.sfx('kill');
+  }
+}
+
 /** Tableau du générique : Cayenne court de profil, poursuivi, pendant qu'un carton s'affiche. */
 function runScene(act: number, chasers: string[], credit: [string, string] | undefined, logo = false): Scene {
   return {
@@ -115,34 +276,36 @@ function runScene(act: number, chasers: string[], credit: [string, string] | und
     logo,
     cut: true,
     music: 'fight',
-    dur: logo ? 5.6 : 3.1,
+    speed: !logo,
+    zoom: logo ? [1.12, 1.0] : [1.14, 1.2],
+    dur: logo ? 6.4 : 3.1,
     setup: (g, c) => {
       c.ox = logo ? -8 : -30;
       hero(g, 0, 0, 1, 0, 80);
       chasers.forEach((id, i) => g.actor(id, -70 - i * 26, (i % 2 ? -1 : 1) * (8 + i * 5), 74 - i * 3, 0));
     },
     update: logo
-      ? (g, c) => {
-          // Dernier plan : Cayenne s'arrête, fait face, lève sa lame.
+      ? (g, c, dt) => {
+          // Dernier plan : Cayenne pile, se retourne, vide ses akimbo, puis lève sa lame.
           const p = g.player;
-          if (c.t > 0.8 && p.moving) {
+          if (c.t > 0.7 && p.moving) {
             p.vx = 0;
             p.moving = false;
-            g.setView(0.7, 0.5);
-            for (const e of g.enemies) e.vx = 0;
+            for (const e of g.enemies) e.vx *= 0.35;
+            c.m = 0.25;
           }
-          if (c.t > 1.2 && c.n === 0) {
-            c.n = 1;
-            p.cheerT = 4;
-            g.ring(p.x, p.y - 8, 6, 120, '#ffc857', 0.7);
-            g.ring(p.x, p.y - 8, 4, 70, '#ff3b5c', 0.5);
-            for (const e of g.enemies) {
-              g.fx('cut', e.x, e.y - 7, { fps: 20, glow: true });
-              g.killEnemy(e, true);
+          if (!p.moving && c.line === 0) {
+            if (g.enemies.length) gunNearest(g, c, dt, 0.09);
+            else if (c.t > 1.4) {
+              c.line = 1;
+              p.gunT = 0;
+              g.setView(0.7, 0.5);
+              p.cheerT = 4.4;
+              g.ring(p.x, p.y - 8, 6, 120, '#ffc857', 0.7);
+              g.ring(p.x, p.y - 8, 4, 70, '#ff3b5c', 0.5);
+              g.impact(0.5);
+              g.audio.sfx('clear');
             }
-            g.shake(7);
-            g.audio.sfx('boom');
-            g.audio.sfx('clear');
           }
         }
       : undefined,
@@ -166,6 +329,7 @@ export function opening(): Scene[] {
       kicker: 'Prologue',
       text: ['Jadis, le Jardin des Mille Épices parfumait le monde.', 'Chaque épice y gardait une saveur… et un pouvoir.'],
       dur: 7.5,
+      zoom: [1.0, 1.14],
       setup: (g, c) => {
         hideHero(g);
         c.focus = { x: 150, y: 70 };
@@ -182,6 +346,7 @@ export function opening(): Scene[] {
       act: 1,
       text: ['Neuf gardiens veillaient sur elles : un pour chaque terre.'],
       dur: 5.5,
+      zoom: [1.22, 1.0],
       setup: (g, c) => {
         hideHero(g);
         c.focus = { x: 0, y: -12 };
@@ -199,6 +364,8 @@ export function opening(): Scene[] {
       act: 8,
       text: ['Puis vint la Fadeur : une brume sans goût, affamée de tout ce qui en a.', 'Elle fit des esprits des yōkai, et des gardiens ses chiens.'],
       dur: 8.5,
+      zoom: [1.0, 1.12],
+      gray: [0, 0.92],
       setup: (g, c) => {
         hideHero(g);
         c.focus = { x: -20, y: 0 };
@@ -216,6 +383,8 @@ export function opening(): Scene[] {
       act: 5,
       text: ['Du Jardin, il ne resta qu’une graine. Un piment.', 'Il en naquit un garçon aux yeux de braise.'],
       dur: 7.5,
+      zoom: [1.0, 1.3],
+      gray: [0.92, 0.92],
       setup: (g, c) => {
         hero(g, 0, 0, 0.7, 0.5);
         hideHero(g);
@@ -223,10 +392,12 @@ export function opening(): Scene[] {
       },
       update: (g, c) => {
         const p = g.player;
-        // La graine couve, puis éclot.
+        // La graine couve, puis éclot : la couleur revient d'un coup.
         if (c.n === 0 && c.t > 2.1) {
           c.n = 1;
           p.dead = false;
+          g.grayTo(0, 6);
+          g.impact(0.35);
           g.ring(0, -8, 4, 64, '#ff8a3c', 0.7);
           g.ring(0, -8, 2, 34, '#ffe6a0', 0.45);
           g.burst(0, -8, '#ff8a3c', 26, 120);
@@ -250,14 +421,56 @@ export function opening(): Scene[] {
       },
     },
     {
-      act: 1,
-      text: ['Sa lame reprend ce que la Fadeur a volé.', 'Une vague vaincue, une épice rendue.'],
-      dur: 7,
-      setup: (g) => {
-        hero(g, -30, 0, 1, 0);
-        ['slime', 'slime', 'mushroom', 'slime', 'bat', 'slime'].forEach((id, i) => g.actor(id, 44 + i * 34, ((i * 7) % 13) - 6, -26, 0));
+      // Premiers mots : on découvre son visage.
+      act: 5,
+      cut: true,
+      talk: [C('… Ça sent le gris, par ici.', 'surprised'), C('Une lame. Deux pistolets. Et faim de tout.', 'calm'), C('Bon. Au travail.', 'fierce')],
+      dur: 9,
+      zoom: [1.3, 1.36],
+      setup: (g, c) => {
+        hero(g, 0, 0, 0.7, 0.5);
+        c.focus = { x: 0, y: -4 };
       },
-      update: (g, c) => strikeNearest(g, c),
+      update: (g, c) => {
+        // Il regarde autour de lui, puis fait face.
+        const looks: [number, number][] = [[-0.8, 0.4], [0.8, -0.4], [0.7, 0.5]];
+        const [fx, fy] = looks[Math.min(c.line, 2)];
+        g.setView(fx, fy);
+      },
+    },
+    {
+      // Carton de présentation : arrêt sur image, lame levée.
+      act: 5,
+      cut: true,
+      dur: 2.9,
+      zoom: [1.5, 1.42],
+      setup: (g, c) => {
+        hero(g, 0, 0, 0.7, 0.5);
+        c.focus = { x: 0, y: -18 };
+        g.player.cheerT = 4;
+        g.impact(0.6);
+        g.ring(0, -8, 6, 90, '#ff3b5c', 0.6);
+        g.burst(0, -10, '#ffc857', 22, 130);
+        g.ui.banner({ kicker: 'Le dernier piment', title: 'Cayenne', kanji: '辛', lines: [], kind: 'act' });
+      },
+    },
+    {
+      act: 1,
+      text: ['Sa lame et ses akimbo reprennent ce que la Fadeur a volé.', 'Une vague vaincue, une épice rendue.'],
+      dur: 7.5,
+      zoom: [1.1, 1.16],
+      setup: (g, c) => {
+        hero(g, -30, 0, 1, 0);
+        ['slime', 'bat', 'slime', 'mushroom', 'slime', 'bat', 'slime', 'larva'].forEach((id, i) => g.actor(id, 96 + i * 30, ((i * 7) % 13) - 6, -30, 0));
+        c.m = 0.5;
+      },
+      // De loin, les pistolets ; au contact, la lame.
+      update: (g, c, dt) => {
+        const e = nearestActor(g);
+        if (!e) return;
+        if (Math.abs(e.x - g.player.x) > 44 && c.t < 3.4) gunNearest(g, c, dt, 0.13);
+        else strikeNearest(g, c);
+      },
     },
     runScene(1, ['slime', 'larva', 'bat'], cards[0]),
     runScene(4, ['racoon', 'tengu', 'butterfly'], cards[1]),
@@ -277,6 +490,8 @@ export function echo(): Scene[] {
       kicker: 'L’Écho',
       text: ['Le Grand Tengu tombe. La Fadeur recule…', '…puis elle recrache le monde. Plus pâle. Plus affamé.'],
       dur: 8,
+      zoom: [1.2, 1.0],
+      gray: [0, 0.8],
       setup: (g, c) => {
         hideHero(g);
         c.focus = { x: 0, y: 0 };
@@ -288,11 +503,16 @@ export function echo(): Scene[] {
     },
     {
       act: 9,
-      text: ['Ce n’est pas une fin. C’est un écho.', 'Cayenne resserre son écharpe. Tant qu’il reste une braise, il recommence.'],
+      talk: [C('Ce n’est pas une fin. C’est un écho.', 'sad'), C('Tant qu’il reste une braise, je recommence.', 'fierce')],
       dur: 8,
-      setup: (g) => hero(g, 0, 0, 0.7, 0.5),
+      zoom: [1.3, 1.2],
+      gray: [0.8, 0.2],
+      setup: (g, c) => {
+        hero(g, 0, 0, 0.7, 0.5);
+        c.focus = { x: 0, y: -4 };
+      },
       update: (g, c) => {
-        if (c.t > 4.2 && c.n === 0) {
+        if (c.line === 1 && c.n === 0) {
           c.n = 1;
           g.player.cheerT = 2.4;
         }

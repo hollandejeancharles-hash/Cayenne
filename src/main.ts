@@ -1,6 +1,7 @@
 // Point d'entrée : assemble le moteur, l'interface et la boucle d'animation.
 
 import './style.css';
+import { portrait } from './game/portrait';
 import { Assets } from './core/assets';
 import { AudioSys } from './core/audio';
 import { Input } from './core/input';
@@ -52,4 +53,8 @@ async function boot(): Promise<Game> {
 }
 
 // Accès console pour le débogage et les tests automatisés.
-void boot().then((game) => ((window as unknown as { __cayenne: Game }).__cayenne = game));
+void boot().then((game) => {
+  const w = window as unknown as { __cayenne: Game; __portrait: typeof portrait };
+  w.__cayenne = game;
+  w.__portrait = portrait;
+});

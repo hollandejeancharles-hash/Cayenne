@@ -3,7 +3,8 @@
 
 import { BOSSES } from './bosses';
 import { ENEMIES, type EnemyDef } from './enemies';
-import { GUARDIANS, LORE } from './story';
+import { LORE } from './story';
+import type { BannerOpts } from '../ui/ui';
 import { cycleOf } from './world';
 import type { Game } from './game';
 
@@ -43,6 +44,8 @@ export class Director {
   t = 0;
   private groupT = 0;
   queue: string[] = [];
+  /** Bannière du gardien, affichée par le jeu une fois son entrée en scène terminée. */
+  bossCard: BannerOpts | null = null;
   mut: Record<string, number> = {};
   /** Dernière mutation tirée, pour l'affichage. */
   last: { name: string; text: string } | null = null;
@@ -53,6 +56,7 @@ export class Director {
     this.act = 1;
     this.phase = 'idle';
     this.queue = [];
+    this.bossCard = null;
     this.mut = {};
     this.last = null;
     this.lastId = '';
@@ -86,6 +90,7 @@ export class Director {
   beginAct(g: Game): void {
     this.phase = 'intro';
     this.t = 3.4;
+    g.zoom = 1.24; // plan d'ensemble : la caméra recule sur la nouvelle terre
     const b = g.world.biome;
     g.ui.banner({ kicker: `ACTE ${roman(this.act)}`, title: b.name, kanji: b.kanji, quote: LORE[b.id], lines: [], kind: 'act' });
     g.audio.sfx('start');
@@ -144,19 +149,18 @@ export class Director {
     }
 
     let bossName = '';
-    let taunt: string | undefined;
     let face: HTMLCanvasElement | undefined;
     if (boss) {
       const id = biome.boss[Math.min(cycle, biome.boss.length - 1)];
       this.queue.unshift(id);
       const def = BOSSES[id];
       bossName = def.name;
-      taunt = GUARDIANS[id]?.taunt;
       face = g.assets.strip('bosses', def.sprites[cycle % def.sprites.length] + '/Face').frames[0].img;
     }
     this.phase = 'spawn';
     this.groupT = 1.1;
-    if (boss) g.ui.banner({ kicker: `Gardien · Vague ${w}`, title: bossName, face, quote: taunt, lines, kind: 'boss' });
+    // Le gardien se présente lui-même : sa bannière tombe après son entrée en scène.
+    if (boss) this.bossCard = { kicker: `Gardien · Vague ${w}`, title: bossName, face, lines, kind: 'boss' };
     else g.ui.banner({ kicker: g.world.biome.name, title: `Vague ${w}`, lines, kind: 'wave' });
     g.audio.sfx(boss ? 'boss' : 'wave');
   }

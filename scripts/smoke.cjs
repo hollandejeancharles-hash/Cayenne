@@ -77,7 +77,17 @@ function serve() {
   await page.waitForFunction(() => window.__cayenne.director.wave === 1 && window.__cayenne.enemies.length > 0, null, { timeout: 15000 });
   check(true, 'la vague 1 fait apparaître des ennemis');
 
-  // Quelques coups dans le vide, une ruée, une salve : rien ne doit planter.
+  // Akimbo : maintenir le tir vide le chargeur, qui se regarnit ensuite tout seul.
+  await page.mouse.move(900, 300);
+  await page.mouse.down({ button: 'right' });
+  await page.waitForTimeout(500);
+  await page.mouse.up({ button: 'right' });
+  const ammo = await page.evaluate(() => window.__cayenne.player.ammo);
+  check(ammo < 12, 'les akimbo tirent (chargeur entamé)');
+  await page.waitForFunction(() => window.__cayenne.player.ammo === window.__cayenne.player.ammoMax, null, { timeout: 8000 });
+  check(true, 'le chargeur se regarnit');
+
+  // Quelques coups dans le vide, une ruée : rien ne doit planter.
   await page.mouse.move(900, 300);
   await page.mouse.down();
   await page.keyboard.down('KeyD');
@@ -111,7 +121,17 @@ function serve() {
   await page.keyboard.press('Digit1');
   await page.waitForFunction(() => !!window.__cayenne.boss, null, { timeout: 15000 });
   check((await page.evaluate(() => window.__cayenne.boss.def.name)) === 'Roi Gelée', 'le gardien du biome apparaît à la vague 5');
-  check(((await page.textContent('#banner .b-quote')) || '').includes('«'), 'le gardien prend la parole');
+  // Son entrée ouvre un dialogue à portraits ; Échap le passe et sa bannière tombe.
+  await page.waitForFunction(() => window.__cayenne.state === 'talk' && window.__cayenne.talk.wait <= 0, null, { timeout: 15000 });
+  check((await page.isVisible('#talk-hero')) && (await page.textContent('#talk-name')) === 'Roi Gelée', 'le gardien prend la parole, face au portrait de Cayenne');
+  await page.keyboard.press('Enter'); // achève la réplique…
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Enter'); // …puis passe à la suivante
+  await page.waitForFunction(() => document.querySelector('#talk-name').textContent === 'Cayenne', null, { timeout: 5000 });
+  check(true, 'Cayenne lui répond');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__cayenne.state === 'play', null, { timeout: 5000 });
+  check((await page.textContent('#banner .b-title')) === 'Roi Gelée', 'le combat reprend sous la bannière du gardien');
 
   await browser.close();
   srv.close();

@@ -10,7 +10,7 @@ import { HERO_PAL } from './art';
 
 export type View = 'front' | 'front34' | 'side' | 'back34' | 'back';
 type Face = 'normal' | 'blink' | 'fierce';
-export type Anim = 'idle' | 'run' | 'slash' | 'heavy' | 'thrust' | 'dash' | 'cast' | 'hurt' | 'cheer' | 'fall';
+export type Anim = 'idle' | 'run' | 'slash' | 'heavy' | 'thrust' | 'dash' | 'akimbo' | 'gunrun' | 'hurt' | 'cheer' | 'fall';
 
 // ── Têtes (16 × 11), mèches (16 × 2) et bustes (16 × 7), personnage tourné vers la droite ──
 
@@ -186,11 +186,15 @@ const ANIMS: Record<Anim, Pose[]> = {
     P(1, 3, [1, 1], [-5, 0], [5, 1], [-3, 1], { tail: 5, tips: -1 }),
     P(1, 3, [1, 1], [-5, 1], [5, 0], [-3, 1], { tail: 4, tips: -1 }),
   ],
-  cast: [
-    P(0, -1, [-1, 0], [-2, 0], [1, 0], [1, 0], { face: 'fierce' }),
-    P(1, 1, [0, 0], [-3, 0], [3, 0], [3, -1], { face: 'fierce', tail: 2 }),
-    P(0, 0, [0, 0], [-2, 0], [2, 0], [2, 0], { face: 'fierce', tail: 1 }),
+  // Akimbo : jambes ancrées, un pistolet après l'autre ; le buste encaisse chaque recul.
+  akimbo: [
+    P(1, -1, [-1, 0], [-3, 0], [3, 0], [0, 0], { face: 'fierce', tail: 1 }),
+    P(1, 0, [0, 0], [-3, 0], [3, 0], [0, 0], { face: 'fierce' }),
+    P(1, -1, [-1, 0], [-3, 0], [3, 0], [0, 0], { face: 'fierce', tail: 2, tips: -1 }),
+    P(1, 0, [0, 0], [-3, 0], [3, 0], [0, 0], { face: 'fierce' }),
   ],
+  // Tir en course : les jambes de la course, le regard dur ; les bras visent (voir `compose`).
+  gunrun: [],
   hurt: [
     P(0, -2, [-1, -1], [-3, 0], [-1, 1], [-3, -2], { face: 'blink', tips: 1 }),
     P(1, -2, [-1, 0], [-3, 0], [0, 0], [-3, 0], { face: 'blink' }),
@@ -214,6 +218,8 @@ const ANIMS: Record<Anim, Pose[]> = {
     P(0, 0, [0, 0], [0, 0], [0, 0], [0, 0], { lie: true }),
   ],
 };
+
+ANIMS.gunrun = ANIMS.run.map((q) => ({ ...q, face: 'fierce' as Face }));
 
 interface ViewDef {
   /** Projection à l'écran d'une avancée d'un pixel vue de profil. */
@@ -267,8 +273,12 @@ export interface HeroState {
   dashY: number;
   anim: number;
   swing: Swing | null;
-  /** > 0 : incantation de la salve. */
-  castT: number;
+  /** > 0 : pistolets en main (l'épée est rengainée dans le dos). */
+  gunT: number;
+  /** Pistolet qui vient de tirer : 0 côté lame, 1 côté cœur. */
+  gunSide: number;
+  /** > 0 : recul du dernier tir. */
+  gunKick: number;
   /** > 0 : épée levée après une vague vaincue. */
   cheerT: number;
   hurtT: number;
@@ -384,8 +394,8 @@ export class HeroRig {
     const at = (list: Pose[], k: number) => list[Math.max(0, Math.min(list.length - 1, Math.floor(k * list.length)))];
     if (h.fall > 0) return at(A.fall, h.fall * 0.999);
     if (h.swing) return at(A[h.swing.kind], h.swing.t / h.swing.dur);
-    if (h.castT > 0) return at(A.cast, 1 - h.castT / 0.24);
     if (h.dashing) return A.dash[Math.floor(h.anim * 20) % 2];
+    if (h.gunT > 0) return h.moving ? A.gunrun[Math.floor(h.anim * 12) % 8] : A.akimbo[(h.gunSide & 1) * 2 + (h.gunKick > 0 ? 0 : 1)];
     if (h.hurtT > 0.5) return at(A.hurt, (0.8 - h.hurtT) / 0.3);
     if (h.cheerT > 0 && !h.moving) return A.cheer[Math.floor(h.anim * 7) % 4];
     if (h.moving) return A.run[Math.floor(h.anim * 12) % 8];
@@ -402,11 +412,9 @@ export class HeroRig {
       const reach = h.swing.kind === 'thrust' ? 6 : 4.5;
       return [a, sx - 1 + Math.cos(a) * reach, -7 + Math.sin(a) * reach, true];
     }
-    if (h.castT > 0) {
-      const a = this.local(h.aim, h.face);
-      return [a, sx - 1 + Math.cos(a) * 5, -8 + Math.sin(a) * 4, true];
-    }
     if (h.dashing) return [v.dash, sx - (v.trail ? 5 : 0), -5, false];
+    // Pistolets en main : la lame attend dans le dos, garde à l'épaule, pointe vers la hanche.
+    if (h.gunT > 0) return [2.2, Math.abs(v.fwd[0]) > 0.3 ? 0 : 3, -10, true];
     if (h.hurtT > 0.5) return [1.3, sx + 2, -3, false];
     if (h.cheerT > 0 && !h.moving) return [-1.2 + Math.sin(h.anim * 9) * 0.05, sx + 2, -10, false];
     if (h.moving) {
@@ -484,7 +492,8 @@ export class HeroRig {
     const leanY = Math.round(Math.abs(pose.lean * fy) * 0.8);
     const shift = (row: number) => Math.round((leanX * (5 - Math.min(row, 5))) / 5);
     const running = h.moving || h.dashing;
-    const swordBehind = Math.sin(this.sword) < -0.25 || (v.trail && running && !h.swing && h.castT <= 0);
+    const guns = h.gunT > 0 && !h.swing && !h.dashing;
+    const swordBehind = guns ? !v.armsBehind : Math.sin(this.sword) < -0.25 || (v.trail && running && !h.swing);
     const hx = CX + this.handX + shift(2);
     const hy = oy + this.handY + hip + leanY;
 
@@ -513,8 +522,30 @@ export class HeroRig {
       this.limb(sx, shoulderY, sx + Math.round(pose.arm[0] * (fx || 0.4)) - (v.hip ? 1 : 0), shoulderY + pose.arm[1] + Math.round(pose.arm[0] * fy), 1, HERO_PAL.c, HERO_PAL.s, 1);
     };
     const swordArm = () => this.limb(CX + v.shoulder + shift(2), shoulderY, hx, hy, 1, HERO_PAL.D, HERO_PAL.s, 1);
-    offArm();
-    if (v.armsBehind) swordArm();
+    // Akimbo : chaque bras se tend vers la visée, un pistolet au poing ; celui qui vient de tirer recule.
+    const aim = this.local(h.aim, h.face);
+    const profile = h.view === 'side';
+    const frontal = Math.abs(fx) < 0.3;
+    const gunArm = (side: number) => {
+      const fired = h.gunKick > 0 && (h.gunSide & 1) === (side > 0 ? 0 : 1);
+      const sx = CX + side * v.shoulder + shift(2);
+      const sy = shoulderY + (profile ? side : 0);
+      // De face ou de dos, les deux canons s'écartent en V pour rester lisibles.
+      const a = frontal ? aim - side * 0.5 * (Math.sin(aim) < 0 ? -1 : 1) : aim;
+      const reach = (fired ? 3.6 : 5) * (frontal ? 0.7 : 1);
+      const gx = sx + Math.cos(a) * reach + (frontal ? side * 1.5 : 0);
+      const gy = sy + 1 + Math.sin(a) * reach * 0.85;
+      this.limb(sx, sy, gx, gy, 1, side > 0 ? HERO_PAL.D : HERO_PAL.c, HERO_PAL.s, 1);
+      this.gun(gx, gy, a + (fired && !frontal ? -0.35 : 0), fired);
+    };
+    // De profil et de dos, le bras du côté opposé passe derrière le buste.
+    if (!guns) {
+      offArm();
+      if (v.armsBehind) swordArm();
+    } else if (v.armsBehind) {
+      gunArm(-1);
+      gunArm(1);
+    } else if (profile) gunArm(-1);
 
     // Jambes : celle qui est la plus loin de la caméra d'abord, en plus sombre.
     const foot = (lat: number, p: [number, number]): [number, number, number, number] => [
@@ -541,6 +572,9 @@ export class HeroRig {
       g.drawImage(parts.torso, 0, row, 16, 1, CX - 8 + shift(row), oy - 9 + hip + row + (row < 2 ? leanY : 0), 16, 1);
     }
 
+    // De dos, la lame rengainée barre le manteau.
+    if (guns && v.armsBehind) this.drawSword(g, this.sword, hx, hy);
+
     const headX = CX - 8 + Math.round(leanX) + Math.round(pose.hd[0] * fx);
     const headY = oy - 20 + hip + leanY + pose.hd[1] + Math.round(Math.abs(pose.hd[0] * fy));
     const lag = Math.abs(fx) > 0.3 ? Math.round(this.tipsLag) : 0;
@@ -548,8 +582,45 @@ export class HeroRig {
     const face: Face = pose.face ?? (this.blinkT < 0 ? 'blink' : 'normal');
     g.drawImage(parts.head[face], headX, headY);
 
+    if (guns) {
+      // De face, les deux pistolets passent devant le buste.
+      if (!v.armsBehind) {
+        if (!profile) gunArm(-1);
+        gunArm(1);
+      }
+      return;
+    }
     if (!v.armsBehind) swordArm();
     if (!swordBehind) this.drawSword(g, this.sword, hx, hy);
+  }
+
+  /** Pistolet à braises : crosse laquée, culasse dorée, canon d'acier ; `flash` allume la bouche. */
+  private gun(x: number, y: number, a: number, flash: boolean): void {
+    const g = this.g;
+    const c = Math.cos(a);
+    const s = Math.sin(a) * 0.85;
+    const pts: [number, number][] = [];
+    for (let t = 0; t <= 4; t++) pts.push([Math.round(x + c * t), Math.round(y + s * t)]);
+    const grip: [number, number] = [Math.round(x - s * 1.2), Math.round(y + c * 1.2)];
+    g.fillStyle = OUTLINE;
+    for (const [px, py] of [...pts, grip]) g.fillRect(px - 1, py - 1, 3, 3);
+    const cols = ['#a51d3d', '#ffc857', '#c4d0ea', '#eef3ff', '#eef3ff'];
+    pts.forEach(([px, py], i) => {
+      g.fillStyle = cols[i];
+      g.fillRect(px, py, 1, 1);
+    });
+    g.fillStyle = '#7c2440';
+    g.fillRect(grip[0], grip[1], 1, 1);
+    if (flash) {
+      const fx = Math.round(x + c * 7);
+      const fy = Math.round(y + s * 7);
+      g.fillStyle = '#ffb347';
+      g.fillRect(fx - 1, fy - 1, 3, 3);
+      g.fillRect(Math.round(x + c * 9), Math.round(y + s * 9), 1, 1);
+      g.fillStyle = '#fff6c8';
+      g.fillRect(fx, fy - 1, 1, 3);
+      g.fillRect(fx - 1, fy, 3, 1);
+    }
   }
 
   /** Dessine une image précise d'une animation (planche de sprites, portrait). */
@@ -559,7 +630,7 @@ export class HeroRig {
     const v = VIEWS[view];
     const h: HeroState = {
       x: 0, y: 0, vx: 0, vy: 0, face: 1, view, aim: v.aim, moving: false, dashing: false, dashX: 1, dashY: 0, anim: 0,
-      swing: null, castT: 0, cheerT: 0, hurtT: 0, fall: 0,
+      swing: null, gunT: 0, gunSide: 0, gunKick: 0, cheerT: 0, hurtT: 0, fall: 0,
     };
     if (anim === 'idle') h.anim = (index + 0.5) / 5;
     else if (anim === 'run') {
@@ -573,7 +644,16 @@ export class HeroRig {
     } else if (anim === 'dash') {
       h.dashing = true;
       h.anim = (index + 0.5) / 20;
-    } else if (anim === 'cast') h.castT = 0.24 * (1 - k);
+    } else if (anim === 'akimbo' || anim === 'gunrun') {
+      h.gunT = 1;
+      h.gunSide = anim === 'akimbo' ? index >> 1 : index >> 2;
+      h.gunKick = (anim === 'akimbo' ? index % 2 === 0 : index % 4 === 0) ? 0.05 : 0;
+      if (anim === 'gunrun') {
+        h.moving = true;
+        h.vx = 70;
+        h.anim = (index + 0.5) / 12;
+      }
+    }
     else if (anim === 'hurt') h.hurtT = 0.8 - k * 0.3;
     else if (anim === 'cheer') {
       h.cheerT = 1;

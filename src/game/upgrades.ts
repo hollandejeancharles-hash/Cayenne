@@ -111,12 +111,21 @@ export const UPGRADES: UpgradeDef[] = [
     },
   },
   {
-    id: 'moutarde', name: 'Graine de Moutarde', title: 'Salve', kanji: '弾', rarity: 1, max: 3, icon: 'seeds', cols: GOLD,
-    desc: () => '+2 braises par salve et recharge 15 % plus vite.',
+    id: 'moutarde', name: 'Graine de Moutarde', title: 'Chargeurs', kanji: '弾', rarity: 1, max: 3, icon: 'guns', cols: GOLD,
+    desc: () => '+4 balles dans les akimbo et rechargement 15 % plus rapide.',
     apply: (g) => {
-      g.player.specCount += 2;
-      g.player.specCdMult *= 0.85;
+      g.player.ammoMax += 4;
+      g.player.ammo += 4;
+      g.player.reloadMult *= 0.85;
     },
+  },
+  {
+    id: 'oiseau', name: 'Piment Oiseau', title: 'Balles ardentes', kanji: '焔', rarity: 1, max: 3, icon: 'pepper', cols: ORANGE,
+    desc: (l) => `Les balles des akimbo enflamment leur cible (${18 * l} % de vos dégâts par seconde).`,
+  },
+  {
+    id: 'timut', name: 'Baie de Timut', title: 'Ricochet', kanji: '跳', rarity: 2, max: 2, icon: 'guns', cols: VIOLET,
+    desc: (l) => `Chaque balle rebondit vers ${l > 1 ? 'deux autres ennemis' : 'un autre ennemi'}.`,
   },
   {
     id: 'sumac', name: 'Sumac', title: 'Moisson', kanji: '吸', rarity: 1, max: 3, icon: 'seeds', cols: BLOOD,

@@ -1,7 +1,7 @@
 # Cayenne カイエン
 
 Roguelite d'arène en pixel art, dans un monde procédural infini. Cayenne — cheveux verts,
-yeux rouges, écharpe piment, épée toujours en main — affronte des vagues de yōkai et de
+yeux rouges, écharpe piment, une lame et deux pistolets akimbo — affronte des vagues de yōkai et de
 créatures de vieux RPG japonais. Chaque vague vaincue propose trois cartes d'épices : une
 statistique en plus ou un nouveau pouvoir.
 
@@ -14,11 +14,16 @@ saveurs. Puis vint **la Fadeur** : une brume sans goût, affamée de tout ce qui
 des esprits des yōkai, et des gardiens ses chiens. Du Jardin, il ne resta qu'une graine de
 piment ; il en naquit un garçon aux yeux de braise. Une vague vaincue, une épice rendue.
 
-La première partie s'ouvre sur un **prologue en cinq tableaux** suivi du **générique**, joués
-par le moteur du jeu lui-même (`Entrée`, clic ou toucher pour avancer, `Échap` pour passer ;
-bouton « Histoire » de l'écran titre pour le revoir). En jeu, chaque terre rappelle ce qu'elle
-a perdu, chaque gardien parle à son arrivée puis une fois délivré, et un interlude explique
-pourquoi le monde recommence après le Néant.
+La première partie s'ouvre sur un **prologue** suivi du **générique**, joués par le moteur du
+jeu lui-même (`Entrée`, clic ou toucher pour avancer, `Échap` pour passer ; bouton « Histoire »
+de l'écran titre pour le revoir). En jeu, chaque terre rappelle ce qu'elle a perdu, et un
+interlude explique pourquoi le monde recommence après le Néant.
+
+Les **dialogues** se jouent face à face, comme dans Hades : le portrait de Cayenne à gauche
+(six expressions), celui du gardien à droite, celui qui parle en pleine lumière. Chaque
+gardien échange avec lui à son arrivée, puis une fois délivré — et ils se souviennent des
+rencontres précédentes : les répliques changent d'une partie à l'autre.
+Ses expressions : [`docs/cayenne-portraits.png`](docs/cayenne-portraits.png).
 
 ## Jouer
 
@@ -31,12 +36,12 @@ npm run dev        # serveur local avec rechargement à chaud
 | ----------------- | --------------------------- | ------------------ |
 | Se déplacer       | ZQSD ou WASD, flèches       | stick à gauche     |
 | Frapper (combo ×3)| clic gauche, `J`            | bouton Frappe      |
-| Salve de braises  | clic droit, `K`             | bouton Salve       |
+| Akimbo (maintenir)| clic droit, `K`             | bouton Akimbo      |
 | Ruée (invulnérable)| `Espace`, `Maj`            | bouton Ruée        |
 | Estocade          | frapper pendant la ruée     | Frappe pendant Ruée |
 | Choisir une carte | clic, `1` `2` `3`, `R` relance | toucher la carte |
 | Pause · son       | `Échap` · `M`               | boutons du HUD     |
-| Histoire          | `Entrée` avance, `Échap` passe | toucher · « Passer » |
+| Histoire, dialogues | `Entrée` avance, `Échap` passe | toucher · « Passer » |
 
 La lame tranche aussi les projectiles ennemis, les herbes hautes, les pots et les caisses.
 Les attaques ennemies sont toujours annoncées au sol (zone rouge) avant de frapper. Les
@@ -54,13 +59,22 @@ npm run typecheck
 
 ## Ce que contient le jeu
 
-- **Cayenne en 245 images** : cinq vues dessinées (face, ¾ face, profil, ¾ dos, dos),
-  retournées en miroir pour huit directions, et dix animations image par image — repos, course
-  en huit temps, taille, coup lourd, estocade, ruée, salve, touché, victoire, chute. L'épée,
-  rendue sur 32 angles, reste dans sa main et suit le geste. Planche complète :
-  [`docs/cayenne-sprites.png`](docs/cayenne-sprites.png).
-- **Une histoire** : prologue animé, générique de début, mémoire des huit terres, paroles des
-  neuf gardiens et interlude de l'Écho (`src/game/story.ts`).
+- **Cayenne en 290 images** : cinq vues dessinées (face, ¾ face, profil, ¾ dos, dos),
+  retournées en miroir pour huit directions, et onze animations image par image — repos,
+  course en huit temps, taille, coup lourd, estocade, ruée, akimbo, tir en course, touché,
+  victoire, chute. L'épée, rendue sur 32 angles, reste dans sa main et suit le geste. Planche
+  complète : [`docs/cayenne-sprites.png`](docs/cayenne-sprites.png).
+- **Une lame et des akimbo** : la lame au contact (combo de trois coups, estocade en ruée),
+  deux pistolets à braises à distance. Tir maintenu, un canon après l'autre, chargeur de douze
+  balles qui se regarnit seul ; la lame passe dans le dos tant qu'il tire. Trois épices les
+  améliorent (chargeurs, balles ardentes, ricochet).
+- **Une histoire** : prologue animé, générique de début, mémoire des huit terres, dialogues à
+  portraits avec les neuf gardiens et interlude de l'Écho (`src/game/story.ts`,
+  `src/game/portrait.ts`).
+- **Mise en scène** : caméra qui zoome et cadre (entrée d'un gardien, sa chute, mort de
+  Cayenne, plans du prologue), bandes noires, image d'impact, lignes de vitesse — et la
+  couleur du monde, que la Fadeur délave à l'approche d'un gardien et qui revient d'un coup
+  quand il est délivré.
 - **Monde infini** : sol et décors sont déduits des coordonnées et de la graine de l'acte.
   Sanctuaires, ruines, cimetières, campements, cercles de pierres et bosquets apparaissent
   au fil de l'exploration.
@@ -71,7 +85,7 @@ npm run typecheck
   tireur d'élite, mortier, fouisseur, soigneur, invocateur…) et **9 gardiens** animés.
 - **Vagues qui évoluent** : chaque vague dévoile une espèce du biome et ajoute une mutation
   cumulative (Carapace, Vélocité, Frénésie, Champions…).
-- **31 cartes d'épices** en quatre raretés.
+- **33 cartes d'épices** en quatre raretés.
 - **Rendu « HD-2D »** : scène pixel art agrandie au pixel près, éclairée en haute résolution
   (lumières douces, bloom, ombres de nuages, rais de lumière, pluie, neige, pétales).
 
@@ -80,8 +94,8 @@ npm run typecheck
 ```
 src/core/      moteur : aléatoire et bruit, outils pixel art, chargement des planches,
                rendu, entrées, audio
-src/game/      hero.ts (Cayenne : vues, poses, épée), story.ts (prologue, générique,
-               paroles), enemies.ts (bestiaire et comportements), bosses.ts (gardiens),
+src/game/      hero.ts (Cayenne : vues, poses, épée, pistolets), portrait.ts (son visage),
+               story.ts (prologue, générique, dialogues), enemies.ts (bestiaire et comportements), bosses.ts (gardiens),
                world.ts (biomes, chunks, lieux remarquables), director.ts (vagues,
                mutations), upgrades.ts (cartes), game.ts (combat et cinématiques),
                render.ts (dessin d'une image), art.ts (icônes et décors lumineux)
@@ -96,7 +110,8 @@ dans `game.ts` via `this.lvl('identifiant')`. Pour un ennemi : une entrée dans 
 (`src/game/enemies.ts`) avec ses sprites et l'un des comportements existants, puis son nom
 dans le `roster` d'un biome (`src/game/world.ts`). Pour un tableau d'histoire : une `Scene`
 dans `opening()` (`src/game/story.ts`) — un biome, un texte, des figurants posés avec
-`g.actor(...)`. Le nom affiché au carton « Un jeu de » se règle avec `AUTHOR`, au même endroit.
+`g.actor(...)`, éventuellement un `zoom`, un `gray` ou un dialogue (`talk`). Les échanges avec
+les gardiens sont dans `TALKS`. Le nom affiché au carton « Un jeu de » se règle avec `AUTHOR`, au même endroit.
 
 ## Assets et licences
 

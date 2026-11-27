@@ -13,7 +13,7 @@ import { Director } from './director';
 import { ENEMIES, look, type Enemy, type EnemyDef, type Shot, type Telegraph } from './enemies';
 import { HeroRig, type HeroState } from './hero';
 import { renderGame } from './render';
-import { echo, opening, type Cine, type Scene } from './story';
+import { echo, opening, pickTalk, type Cine, type Line, type Scene } from './story';
 import { rollChoices, type UpgradeDef } from './upgrades';
 import { biomeForAct, Kind, World, type Decor } from './world';
 
@@ -40,10 +40,12 @@ export interface Player extends HeroState {
   comboT: number;
   /** > 0 : engagé dans un coup (déplacement ralenti). */
   swingT: number;
-  specT: number;
-  specMax: number;
-  specCount: number;
-  specCdMult: number;
+  /** Akimbo : balles restantes, taille du chargeur, cadence et rechargement. */
+  ammo: number;
+  ammoMax: number;
+  gunCd: number;
+  reloadT: number;
+  reloadMult: number;
   inv: number;
   powers: Record<string, number>;
   shieldUp: boolean;
@@ -70,7 +72,7 @@ export interface Bullet {
   age: number;
   friendly: boolean;
   pierce: number;
-  kind: 'orb' | 'ember' | 'seed' | 'nail';
+  kind: 'orb' | 'ember' | 'seed' | 'nail' | 'shot';
   shot: Shot;
   hit: Set<number> | null;
 }
@@ -227,14 +229,16 @@ interface HitOpts {
   quiet?: boolean;
 }
 
-type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine';
+type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk';
 
 const BASE_DMG = 12;
 const BASE_SPEED = 92;
 const DASH_CD = 0.75;
-const SPEC_CD = 2.8;
+const GUN_RATE = 0.085;
+const AMMO = 12;
 const BEST_KEY = 'cayenne.best.v1';
 const STORY_KEY = 'cayenne.story.v1';
+const MET_KEY = 'cayenne.met.v1';
 const EMBER: Shot = { color: '#ff7a2a' };
 
 export class Game {
@@ -267,6 +271,8 @@ export class Game {
   private ghostPool: HTMLCanvasElement[] = [];
   private palettes = new Map<string, string[]>();
   private nearby: Decor[] = [];
+  /** Éclair de bouche du dernier coup de feu. */
+  muzzle = { x: 0, y: 0, t: 0 };
   boss: Enemy | null = null;
   private bossFury = false;
   cam = { x: 0, y: 0 };
@@ -283,9 +289,24 @@ export class Game {
   headless = false;
   /** Cinématique en cours (prologue, générique, interlude). */
   cine: Cine | null = null;
-  /** Dernier gardien délivré : sa parole accompagne le choix des épices. */
+  /** Dernier gardien délivré : il parle avant le choix des épices. */
   freed: string | null = null;
+  private freedPending = false;
   private storySeen = false;
+  /** Dialogue en cours (portraits, répliques). */
+  talk: { lines: Line[]; i: number; wait: number; wide: { x: number; y: number; zoom: number } | null; then: () => void } | null = null;
+  /** Portrait du gardien de l'acte, pour ses dialogues. */
+  bossFace: HTMLCanvasElement | null = null;
+  /** Rencontres passées avec chaque gardien : ils s'en souviennent d'une partie à l'autre. */
+  private met: Record<string, { meet: number; freed: number }> = {};
+  /** Cadrage imposé à la caméra (arrivée d'un gardien, dialogue). */
+  shot: { x: number; y: number; zoom: number } | null = null;
+  zoom = 1;
+  private zoomPunch = 0;
+  /** Couleur drainée par la Fadeur : 0 intacte, 1 grise. */
+  gray = 0;
+  private grayGoal = 0;
+  private grayRate = 2;
 
   constructor(
     public r: Renderer,
@@ -300,6 +321,7 @@ export class Game {
       const raw = localStorage.getItem(BEST_KEY);
       if (raw) this.best = { ...this.best, ...JSON.parse(raw) };
       this.storySeen = localStorage.getItem(STORY_KEY) === '1';
+      this.met = JSON.parse(localStorage.getItem(MET_KEY) ?? '{}');
     } catch {
       /* stockage indisponible : on joue sans record */
     }
@@ -310,10 +332,10 @@ export class Game {
   private resetPlayer(): void {
     this.player = {
       x: 0, y: 0, vx: 0, vy: 0, lx: 0, ly: 0, face: 1, view: 'front34', aim: 0, moving: false, dashing: false, dashX: 1, dashY: 0, anim: 0,
-      swing: null, castT: 0, cheerT: 0, hurtT: 0, fall: 0,
+      swing: null, gunT: 0, gunSide: 0, gunKick: 0, cheerT: 0, hurtT: 0, fall: 0,
       hp: 100, maxHp: 100, dmgMult: 1, atkSpeed: 1, speedMult: 1, crit: 0.05, critMult: 1.8, rangeMult: 1, armor: 0, regen: 0,
       dashMax: 1, dashCharges: 1, dashCd: 0, dashT: 0,
-      atkT: 0, combo: 0, comboT: 0, swingT: 0, specT: 0, specMax: SPEC_CD, specCount: 3, specCdMult: 1,
+      atkT: 0, combo: 0, comboT: 0, swingT: 0, ammo: AMMO, ammoMax: AMMO, gunCd: 0, reloadT: 0, reloadMult: 1,
       inv: 0, powers: {}, shieldUp: false, shieldT: 0, seedT: 1, boltT: 2, orbitA: 0, ghostT: 0, trailT: 0, dashHit: false, dead: false,
       scarf: Array.from({ length: 7 }, () => ({ x: 0, y: -10 })),
     };
@@ -346,6 +368,12 @@ export class Game {
     this.clearField();
     this.kills = 0;
     this.freed = null;
+    this.freedPending = false;
+    this.talk = null;
+    this.shot = null;
+    this.bossFace = null;
+    this.grayTo(0, 8);
+    this.ui.bars(false);
     this.haste = 1;
     this.rerolls = 2;
     this.time = 0;
@@ -377,6 +405,10 @@ export class Game {
 
   toTitle(): void {
     this.state = 'title';
+    this.talk = null;
+    this.shot = null;
+    this.grayTo(0, 8);
+    this.ui.bars(false);
     this.clearField();
     this.resetPlayer();
     this.director.reset();
@@ -389,6 +421,9 @@ export class Game {
     this.state = 'over';
     this.audio.music(null);
     this.audio.sfx('over');
+    // La Fadeur le prend : le monde perd sa couleur pendant que la caméra se resserre.
+    this.grayTo(1, 1.3);
+    this.shot = null;
     const wave = this.director.wave;
     const record = wave > this.best.wave;
     if (record || (wave === this.best.wave && this.kills > this.best.kills)) {
@@ -420,6 +455,15 @@ export class Game {
 
   openCards(): void {
     if (this.state !== 'play') return;
+    // Le gardien délivré a quelque chose à dire avant les épices.
+    if (this.freedPending && this.freed) {
+      this.freedPending = false;
+      const lines = pickTalk(this.freed, 'freed', this.count(this.freed, 'freed'));
+      if (lines && !this.headless) {
+        this.playTalk(lines, () => this.openCards());
+        return;
+      }
+    }
     this.state = 'cards';
     this.audio.music(this.world.biome.music, true);
     this.choices = rollChoices(this, 3, this.director.isBossWave() ? 2 : 0);
@@ -502,7 +546,11 @@ export class Game {
 
   playStory(scenes: Scene[], then: () => void): void {
     if (this.cine) return;
-    const c: Cine = { scenes, i: 0, t: 0, focus: null, ox: 0, n: 0, m: 0, busy: true, skip: false, then };
+    if (this.headless) {
+      then(); // simulation sans affichage : pas de cinématique
+      return;
+    }
+    const c: Cine = { scenes, i: 0, t: 0, focus: null, ox: 0, n: 0, m: 0, line: 0, lineT: 0, busy: true, skip: false, then };
     const kills = this.kills;
     c.then = () => {
       this.kills = kills;
@@ -524,6 +572,8 @@ export class Game {
     c.t = 0;
     c.n = 0;
     c.m = 0;
+    c.line = 0;
+    c.lineT = 0;
     c.ox = 0;
     c.focus = null;
     c.busy = false;
@@ -537,7 +587,8 @@ export class Game {
     p.swing = null;
     p.cheerT = 0;
     p.hurtT = 0;
-    p.castT = 0;
+    p.gunT = 0;
+    p.gunKick = 0;
     p.dashing = false;
     p.lx = 0;
     p.ly = 0;
@@ -551,7 +602,21 @@ export class Game {
     this.cam.x = tx;
     this.cam.y = ty;
     if (sc.music) this.audio.music(sc.music, !!sc.calm);
-    this.ui.cine({ kicker: sc.kicker, text: sc.text, credit: sc.credit, logo: !!sc.logo, index: i, count: c.scenes.length });
+    this.zoom = sc.zoom?.[0] ?? 1;
+    // Sans consigne, un tableau retrouve toutes ses couleurs (même si l'on a passé le précédent).
+    this.gray = this.grayGoal = sc.gray?.[0] ?? 0;
+    this.ui.speed(!!sc.speed);
+    this.ui.cine({ kicker: sc.kicker, text: sc.text, credit: sc.credit, logo: !!sc.logo, talk: !!sc.talk, index: i, count: c.scenes.length });
+    if (sc.talk) this.sayLine(sc.talk, 0);
+  }
+
+  /** Affiche une réplique : Cayenne à gauche, son interlocuteur (s'il y en a un) à droite. */
+  private sayLine(lines: Line[], i: number): void {
+    const l = lines[i];
+    const hero = l.who === 'cayenne';
+    const def = hero ? null : BOSSES[l.who];
+    const duo = lines.some((q) => q.who !== 'cayenne');
+    this.ui.talk({ hero, name: hero ? 'Cayenne' : (def?.name ?? '…'), text: l.text, mood: l.mood, face: duo ? this.bossFace : null });
   }
 
   private cineTarget(): [number, number] {
@@ -564,8 +629,13 @@ export class Game {
   storyAdvance(): void {
     const c = this.cine;
     if (!c || c.busy || this.state !== 'cine') return;
+    const sc = c.scenes[c.i];
     if (this.ui.cineTyping()) this.ui.cineReveal();
-    else this.storyNext();
+    else if (sc.talk && c.line < sc.talk.length - 1) {
+      c.line++;
+      c.lineT = 0;
+      this.sayLine(sc.talk, c.line);
+    } else this.storyNext();
   }
 
   private storyNext(): void {
@@ -595,8 +665,13 @@ export class Game {
       }
       this.cine = null;
       this.clearField();
+      this.ui.speed(false);
+      this.zoom = 1;
+      this.grayTo(0, 8);
+      this.gray = 0;
       const p = this.player;
       p.dead = false;
+      p.gunT = 0;
       p.fall = 0;
       p.vx = 0;
       p.vy = 0;
@@ -631,7 +706,8 @@ export class Game {
       p.anim += dt;
       p.cheerT -= dt;
       p.hurtT -= dt;
-      p.castT -= dt;
+      p.gunT -= dt;
+      p.gunKick -= dt;
       if (p.swing) {
         p.swing.t += dt;
         if (p.swing.t >= p.swing.dur) p.swing = null;
@@ -653,10 +729,148 @@ export class Game {
       if (!e.def.fly && !e.boss) this.world.resolve(e, e.r * 0.7);
     }
     if (this.enemies.some((e) => e.dead)) this.enemies = this.enemies.filter((e) => !e.dead);
+    // Les balles des akimbo filent sans arbitrage : le tableau décide de qui tombe.
+    for (const b of this.bullets) {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.age += dt;
+      b.life -= dt;
+    }
+    if (this.bullets.some((b) => b.life <= 0)) this.bullets = this.bullets.filter((b) => b.life > 0);
     this.updateFx(dt);
-    this.ui.cineTick(dt, (c.i + Math.min(1, c.t / sc.dur)) / c.scenes.length);
-    if (!c.busy && c.t >= sc.dur) this.storyNext();
+    const k = Math.min(1, c.t / sc.dur);
+    if (sc.zoom) this.zoom = sc.zoom[0] + (sc.zoom[1] - sc.zoom[0]) * k;
+    if (sc.gray && sc.gray[0] !== sc.gray[1]) this.gray = this.grayGoal = sc.gray[0] + (sc.gray[1] - sc.gray[0]) * k;
+    this.ui.cineTick(dt, (c.i + k) / c.scenes.length);
+    if (c.busy) return;
+    if (sc.talk) {
+      // Dialogue : chaque réplique reste le temps de la lire, puis la suivante s'enchaîne.
+      c.lineT += dt;
+      if (!this.ui.cineTyping() && c.lineT > 1.7 + sc.talk[c.line].text.length / 18) {
+        if (c.line < sc.talk.length - 1) {
+          c.line++;
+          c.lineT = 0;
+          this.sayLine(sc.talk, c.line);
+        } else this.storyNext();
+      }
+    } else if (c.t >= sc.dur) this.storyNext();
   }
+
+  // ── Dialogues ─────────────────────────────────────────────────────────────
+
+  private count(id: string, kind: 'meet' | 'freed'): number {
+    const m = (this.met[id] ??= { meet: 0, freed: 0 });
+    const before = m[kind]++;
+    try {
+      localStorage.setItem(MET_KEY, JSON.stringify(this.met));
+    } catch {
+      /* sans stockage, les gardiens oublient d'une visite à l'autre */
+    }
+    return before;
+  }
+
+  /** Suspend le combat pour un échange ; `wait` laisse la caméra s'installer d'abord. */
+  playTalk(lines: Line[], then: () => void, wait = 0, wide: { x: number; y: number; zoom: number } | null = null): void {
+    if (this.headless || !lines.length) {
+      then();
+      return;
+    }
+    this.talk = { lines, i: 0, wait, wide, then };
+    this.state = 'talk';
+    this.ui.screen('talk');
+    this.ui.bars(true);
+    this.audio.music(this.boss ? 'boss' : this.world.biome.music, true);
+    if (wait <= 0) this.sayLine(lines, 0);
+  }
+
+  talkAdvance(): void {
+    const t = this.talk;
+    if (!t || this.state !== 'talk' || t.wait > 0) return;
+    if (this.ui.cineTyping()) this.ui.cineReveal();
+    else if (++t.i < t.lines.length) this.sayLine(t.lines, t.i);
+    else this.talkSkip();
+  }
+
+  talkSkip(): void {
+    const t = this.talk;
+    if (!t || this.state !== 'talk') return;
+    this.talk = null;
+    this.state = 'play';
+    this.ui.talkEnd();
+    this.ui.bars(false);
+    this.ui.screen('play');
+    this.audio.music(this.boss ? 'boss' : this.world.biome.music);
+    t.then();
+  }
+
+  /** Pendant un dialogue le combat est figé, mais le monde respire. */
+  private talkStep(dt: number): void {
+    const t = this.talk!;
+    const p = this.player;
+    if (t.wait > 0) {
+      t.wait -= dt;
+      if (t.wait <= 0) {
+        if (t.wide) this.shot = t.wide;
+        this.sayLine(t.lines, 0);
+      }
+    }
+    p.anim += dt;
+    p.gunT = 0;
+    p.swing = null;
+    p.moving = false;
+    this.updateScarf(dt);
+    this.hero.update(dt, p);
+    for (const e of this.enemies) {
+      if (e.dead || e.spawnT > 0) continue;
+      e.anim += dt;
+      e.ft += dt;
+    }
+    this.updateFx(dt);
+    this.ui.typeTick(dt);
+  }
+
+  /** Un gardien sort de son portail : la couleur se retire, la caméra le cadre, il parle. */
+  private bossIntro(e: Enemy): void {
+    const p = this.player;
+    const id = e.def.id;
+    this.bossFace = this.assets.has('bosses', e.skin + '/Face') ? this.assets.strip('bosses', e.skin + '/Face', e.hue).frames[0].img : null;
+    this.grayTo(0.62, 3);
+    this.ring(e.x, e.y - 8, 8, 120, '#ff3b5c', 0.8);
+    this.shake(9);
+    const card = (): void => {
+      this.shot = null;
+      this.grayTo(0.32, 1.2);
+      const b = this.director.bossCard;
+      this.director.bossCard = null;
+      if (b) this.ui.banner(b);
+    };
+    const lines = pickTalk(id, 'meet', this.count(id, 'meet'));
+    if (!lines || this.headless) {
+      card();
+      return;
+    }
+    // Le cadre s'attarde sur le gardien, puis s'élargit sur le face-à-face.
+    this.shot = { x: e.x, y: e.y - 4, zoom: 1.38 };
+    look(e, p.x - e.x, p.y - e.y);
+    this.setView(e.x - p.x, e.y - p.y);
+    const far = Math.hypot(e.x - p.x, e.y - p.y) > 150;
+    this.playTalk(lines, card, 0.95, { x: (e.x + p.x) / 2, y: (e.y + p.y) / 2 + 20, zoom: far ? 1.1 : 1.22 });
+  }
+
+  /** Image d'impact : éclair blanc, arrêt bref, coup de zoom. */
+  impact(strength: number): void {
+    this.ui.flash('impact');
+    this.zoomPunch = Math.max(this.zoomPunch, 0.14 * strength);
+    this.shake(9 * strength);
+    this.audio.sfx('impact');
+  }
+
+  /** Fait glisser la couleur du monde vers `v` (0 intacte, 1 grise). */
+  grayTo(v: number, rate = 2): void {
+    this.grayGoal = v;
+    this.grayRate = rate;
+  }
+
 
   // ── Boucle ────────────────────────────────────────────────────────────────
 
@@ -669,6 +883,9 @@ export class Game {
     if (this.state === 'cine') {
       if (inp.hit('Escape')) this.storySkip();
       else if (inp.hit('Enter') || inp.dashPressed()) this.storyAdvance();
+    } else if (this.state === 'talk') {
+      if (inp.hit('Escape')) this.talkSkip();
+      else if (inp.hit('Enter') || inp.dashPressed()) this.talkAdvance();
     } else {
       if (inp.hit('Escape', 'KeyP')) this.togglePause();
       if ((this.state === 'title' || this.state === 'over') && inp.hit('Enter', 'Space')) this.ui.start();
@@ -693,6 +910,8 @@ export class Game {
       this.director.update(this, dt, rdt);
     } else if (this.state === 'cine') {
       this.cineStep(rdt);
+    } else if (this.state === 'talk') {
+      this.talkStep(rdt);
     } else if (this.state === 'title') {
       p.anim += rdt;
       this.updateScarf(rdt);
@@ -719,6 +938,14 @@ export class Game {
     }
     this.updateTexts(rdt);
     this.updateCamera(rdt);
+    // Zoom et couleur : la caméra se resserre sur les moments forts, la Fadeur délave le monde.
+    if (this.state !== 'cine') {
+      const goal = this.shot ? this.shot.zoom : this.state === 'over' ? 1.3 : this.state === 'title' ? 1 + 0.03 * Math.sin(this.clock * 0.3) : 1;
+      this.zoom += (goal - this.zoom) * (1 - Math.exp(-(this.state === 'over' ? 1.1 : 3.2) * rdt));
+    }
+    this.zoomPunch *= Math.exp(-7 * rdt);
+    this.gray += (this.grayGoal - this.gray) * (1 - Math.exp(-this.grayRate * rdt));
+    this.ui.view(this.zoom + this.zoomPunch, this.gray);
     if (!this.headless) renderGame(this);
     this.ui.sync(this);
     inp.endFrame();
@@ -749,6 +976,10 @@ export class Game {
     let tx = p.x;
     let ty = p.y - 10;
     if (this.cine && this.state === 'cine') [tx, ty] = this.cineTarget();
+    else if (this.shot) {
+      tx = this.shot.x;
+      ty = this.shot.y;
+    }
     if (this.state === 'play' && this.input.usingMouse && !this.input.usingTouch) {
       tx += Math.cos(p.aim) * 14;
       ty += Math.sin(p.aim) * 10;
@@ -818,11 +1049,21 @@ export class Game {
 
     p.atkT -= dt;
     p.comboT -= dt;
-    p.specT -= dt;
+    p.gunCd -= dt;
+    p.gunT -= dt;
+    p.gunKick -= dt;
+    // Le chargeur se regarnit balle après balle dès qu'on cesse de tirer.
+    if (p.ammo < p.ammoMax) {
+      p.reloadT -= dt;
+      if (p.reloadT <= 0) {
+        p.ammo++;
+        p.reloadT = 0.13 * p.reloadMult;
+        if (p.ammo === p.ammoMax) this.audio.sfx('reload');
+      }
+    }
     p.inv -= dt;
     p.swingT -= dt;
     p.hurtT -= dt;
-    p.castT -= dt;
     p.cheerT -= dt;
     p.anim += dt;
     if (p.swing) {
@@ -904,7 +1145,7 @@ export class Game {
         }
       }
     } else {
-      const sp = BASE_SPEED * p.speedMult * (p.swingT > 0 ? 0.5 : 1);
+      const sp = BASE_SPEED * p.speedMult * (p.swingT > 0 ? 0.5 : p.gunT > 0 ? 0.72 : 1);
       const k = Math.min(1, 18 * dt);
       p.vx += (mx * sp - p.vx) * k;
       p.vy += (my * sp - p.vy) * k;
@@ -914,7 +1155,7 @@ export class Game {
       p.lx -= p.lx * decay;
       p.ly -= p.ly * decay;
       // Orientation : la visée pendant un coup, sinon le déplacement.
-      if (p.swing || p.castT > 0) this.faceAim();
+      if (p.swing || p.gunT > 0) this.faceAim();
       else if (p.moving) this.setView(mx, my);
       else if (inp.usingMouse && !inp.usingTouch) this.faceAim();
     }
@@ -925,7 +1166,8 @@ export class Game {
     if (p.dashing) {
       if (inp.attackHeld() && !p.dashHit && p.dashT < 0.12) this.dashStrike();
     } else if (inp.attackHeld() && p.atkT <= 0) this.attack();
-    if (inp.specialHeld() && p.specT <= 0 && !p.dashing) this.special();
+    // Akimbo : tir maintenu, tant que la lame ne travaille pas.
+    else if (inp.specialHeld() && !inp.attackHeld() && !p.swing && p.gunCd <= 0) this.fire();
     this.updateScarf(dt);
     this.hero.update(dt, p);
     // La lame reflète les épices acquises : braises, givre, étincelles.
@@ -1120,25 +1362,50 @@ export class Game {
   }
 
   /** Salve de braises perforantes, lancée de la pointe de l'épée. */
-  private special(): void {
+  /** Akimbo : un pistolet après l'autre, une balle traçante par coup de feu. */
+  private fire(): void {
     const p = this.player;
-    const n = p.specCount;
-    p.castT = 0.24;
+    p.gunT = 0.34;
     this.faceAim();
-    for (let i = 0; i < n; i++) {
-      const a = p.aim + (i - (n - 1) / 2) * 0.17;
-      this.bullets.push({
-        x: p.x + Math.cos(a) * 10, y: p.y - 8 + Math.sin(a) * 8, vx: Math.cos(a) * 250, vy: Math.sin(a) * 250,
-        r: 4, dmg: this.playerDamage() * 0.75, life: 0.72, age: 0, friendly: true, pierce: 3, kind: 'ember', shot: EMBER, hit: new Set(),
-      });
+    if (p.ammo <= 0) {
+      p.gunCd = 0.22;
+      this.audio.sfx('empty');
+      return;
     }
-    p.specMax = SPEC_CD * p.specCdMult;
-    p.specT = p.specMax;
-    p.lx -= Math.cos(p.aim) * 60;
-    p.ly -= Math.sin(p.aim) * 60;
-    this.audio.sfx('special');
-    this.fx('flame', p.x + Math.cos(p.aim) * 14, p.y - 8 + Math.sin(p.aim) * 10, { fps: 18, scale: 0.7, glow: true });
-    this.shake(2.5);
+    p.ammo--;
+    p.gunCd = GUN_RATE;
+    p.reloadT = 0.5 * p.reloadMult;
+    this.shoot(p.aim);
+    this.shake(0.9);
+  }
+
+  /** Un coup de feu des akimbo dans la direction `aim` (jeu et cinématiques). */
+  shoot(aim: number): void {
+    const p = this.player;
+    p.aim = aim;
+    p.gunT = 0.34;
+    p.gunKick = 0.05;
+    p.gunSide ^= 1;
+    this.setView(Math.cos(aim), Math.sin(aim));
+    const ca = Math.cos(aim);
+    const sa = Math.sin(aim);
+    const side = p.gunSide ? 1 : -1;
+    const ox = p.x + ca * 10 - sa * side * 2.5;
+    const oy = p.y - 8 + sa * 8 + ca * side * 2;
+    const a = aim + this.rng.range(-0.045, 0.045);
+    this.bullets.push({
+      x: ox, y: oy, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, r: 3, dmg: this.playerDamage() * 0.3, life: 0.55, age: 0,
+      friendly: true, pierce: this.lvl('timut') ? 0 : 1, kind: 'shot', shot: EMBER, hit: new Set(),
+    });
+    p.lx -= ca * 16;
+    p.ly -= sa * 16;
+    // La douille saute sur le côté.
+    this.parts.push({
+      x: p.x - ca * 2, y: p.y - 10, vx: -sa * side * 46 - ca * 24 + this.rng.range(-12, 12), vy: -78 + this.rng.range(-14, 14),
+      life: 0.42, max: 0.42, color: '#ffc857', size: 1, grav: 420, glow: false,
+    });
+    this.muzzle = { x: ox + ca * 3, y: oy + sa * 3, t: 0.05 };
+    this.audio.sfx('gun');
   }
 
   private updatePowers(dt: number): void {
@@ -1374,6 +1641,13 @@ export class Game {
     }
     if (e.boss) {
       this.freed = e.def.id;
+      this.freedPending = true;
+      // Le gardien tombe : image d'impact, et la couleur revient d'un coup.
+      this.impact(1);
+      this.grayTo(0, 5);
+      // La caméra se resserre sur sa chute, le temps du ralenti.
+      this.shot = { x: e.x, y: e.y - 6, zoom: 1.28 };
+      this.timers.push({ t: 0.36, f: () => (this.shot = null) });
       this.slowmo = 1.1;
       this.shake(14);
       this.stop(0.12);
@@ -1518,7 +1792,10 @@ export class Game {
       if (e.dead) continue;
       if (e.spawnT > 0) {
         e.spawnT -= dt;
-        if (e.spawnT <= 0) this.fx('circle_white', e.x, e.y - 6, { fps: 16, scale: e.boss ? 2 : 1, tint: e.boss ? '#ff3b5c' : '#c06bff', glow: true });
+        if (e.spawnT <= 0) {
+          this.fx('circle_white', e.x, e.y - 6, { fps: 16, scale: e.boss ? 2 : 1, tint: e.boss ? '#ff3b5c' : '#c06bff', glow: true });
+          if (e === this.boss) this.bossIntro(e);
+        }
         continue;
       }
       e.anim += dt;
@@ -1626,7 +1903,9 @@ export class Game {
           if (!this.open(e) || b.hit!.has(e.id)) continue;
           if (Math.hypot(e.x - b.x, e.y - 5 - e.z - b.y) < b.r + e.r) {
             b.hit!.add(e.id);
-            this.damageEnemy(e, b.dmg, { a: Math.atan2(b.vy, b.vx), kb: 70, canCrit: true, color: b.kind === 'ember' ? '#ffc070' : '#ffffff' });
+            const shot = b.kind === 'shot';
+            this.damageEnemy(e, b.dmg, { a: Math.atan2(b.vy, b.vx), kb: shot ? 26 : 70, canCrit: true, color: shot ? '#ffe6a0' : b.kind === 'ember' ? '#ffc070' : '#ffffff', quiet: shot });
+            if (shot) this.gunHit(b, e);
             if (--b.pierce < 0) {
               b.life = 0;
               break;
@@ -1644,6 +1923,28 @@ export class Game {
       if (b.kind === 'ember' && this.rng.chance(dt * 40)) this.spark(b.x, b.y, '#ff9a4a', 0);
     }
     if (this.bullets.some((b) => b.life <= 0)) this.bullets = this.bullets.filter((b) => b.life > 0);
+  }
+
+  /** Effets des épices sur une balle qui touche : flammes (Piment Oiseau), ricochet (Baie de Timut). */
+  private gunHit(b: Bullet, e: Enemy): void {
+    this.burst(b.x, b.y, '#ffc857', 2, 50);
+    const fire = this.lvl('oiseau');
+    if (fire && !e.dead) {
+      e.burn = Math.max(e.burn, 2);
+      e.burnDps = Math.max(e.burnDps, this.playerDamage() * 0.18 * fire);
+    }
+    const bounce = this.lvl('timut');
+    if (bounce && b.hit!.size <= bounce) {
+      const next = this.nearest(e.x, e.y, 120, b.hit!);
+      if (next) {
+        const a = Math.atan2(next.y - 5 - b.y, next.x - b.x);
+        const sp = Math.hypot(b.vx, b.vy);
+        b.vx = Math.cos(a) * sp;
+        b.vy = Math.sin(a) * sp;
+        b.life = Math.max(b.life, 0.35);
+        b.pierce++; // la balle repart au lieu de s'arrêter
+      }
+    }
   }
 
   /** Zones d'impact, projectiles en cloche et rayons. */
@@ -1704,6 +2005,7 @@ export class Game {
     for (const s of this.slashes) s.t += dt;
     for (const r of this.rings) r.t += dt;
     for (const b of this.bolts) b.t -= dt;
+    this.muzzle.t -= dt;
     for (const q of this.portals) q.t += dt;
     for (const f of this.fxs) f.t += dt;
     for (const g of this.ghosts) {

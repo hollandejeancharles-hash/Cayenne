@@ -28,9 +28,26 @@ export const HERO_PAL: Palette = {
 
 // ── Icônes d'épices (14 × 14) ───────────────────────────────────────────────
 
-export type IconName = 'pepper' | 'root' | 'star' | 'leaf' | 'seeds' | 'stick' | 'drop' | 'crystal' | 'flower';
+export type IconName = 'pepper' | 'root' | 'star' | 'leaf' | 'seeds' | 'stick' | 'drop' | 'crystal' | 'flower' | 'guns';
 
 const ICONS: Record<IconName, string[]> = {
+  // Akimbo : deux pistolets tête-bêche.
+  guns: [
+    '..............',
+    'ooooooooo.....',
+    'oAAAAAAAyo....',
+    'oaaaaaaaxo....',
+    '.ooooooxxo....',
+    '......oxxo....',
+    '......oooo....',
+    '....oooo......',
+    '....oxxo......',
+    '....oxxoooooo.',
+    '....oxaaaaaaao',
+    '....oyAAAAAAAo',
+    '.....ooooooooo',
+    '..............',
+  ],
   pepper: [
     '..........oo..',
     '.........oSSo.',
