@@ -45,8 +45,8 @@ const serve = () =>
     const LAYOUT = [['idle', 'run'], ['slash', 'heavy', 'thrust'], ['akimbo', 'gunrun', 'dash'], ['hurt', 'cheer', 'fall']];
     const count = Object.fromEntries(R.SHEET);
     const S = 2; // agrandissement
-    const CW = 44; // fenêtre utile autour de l'ancre
-    const CH = 44;
+    const CW = 56; // fenêtre utile autour de l'ancre
+    const CH = 52;
     const cell = CW * S;
     const GAP = 26;
     const LEFT = 76;
@@ -95,7 +95,7 @@ const serve = () =>
             x.fillStyle = (i + k) % 2 ? '#241a3b' : '#2b1f47';
             x.fillRect(cx, cy, cell, CH * S);
             rig.bake(v, anim, i);
-            x.drawImage(rig.canvas, rig.ax - CW / 2, rig.ay - 34, CW, CH, cx, cy, cell, CH * S);
+            x.drawImage(rig.canvas, rig.ax - CW / 2, rig.ay - 41, CW, CH, cx, cy, cell, CH * S);
           }
         });
         x0 += n * cell + GAP;

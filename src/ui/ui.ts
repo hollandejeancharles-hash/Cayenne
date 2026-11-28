@@ -49,7 +49,7 @@ const TEMPLATE = `
   <div id="hud" hidden>
     <div class="hud-row">
       <div class="vitals plate">
-        <div class="portrait"><canvas id="portrait" width="16" height="14"></canvas></div>
+        <div class="portrait"><img id="portrait" alt="" draggable="false"></div>
         <div class="bars">
           <div class="who">Cayenne <span class="jp">カイエン</span></div>
           <div class="hp" id="hp"><i id="hp-lag"></i><i id="hp-fill"></i><span id="hp-text"></span></div>
@@ -232,9 +232,7 @@ export class UI {
     this.game = game;
     this.input = input;
     this.audio = audio;
-    const pg = this.$<HTMLCanvasElement>('portrait').getContext('2d')!;
-    game.hero.compose(game.player);
-    pg.drawImage(game.hero.canvas, game.hero.ax - 8, game.hero.ay - 21, 16, 14, 0, 0, 16, 14);
+    this.$<HTMLImageElement>('portrait').src = portraitUrl('calm');
 
     const click = (id: string, f: () => void) =>
       this.$(id).addEventListener('click', (e) => {

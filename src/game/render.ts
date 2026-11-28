@@ -209,7 +209,7 @@ export function renderGame(g: Game): void {
     const k = Math.max(0.5, 1 - e.z / 40) * e.alpha;
     oval(s, e.x, e.y, e.r * 1.05 * k, e.r * 0.45 * k);
   }
-  if (!p.dead) oval(s, p.x, p.y, 6, 2.5);
+  if (!p.dead) oval(s, p.x, p.y, 8, 3);
   for (const h of g.pickups) oval(s, h.x, h.y + 7, 3, 1.2);
   for (const l of g.lobs) {
     const k = l.t / l.dur;
@@ -221,7 +221,7 @@ export function renderGame(g: Game): void {
     const k = gh.t / 0.26;
     for (const ctx of [s, gl]) {
       ctx.save();
-      ctx.globalAlpha = k * (ctx === s ? 0.5 : 0.4);
+      ctx.globalAlpha = k * (ctx === s ? 0.34 : 0.2);
       ctx.translate(Math.round(gh.x), Math.round(gh.y));
       if (gh.flip) ctx.scale(-1, 1);
       ctx.drawImage(gh.img, -g.hero.ax, -g.hero.ay);
@@ -697,37 +697,12 @@ function drawEnemy(g: Game, e: Enemy): void {
   if (e.boss) r.glow(e.x, y - f.ay * 0.4, f.h * 0.6, '#ff3b5c', 0.14 + 0.06 * Math.sin(g.clock * 3));
 }
 
-function drawScarf(g: Game): void {
-  const s = g.r.s;
-  const sc = g.player.scarf;
-  // Second pan de l'écharpe : plus court, plus sombre, il flotte juste dessous.
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < 3; i++) {
-      const oa = 2 + Math.sin(g.clock * 6 + i) * 0.8;
-      const ob = 2 + Math.sin(g.clock * 6 + i + 1) * 0.8 + (i === 2 ? 1 : 0);
-      if (pass === 0) pxLine(s, sc[i].x - 1, sc[i].y + oa - 1, sc[i + 1].x - 1, sc[i + 1].y + ob - 1, OUTLINE, 3);
-      else pxLine(s, sc[i].x, sc[i].y + oa, sc[i + 1].x, sc[i + 1].y + ob, '#a51d3d', 1);
-    }
-  }
-  // Contour sombre puis ruban piment
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < sc.length - 1; i++) {
-      const w = i < 3 ? 2 : 1;
-      if (pass === 0) pxLine(s, sc[i].x - 1, sc[i].y - 1, sc[i + 1].x - 1, sc[i + 1].y - 1, OUTLINE, w + 2);
-      else pxLine(s, sc[i].x, sc[i].y, sc[i + 1].x, sc[i + 1].y, i < 4 ? '#e8334a' : '#a51d3d', w);
-    }
-  }
-}
-
 function drawPlayer(g: Game): void {
   const r = g.r;
   const s = r.s;
   const p = g.player;
   const rig = g.hero;
   rig.compose(p);
-  // De dos, l'écharpe flotte devant le manteau ; de face, derrière.
-  const away = p.view === 'back' || p.view === 'back34';
-  if (!away) drawScarf(g);
   const flash = p.hurtT >= 0.66;
   const blink = p.hurtT > 0 && !flash && Math.floor(g.clock * 18) % 2 === 0;
   const img = flash ? rig.silhouette('#ffffff') : rig.canvas;
@@ -737,7 +712,6 @@ function drawPlayer(g: Game): void {
   if (p.face < 0) s.scale(-1, 1);
   s.drawImage(img, -rig.ax, -rig.ay);
   s.restore();
-  if (away) drawScarf(g);
 
   if (p.shieldUp) {
     s.strokeStyle = 'rgba(220,168,255,0.85)';

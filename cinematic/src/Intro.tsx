@@ -319,19 +319,19 @@ const Arms: React.FC = () => {
       <Burst x={50} y={50} color="rgba(255,255,255,0.035)" spin={-f * 0.2} />
       <Panel i={0} start={a} color={`linear-gradient(180deg, #8f1630, ${T.piment})`} label="Une lame." kanji="刃">
         <Streaks seed="lame" color="rgba(255,220,225,0.5)" speed={-26} />
-        <div style={{ position: 'absolute', left: -130, top: -92 }}>
-          <Hero view="side" anim="heavy" tick={Math.max(0, Math.min(6, slashT))} scale={11} />
+        <div style={{ position: 'absolute', left: -66, top: 50 }}>
+          {slashT >= 0 && slashT < 8 ? <Hero view="side" anim="heavy" tick={slashT} scale={9} /> : <Hero view="side" anim="idle" tick={f / 9} scale={9} />}
         </div>
         {/* l'arc du coup : un croissant blanc qui se déploie puis s'efface */}
-        <div style={{ position: 'absolute', left: 60, top: 128, width: 420, height: 420, borderRadius: '50%', border: '0 solid transparent', borderRightWidth: 30, borderRightColor: '#fff', borderTopWidth: 12, borderTopColor: 'rgba(255,255,255,0.7)', transform: `rotate(${ease(slashT, [1, 5], [-80, 60], out)}deg) scale(${ease(slashT, [1, 5], [0.7, 1.05], out)})`, opacity: ease(slashT, [1, 2], [0, 1]) * (1 - ease(slashT, [5, 9], [0, 1])), filter: 'drop-shadow(0 0 14px #ffb347)' }} />
+        <div style={{ position: 'absolute', left: 14, top: 146, width: 420, height: 420, borderRadius: '50%', border: '0 solid transparent', borderRightWidth: 30, borderRightColor: '#fff', borderTopWidth: 12, borderTopColor: 'rgba(255,255,255,0.7)', transform: `rotate(${ease(slashT, [1, 5], [-80, 60], out)}deg) scale(${ease(slashT, [1, 5], [0.7, 1.05], out)})`, opacity: ease(slashT, [1, 2], [0, 1]) * (1 - ease(slashT, [5, 9], [0, 1])), filter: 'drop-shadow(0 0 14px #ffb347)' }} />
       </Panel>
       <Panel i={1} start={b} color="linear-gradient(180deg, #b06a1c, #ffb347)" label="Deux pistolets." kanji="銃">
         <Streaks seed="balles" color="rgba(255,246,200,0.95)" speed={44} count={12} />
-        <div style={{ position: 'absolute', left: -190, top: -92 }}>
-          <Hero view="side" anim="akimbo" tick={Math.max(0, (f - b) / 2)} scale={11} />
+        <div style={{ position: 'absolute', left: -126, top: 50 }}>
+          <Hero view="side" anim="akimbo" tick={Math.max(0, (f - b) / 2)} scale={9} />
         </div>
         {/* éclair de bouche, une image sur quatre */}
-        <div style={{ position: 'absolute', left: 300, top: 266 + (Math.floor((f - b) / 4) % 2) * 22, width: 130, height: 130, borderRadius: '50%', background: 'radial-gradient(circle, #fff 0%, #ffe08a 35%, transparent 70%)', opacity: f > b + 6 && Math.floor((f - b) / 2) % 2 === 0 ? 0.95 : 0 }} />
+        <div style={{ position: 'absolute', left: 246 + (Math.floor((f - b) / 4) % 2) * 18, top: 318 - (Math.floor((f - b) / 4) % 2) * 54, width: 110, height: 110, borderRadius: '50%', background: 'radial-gradient(circle, #fff 0%, #ffe08a 35%, transparent 70%)', opacity: f > b + 6 && Math.floor((f - b) / 2) % 2 === 0 ? 0.95 : 0 }} />
       </Panel>
       <Panel i={2} start={c} color={`linear-gradient(180deg, #17764c, ${T.jade})`} label="Et faim de tout." kanji="辛">
         <Img src={f < c + 46 ? smile : f < c + 92 ? laugh : shout} style={{ position: 'absolute', left: -150, top: 0, width: 760, height: 760, transform: `scale(${1.16 + ease(f, [c, L], [0, 0.1])})`, transformOrigin: '58% 30%', filter: 'drop-shadow(-10px 8px 0 rgba(18,11,28,0.5))' }} />

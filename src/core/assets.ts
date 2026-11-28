@@ -6,6 +6,7 @@ import bossesUrl from '../assets/atlas/bosses.png?inline';
 import charsIdx from '../assets/atlas/chars.json';
 import charsUrl from '../assets/atlas/chars.png?inline';
 import fxIdx from '../assets/atlas/fx.json';
+import heroUrl from '../assets/hero/cayenne.png?inline';
 import fxUrl from '../assets/atlas/fx.png?inline';
 import monstersIdx from '../assets/atlas/monsters.json';
 import monstersUrl from '../assets/atlas/monsters.png?inline';
@@ -99,6 +100,8 @@ export function recolor(src: HTMLCanvasElement, deg: number, sat = 1, lum = 1, g
 
 export class Assets {
   private img = {} as Record<AtlasName, HTMLCanvasElement>;
+  /** Planche de sprites de Cayenne (voir `game/hero.ts`). */
+  hero!: HTMLCanvasElement;
   private cache = new Map<string, unknown>();
 
   static async load(): Promise<Assets> {
@@ -106,6 +109,7 @@ export class Assets {
     const names = Object.keys(SOURCES) as AtlasName[];
     const imgs = await Promise.all(names.map((n) => loadImage(SOURCES[n][0])));
     names.forEach((n, i) => (a.img[n] = imgs[i]));
+    a.hero = await loadImage(heroUrl);
     return a;
   }
 

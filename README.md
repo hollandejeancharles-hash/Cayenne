@@ -69,15 +69,23 @@ npm run typecheck
 
 ## Ce que contient le jeu
 
-- **Cayenne en 290 images** : cinq vues dessinées (face, ¾ face, profil, ¾ dos, dos),
-  retournées en miroir pour huit directions, et onze animations image par image — repos,
-  course en huit temps, taille, coup lourd, estocade, ruée, akimbo, tir en course, touché,
-  victoire, chute. L'épée, rendue sur 32 angles, reste dans sa main et suit le geste. Planche
-  complète : [`docs/cayenne-sprites.png`](docs/cayenne-sprites.png).
+- **Cayenne en sprites** : son corps vient de trois planches dessinées (course de profil en
+  huit images, course de face, de dos et de ¾ en quatre images, poses debout l'épée en main
+  puis les pistolets en main). `scripts/hero-sprites.py` les ramène à une vraie grille de
+  pixels (couleur dominante par pixel, palette commune), les recale, corrige l'écharpe vue de
+  dos et en tire les poses qui manquaient — respiration, clignement d'yeux, écharpe qui ondule,
+  élan, fente, recul, joie, ruée, chute — par petites retouches des dessins en haute
+  définition. L'épée, les pistolets et le fourreau sont redessinés d'après les planches et
+  tournés sur 32 angles. En jeu (`src/game/hero.ts`), le bras tourne autour de l'épaule pendant
+  un coup d'épée et le corps accompagne la fente ; pistolets en main, les deux bras se tendent
+  vers la cible, l'arme qui tire recule, et l'épée attend au fourreau, en travers du dos. Le
+  ¾ dos reprend la vue de dos ; à l'arrêt, le profil reprend le ¾ face. Toutes les poses :
+  [`docs/cayenne-sprites.png`](docs/cayenne-sprites.png) ; en mouvement :
+  [`docs/cayenne-animations.gif`](docs/cayenne-animations.gif).
 - **Une lame et des akimbo** : la lame au contact (combo de trois coups, estocade en ruée),
   deux pistolets à braises à distance. Tir maintenu, un canon après l'autre, chargeur de douze
-  balles qui se regarnit seul ; la lame passe dans le dos tant qu'il tire. Trois épices les
-  améliorent (chargeurs, balles ardentes, ricochet).
+  balles qui se regarnit seul ; chaque balle part de la bouche du pistolet qui tire. Trois
+  épices les améliorent (chargeurs, balles ardentes, ricochet).
 - **Une histoire** : prologue animé, générique de début, mémoire des huit terres, dialogues à
   portraits avec les neuf gardiens et interlude de l'Écho (`src/game/story.ts`,
   `src/game/portrait.ts`).
@@ -104,15 +112,15 @@ npm run typecheck
 ```
 src/core/      moteur : aléatoire et bruit, outils pixel art, chargement des planches,
                rendu, entrées, audio
-src/game/      hero.ts (Cayenne : vues, poses, épée, pistolets), portrait.ts (ses portraits),
+src/game/      hero.ts (Cayenne : sprites du corps, épée, pistolets), portrait.ts (ses portraits),
                story.ts (prologue, générique, dialogues), enemies.ts (bestiaire et comportements), bosses.ts (gardiens),
                world.ts (biomes, chunks, lieux remarquables), director.ts (vagues,
                mutations), upgrades.ts (cartes), game.ts (combat et cinématiques),
                render.ts (dessin d'une image), art.ts (icônes et décors lumineux)
 src/ui/        HUD, bannières, cartes, écrans
-src/assets/    planches de sprites, portraits de Cayenne, musiques et bruitages
+src/assets/    planches de sprites, sprites et portraits de Cayenne, musiques et bruitages
                (voir CREDITS.md)
-scripts/       extraction des assets, découpe des portraits, build en un fichier, test de
+scripts/       extraction des assets, sprites et portraits de Cayenne, build en un fichier, test de
                fumée, planche de sprites
 docs/          planche de sprites de Cayenne
 cinematic/     cinématique d'ouverture : scènes Remotion (src/), décors, sprites et polices

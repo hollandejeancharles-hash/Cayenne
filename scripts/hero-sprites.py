@@ -1,0 +1,745 @@
+#!/usr/bin/env python3
+"""Fabrique la planche de sprites de Cayenne à partir des trois planches d'origine.
+
+Les dessins d'origine imitent le pixel art mais n'ont pas de grille régulière (un « pixel »
+y fait 8 à 20 px d'écran) et changent d'échelle d'une planche à l'autre. La fabrication travaille
+donc en deux temps :
+
+1. en haute définition, sur les dessins : découpe, retrait des armes tenues en main (le jeu les
+   anime lui-même), correction de l'écharpe vue de dos, puis synthèse des poses qui manquent
+   (respiration, élan, fente, recul, chute…) par petites déformations ;
+2. re-pixellisation : chaque pixel du jeu prend la couleur dominante de sa zone, dans une palette
+   commune ; les images sont recalées sur les pieds et le centre de la chevelure.
+
+L'épée, les pistolets et le fourreau sont redessinés d'après les mêmes planches, puis tournés sur
+32 angles.
+
+Usage : python3 -I scripts/hero-sprites.py <course profil> <course face/dos/trois-quarts> <poses>
+        [--debug dossier]   (planche de contrôle agrandie, avec ancres et mains)
+Sortie : src/assets/hero/cayenne.png et cayenne.json
+"""
+import json
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+OUT = Path(__file__).resolve().parent.parent / "src" / "assets" / "hero"
+HAIR = 18  # largeur de la chevelure, en pixels du jeu : fixe l'échelle de tout le personnage
+CELL = 48  # case de la planche produite
+AX, AY = 24, 42  # ancre dans la case : centre de la chevelure, ligne du sol
+WCELL = 40  # case d'une arme ; sa prise est au centre
+ANGLES = 32
+COLS = 12
+
+# Planches d'origine : colonnes, lignes, largeur de la chevelure à l'écran.
+SHEETS = {"side": (4, 2, 198), "multi": (4, 3, 167), "pose": (3, 2, 195)}
+
+
+def load(paths):
+    out = {}
+    for (name, (cols, rows, hair)), path in zip(SHEETS.items(), paths):
+        im = Image.open(path).convert("RGBA")
+        cw, ch = im.width // cols, im.height // rows
+        out[name] = {
+            "k": HAIR / hair,  # facteur de réduction vers les pixels du jeu
+            "cells": [[np.array(im.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch))) for c in range(cols)] for r in range(rows)],
+        }
+    return out
+
+
+# ── Couleurs ─────────────────────────────────────────────────────────────────
+
+
+def kmeans(px, k, rounds=40, seed=5):
+    rng = np.random.default_rng(seed)
+    c = px[rng.choice(len(px), k, replace=False)].astype(np.float32)
+    for _ in range(rounds):
+        lab = ((px[:, None, :] - c[None]) ** 2).sum(-1).argmin(1)
+        for j in range(k):
+            if (lab == j).any():
+                c[j] = px[lab == j].mean(0)
+    return c
+
+
+def build_palette(sheets):
+    """Palette commune : les grandes masses, plus les petites touches qu'une moyenne noierait."""
+    px = np.concatenate([a[a[..., 3] > 220][:, :3] for s in sheets.values() for row in s["cells"] for a in row]).astype(np.float32)
+    rng = np.random.default_rng(2)
+    base = kmeans(px[rng.choice(len(px), 120000, replace=False)], 26)
+    r, g, b = px[:, 0], px[:, 1], px[:, 2]
+    mx, mn = px.max(1), px.min(1)
+    touches = [
+        mn > 205,  # blanc des yeux, reflets
+        (r > 150) & (g < 75) & (b < 80),  # rouge vif des yeux
+        (r > 175) & (g > 125) & (b < 105) & (r - b > 90),  # or
+        (mx - mn < 34) & (mn > 120) & (mn <= 205),  # acier
+        (r > 215) & (g > 165) & (b > 130) & (r - b > 45),  # peau claire
+        (g > r + 12) & (g > 150),  # mèche claire
+    ]
+    extra = []
+    for m in touches:
+        p = px[m]
+        if len(p) > 400:
+            extra += list(kmeans(p[rng.choice(len(p), min(len(p), 20000), replace=False)], 2))
+    pal = []
+    for c in sorted(list(base) + extra, key=lambda c: c.sum()):
+        if all(np.abs(c - q).sum() > 22 for q in pal):
+            pal.append(c)
+    pal = np.array(pal)
+    # Les petites touches pèsent plus lourd dans le vote, sinon elles disparaissent.
+    w = np.ones(len(pal))
+    for i, (cr, cg, cb) in enumerate(pal):
+        if min(cr, cg, cb) > 200:
+            w[i] = 2.2
+        elif cr > 140 and cg < 70:
+            w[i] = 2.0
+        elif cr > 170 and cg > 120 and cb < 115 and cr - cb > 80:
+            w[i] = 1.5
+    return pal, w
+
+
+def rgb(a):
+    return (a[..., i].astype(int) for i in range(3))
+
+
+def is_hair(a):
+    r, g, b = rgb(a)
+    return (a[..., 3] > 128) & (g > r + 10) & (g > b + 2)
+
+
+def is_skin(a):
+    r, g, b = rgb(a)
+    return (a[..., 3] > 128) & (r > 185) & (g > 135) & (b > 118) & (r - b > 40) & (r - g > 14) & (g > b)
+
+
+def is_steel(a):
+    r, g, b = rgb(a)
+    mx, mn = np.maximum(np.maximum(r, g), b), np.minimum(np.minimum(r, g), b)
+    return (a[..., 3] > 128) & (mx - mn < 46) & (mn > 110)
+
+
+def is_red(a):
+    r, g, b = rgb(a)
+    return (a[..., 3] > 128) & (r > g + 28) & (r > b + 18) & (r > 80) & ~is_skin(a)
+
+
+def is_dark(a):
+    r, g, b = rgb(a)
+    return (a[..., 3] > 128) & (np.maximum(np.maximum(r, g), b) < 78)
+
+
+# ── Géométrie ────────────────────────────────────────────────────────────────
+
+
+def flood(mask, seeds):
+    """Partie de `mask` reliée aux points de départ `seeds` (4 voisins)."""
+    H, W = mask.shape
+    out = np.zeros((H, W), bool)
+    stack = [(y, x) for y, x in seeds if mask[y, x]]
+    for y, x in stack:
+        out[y, x] = True
+    while stack:
+        y, x = stack.pop()
+        for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+            if 0 <= ny < H and 0 <= nx < W and mask[ny, nx] and not out[ny, nx]:
+                out[ny, nx] = True
+                stack.append((ny, nx))
+    return out
+
+
+def blobs(mask, min_area=1):
+    """Composantes connexes : (aire, cx, cy, x0, y0, x1, y1, masque), par aire décroissante."""
+    left = mask.copy()
+    out = []
+    while True:
+        ys, xs = np.where(left)
+        if not len(ys):
+            break
+        comp = flood(left, [(ys[0], xs[0])])
+        left &= ~comp
+        cy, cx = np.where(comp)
+        if len(cy) >= min_area:
+            out.append((len(cy), float(cx.mean()), float(cy.mean()), int(cx.min()), int(cy.min()), int(cx.max()), int(cy.max()), comp))
+    return sorted(out, key=lambda c: -c[0])
+
+
+def affine(a, m):
+    """Applique la transformation `m` (3×3, vers l'avant) à l'image, sans mélange de couleurs."""
+    inv = np.linalg.inv(m)
+    im = Image.fromarray(a, "RGBA").transform((a.shape[1], a.shape[0]), Image.AFFINE, tuple(inv[:2].ravel()), resample=Image.NEAREST)
+    return np.array(im)
+
+
+def apply(m, p):
+    v = m @ np.array([p[0], p[1], 1.0])
+    return [float(v[0]), float(v[1])]
+
+
+def about(px, py, m):
+    t = np.array([[1, 0, px], [0, 1, py], [0, 0, 1.0]])
+    return t @ m @ np.linalg.inv(t)
+
+
+def rot(deg):
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
+
+
+def shear(k):
+    """Penche vers la droite (k > 0) : plus un point est haut, plus il avance."""
+    return np.array([[1, -k, 0], [0, 1, 0], [0, 0, 1.0]])
+
+
+def scale(sx, sy):
+    return np.array([[sx, 0, 0], [0, sy, 0], [0, 0, 1.0]])
+
+
+def move(dx, dy):
+    return np.array([[1, 0, dx], [0, 1, dy], [0, 0, 1.0]])
+
+
+# ── Une image de base, en haute définition ──────────────────────────────────
+
+
+class Base:
+    """Un dessin d'origine, avec son échelle, son ancre (centre de la chevelure, sol) et ses poings."""
+
+    def __init__(self, a, k, floor=None):
+        self.a = a
+        self.k = k
+        self.lp = 1 / k  # un pixel du jeu, en pixels d'écran
+        ys, xs = np.where(is_hair(a))
+        self.cx = float(xs.mean())
+        self.hair_bottom = int(ys.max())
+        self.floor = float(np.where(a[..., 3] > 128)[0].max() + 1 if floor is None else floor)
+        self.hands = self.find_hands()
+
+    def fists(self):
+        """Amas de peau sous le visage, à l'écart de l'axe du corps."""
+        lp = self.lp
+        skin = is_skin(self.a)
+        skin[: int(self.floor - 18 * lp)] = False
+        skin[int(self.floor - 5 * lp) :] = False
+        return [c for c in blobs(skin, int(1.2 * lp * lp)) if 3.5 * lp <= abs(c[1] - self.cx) <= 11.5 * lp]
+
+    def find_hands(self):
+        found = [(c[1], c[2]) for c in self.fists()]
+        lp = self.lp
+        left = min((h for h in found if h[0] < self.cx), default=None)
+        right = max((h for h in found if h[0] > self.cx), default=None)
+        if left is None and right is None:
+            left, right = (self.cx - 7 * lp, self.floor - 11 * lp), (self.cx + 7 * lp, self.floor - 11 * lp)
+        # Un poing caché derrière le corps : on le suppose symétrique de l'autre.
+        left = left or (2 * self.cx - right[0], right[1])
+        right = right or (2 * self.cx - left[0], left[1])
+        return [list(left), list(right)]
+
+    def copy(self, a=None, hands=None):
+        b = object.__new__(Base)
+        b.__dict__.update(self.__dict__)
+        b.a = self.a if a is None else a
+        b.hands = [list(h) for h in (self.hands if hands is None else hands)]
+        return b
+
+    def warp(self, m):
+        """Déforme le dessin autour de ses pieds ; les poings suivent."""
+        m = about(self.cx, self.floor, m)
+        return self.copy(affine(self.a, m), [apply(m, h) for h in self.hands])
+
+    def settle(self, d, hip=9.0):
+        """Tasse le haut du corps de `d` pixels du jeu (respiration, genoux qui plient) : les jambes restent."""
+        if not d:
+            return self
+        a = self.a.copy()
+        cut = int(self.floor - hip * self.lp)
+        dy = int(round(d * self.lp))
+        if dy > 0:
+            a[dy:cut] = self.a[: cut - dy]
+            a[:dy] = 0
+        return self.copy(a, [[h[0], h[1] + (dy if h[1] < cut else 0)] for h in self.hands])
+
+
+# ── Retouches en haute définition ───────────────────────────────────────────
+
+SLEEVE = (59, 46, 62)  # violet nuit du manteau
+
+
+def cut_weapon(base, side, band_up, band_down, inset=0.3):
+    """Retire ce qui est tenu au bout du poing du côté `side` (−1 gauche, +1 droite).
+    `inset` : de combien la coupe mord sur le poing (un pistolet se tient au-dessus du poing)."""
+    fists = [c for c in base.fists() if (c[1] - base.cx) * side > 0]
+    if not fists:
+        return base
+    f = max(fists, key=lambda c: (c[1] - base.cx) * side)
+    edge = f[5] if side > 0 else f[3]
+    cx, cy = f[1], f[2]
+    a, lp = base.a, base.lp
+    H, W = a.shape[:2]
+    ys, xs = np.mgrid[0:H, 0:W]
+    opaque = a[..., 3] > 128
+    r, g, b = rgb(a)
+    gold = opaque & (r > 150) & (g > 105) & (b < 120) & (r - b > 60)
+    # Tout ce qui dépasse du poing, dans la bande où se tient l'arme…
+    beyond = ((xs - edge) * side > -inset * lp) & (ys > cy - band_up * lp) & (ys < cy + band_down * lp) & opaque & ~is_red(a)
+    # …et la garde ou la culasse (or, acier) restée collée au poing.
+    near = (np.hypot(xs - cx, ys - cy) < 3.4 * lp) & ((xs - cx) * side > -1.0 * lp) & (gold | is_steel(a))
+    body = a.copy()
+    body[(beyond | near) & ~is_skin(a)] = 0
+    return base.copy(body)
+
+
+def torso_bounds(base):
+    """Bords gauche et droit du tronc, mesurés aux hanches (sous les poings, au-dessus des bottes)."""
+    lp = base.lp
+    rows = base.a[int(base.floor - 7.6 * lp) : int(base.floor - 6.0 * lp), :, 3] > 128
+    cols = np.where(rows.all(0))[0]
+    if not len(cols):
+        return -5 * lp, 5 * lp
+    return float(cols.min() - base.cx), float(cols.max() + 1 - base.cx)
+
+
+def strip_arms(base, torso):
+    """Retire les deux bras (manche et poing) : pour les gestes, le jeu les dessine lui-même, de
+    l'épaule à la main. Le contour du tronc est refermé le long de la coupe."""
+    a, lp = base.a.copy(), base.lp
+    H, W = a.shape[:2]
+    ys, xs = np.mgrid[0:H, 0:W]
+    for c in base.fists():
+        side = 1 if c[1] > base.cx else -1
+        bound = base.cx + (torso[1] if side > 0 else torso[0])
+        opaque = a[..., 3] > 128
+        zone = ((xs - bound) * side > 0) & (ys > c[2] - 6.0 * lp) & (ys < c[2] + 2.8 * lp) & opaque & ~is_red(a) & ~is_hair(a)
+        fy, fx = np.where(c[7] & zone)
+        arm = flood(zone, list(zip(fy, fx)))
+        if not arm.any():
+            continue
+        a[arm] = 0
+        rows = arm.any(1)
+        inside = (xs - bound) * side
+        seam = rows[:, None] & (inside <= 0) & (inside > -1.0 * lp) & (a[..., 3] > 128) & ~is_red(a)
+        a[seam] = (*OUTLINE, 255)
+    return base.copy(a)
+
+
+def hide_fists(base, every=False):
+    """Remplace les poings par un bout de manche : le jeu dessine les mains lui-même, pour qu'elles
+    accompagnent la lame et visent avec les pistolets. Les poignets restent notés dans `hands`.
+    `every` : en course, un poing peut passer devant le corps ; on prend alors toute peau sous le visage."""
+    a = base.a.copy()
+    found = base.fists()
+    if every:
+        lp = base.lp
+        skin = is_skin(base.a)
+        skin[int(base.floor - 4 * lp) :] = False
+        # Le visage reste : il touche les yeux (blanc, rouge vif) ou se tient sous la frange.
+        r, g, b = rgb(base.a)
+        eyes = (base.a[..., 3] > 128) & ((np.minimum(np.minimum(r, g), b) > 205) | ((r > 140) & (g < 80) & (b < 90)))
+        m = int(1.3 * lp)
+        found = [
+            c for c in blobs(skin, int(1.0 * lp * lp))
+            if c[2] > base.hair_bottom + 1.2 * lp and c[0] < 15 * lp * lp and not eyes[max(0, c[4] - m) : c[6] + m, max(0, c[3] - m) : c[5] + m].any()
+        ]
+    for c in found:
+        a[c[7]] = (*SLEEVE, 255)
+    return base.copy(a)
+
+
+def fix_back_scarf(base, torso):
+    """De dos, le dessin montrait quatre pans d'écharpe : deux qui pendent dans le dos et deux
+    « ailes » qui dépassaient de chaque côté. On retire les ailes : restent le tour de cou, le nœud
+    et les deux pans. `torso` : bords du tronc ; rien n'est coupé en deçà."""
+    a, lp = base.a.copy(), base.lp
+    H, W = a.shape[:2]
+    ys, xs = np.mgrid[0:H, 0:W]
+    hb = base.hair_bottom
+    left, right = base.cx + torso[0] - 0.6 * lp, base.cx + torso[1] + 0.6 * lp
+    side = (xs < left) | (xs > right)
+    rows = (ys > hb - 8 * lp) & (ys < hb + 5 * lp)
+    red = side & rows & is_red(a)
+    if not red.any():
+        return base
+    zone = side & rows & (is_red(a) | is_dark(a)) & ~is_hair(a)
+    grow = red.copy()
+    for _ in range(int(1.5 * lp)):
+        g = grow.copy()
+        g[1:] |= grow[:-1]
+        g[:-1] |= grow[1:]
+        g[:, 1:] |= grow[:, :-1]
+        g[:, :-1] |= grow[:, 1:]
+        grow = g & zone
+    a[grow] = 0
+    # Le bord de l'écharpe est refermé là où l'aile a été coupée.
+    inner = ((xs >= left) & (xs < left + 1.0 * lp)) | ((xs <= right) & (xs > right - 1.0 * lp))
+    a[inner & rows & is_red(a) & grow.any(1)[:, None]] = (*OUTLINE, 255)
+    return base.copy(a)
+
+
+def eye_mask(a):
+    r, g, b = rgb(a)
+    return (a[..., 3] > 128) & ((np.minimum(np.minimum(r, g), b) > 205) | ((r > 150) & (g < 75) & (b < 80)))
+
+
+def blink(base):
+    """Yeux fermés : le blanc et le rouge laissent place à la peau, soulignée d'un trait sombre."""
+    a, lp = base.a.copy(), base.lp
+    skin = is_skin(a)
+    if not skin.any():
+        return base
+    tone = np.median(a[skin][:, :3], axis=0).astype(np.uint8)
+    eyes = eye_mask(a)
+    eyes[int(base.floor - 12 * lp) :] = False
+    for c in blobs(eyes, int(0.5 * lp * lp)):
+        m = c[7]
+        a[m, :3] = tone
+        lid = m.copy()
+        lid[: int(c[6] - 0.9 * lp) + 1] = False
+        a[lid, :3] = OUTLINE
+    return base.copy(a)
+
+
+def flutter(base, phase, amp=0.85):
+    """Fait onduler les pans d'écharpe qui dépassent de la chevelure : plus on s'éloigne du corps,
+    plus le tissu bouge. Sert à l'attente, pour que Cayenne ne soit jamais tout à fait immobile."""
+    a, lp = base.a, base.lp
+    H, W = a.shape[:2]
+    ys, xs = np.mgrid[0:H, 0:W]
+    hb = base.hair_bottom
+    reach = 9.3 * lp  # demi-largeur de la chevelure : en deçà, rien ne bouge
+    side = np.abs(xs - base.cx) > reach
+    rows = (ys > hb - 9 * lp) & (ys < hb + 6 * lp)
+    red = side & rows & is_red(a)
+    if not red.any():
+        return base
+    zone = side & rows & (is_red(a) | is_dark(a)) & ~is_hair(a)
+    grow = red.copy()
+    for _ in range(int(1.0 * lp)):
+        g = grow.copy()
+        g[1:] |= grow[:-1]
+        g[:-1] |= grow[1:]
+        g[:, 1:] |= grow[:, :-1]
+        g[:, :-1] |= grow[:, 1:]
+        grow = g & zone
+    out = a.copy()
+    out[grow] = 0
+    for x in np.where(grow.any(0))[0]:
+        d = abs(x - base.cx) - reach
+        dy = int(round(amp * lp * min(1.0, d / (3 * lp)) * math.sin(phase + d / (2.0 * lp))))
+        src = np.where(grow[:, x])[0]
+        dst = src + dy
+        ok = (dst >= 0) & (dst < H)
+        out[dst[ok], x] = a[src[ok], x]
+    return base.copy(out)
+
+
+# ── Armes, redessinées en haute définition d'après les planches ─────────────
+
+WLP = 12  # pixels d'écran par pixel du jeu, pour le dessin des armes
+OUTLINE = (40, 32, 40)
+STEEL_HI, STEEL, STEEL_LO = (228, 226, 234), (182, 178, 190), (120, 114, 128)
+GOLD_HI, GOLD, GOLD_LO = (240, 208, 120), (211, 170, 84), (158, 116, 62)
+GRIP, SCABBARD, SCABBARD_HI = (118, 62, 72), (88, 62, 74), (112, 84, 96)
+GUN_HI, GUN, GUN_LO, GUN_RING = (142, 134, 194), (90, 82, 126), (58, 50, 80), (178, 170, 226)
+EXTRA_COLORS = [OUTLINE, STEEL_HI, STEEL, STEEL_LO, GOLD_HI, GOLD, GOLD_LO, GRIP, SCABBARD, SCABBARD_HI, GUN_HI, GUN, GUN_LO, GUN_RING]
+# Vu d'en haut, un pistolet pointé vers la caméra ou vers le fond paraît plus court.
+GUN_DEPTH = 0.75
+GUN_LEN, GUN_AXIS = 6.5, -3.0  # bouche du canon et axe du canon, par rapport au centre de la main
+
+
+def canvas():
+    return np.zeros((WCELL * WLP, WCELL * WLP, 4), np.uint8)
+
+
+# La main qui tient l'arme occupe le pixel juste après le centre de la case : les armes sont
+# dessinées (et tournées) autour du milieu de ce pixel, pour rester d'aplomb sur le poing.
+PIVOT = WCELL * WLP / 2 + WLP / 2
+
+
+def poly(a, pts, color):
+    im = Image.fromarray(a, "RGBA")
+    ImageDraw.Draw(im).polygon([(PIVOT + x * WLP, PIVOT + y * WLP) for x, y in pts], fill=(*color, 255))
+    a[:] = np.array(im)
+
+
+def box(a, x0, y0, x1, y1, color):
+    poly(a, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], color)
+
+
+def disc(a, x, y, r, color):
+    poly(a, [(x + r * math.cos(t * math.pi / 8), y + r * math.sin(t * math.pi / 8)) for t in range(16)], color)
+
+
+def draw_sword():
+    """Épée des planches, pointée vers la droite : pommeau qui dépasse du poing, garde dorée en
+    anneau, lame courte et large — claire sur le dessus, sombre en dessous."""
+    a = canvas()
+    box(a, -3.5, -0.5, -2.5, 0.5, GOLD_LO)
+    box(a, -2.5, -0.5, 1.5, 0.5, GRIP)
+    box(a, 1.5, -2.5, 2.5, 2.5, GOLD)
+    box(a, 1.5, -2.5, 2.5, -1.5, GOLD_HI)
+    box(a, 1.5, 1.5, 2.5, 2.5, GOLD_LO)
+    poly(a, [(2.5, -1.5), (10.5, -1.5), (12.5, 0.5), (11.5, 1.5), (2.5, 1.5)], STEEL)
+    poly(a, [(2.5, 0.5), (12.5, 0.5), (11.5, 1.5), (2.5, 1.5)], STEEL_LO)
+    box(a, 2.5, -1.5, 6.5, -0.5, STEEL_HI)
+    return a
+
+
+def draw_gun():
+    """Pistolet des planches, pointé vers la droite, le poing sous la culasse : canon indigo évasé
+    à la bouche, liseré doré sur le dessus, petite hausse à l'arrière."""
+    a = canvas()
+    y = GUN_AXIS
+    box(a, -3.5, y - 1.5, 4.5, y + 1.5, GUN)
+    box(a, -3.5, y - 1.5, 4.5, y - 0.5, GUN_HI)
+    box(a, -3.5, y + 0.5, 4.5, y + 1.5, GUN_LO)
+    box(a, -3.5, y - 2.5, -2.5, y - 1.5, GUN_HI)
+    box(a, -0.5, y - 1.5, 2.5, y - 0.5, GOLD)
+    box(a, -0.5, y - 1.5, 0.5, y - 0.5, GOLD_HI)
+    box(a, 4.5, y - 1.5, GUN_LEN, y + 1.5, GUN_RING)
+    box(a, 4.5, y + 0.5, GUN_LEN, y + 1.5, GUN_HI)
+    box(a, 5.5, y - 0.5, GUN_LEN, y + 0.5, OUTLINE)
+    return a
+
+
+def draw_sheath():
+    """Épée au fourreau, du pommeau (à gauche) à la bouterolle : telle qu'elle barre le dos de Cayenne
+    quand il a ses pistolets en main."""
+    a = canvas()
+    box(a, -6.5, -0.5, -3.5, 0.5, GRIP)
+    box(a, -8.5, -1.0, -6.5, 1.0, GOLD)
+    box(a, -8.5, -1.0, -7.5, 0.0, GOLD_HI)
+    box(a, -3.5, -2.5, -2.5, 2.5, GOLD)
+    box(a, -2.5, -1.5, 6.5, 1.5, SCABBARD)
+    box(a, -2.5, -1.5, 6.5, -0.5, SCABBARD_HI)
+    box(a, 1.5, -1.5, 2.5, 1.5, GOLD_LO)
+    poly(a, [(5.5, -1.5), (6.5, -1.5), (7.5, -0.5), (7.5, 0.5), (6.5, 1.5), (5.5, 1.5)], GOLD)
+    return a
+
+
+# ── Re-pixellisation ─────────────────────────────────────────────────────────
+
+
+class Pixelizer:
+    def __init__(self, pal, weights):
+        self.pal = pal
+        self.w = weights
+        self.dark = self.pal[int(np.argmin(pal.sum(1)))]
+
+    def render(self, a, k, ox, oy, size, ax, ay, full=False):
+        """Image `size`×`size` dont le coin du pixel (ax, ay) correspond au point (ox, oy) du dessin.
+        `full` : contour sombre tout autour (armes), et pas seulement près des teintes claires."""
+        idx = ((a[..., :3].astype(np.float32)[:, :, None, :] - self.pal[None, None]) ** 2).sum(-1).argmin(-1)
+        op = a[..., 3] > 128
+        H, W = op.shape
+        step = 1 / k
+        out = np.zeros((size, size, 4), np.uint8)
+        n = len(self.pal)
+        for v in range(size):
+            y0, y1 = max(0, int(round(oy + (v - ay) * step))), min(H, int(round(oy + (v + 1 - ay) * step)))
+            if y1 <= y0:
+                continue
+            for u in range(size):
+                x0, x1 = max(0, int(round(ox + (u - ax) * step))), min(W, int(round(ox + (u + 1 - ax) * step)))
+                if x1 <= x0:
+                    continue
+                o = op[y0:y1, x0:x1]
+                if o.sum() < 0.5 * step * step:
+                    continue
+                cnt = np.bincount(idx[y0:y1, x0:x1][o], minlength=n) * self.w
+                out[v, u, :3] = self.pal[int(cnt.argmax())]
+                out[v, u, 3] = 255
+        return self.clean(out, full)
+
+    def clean(self, out, full=False):
+        """Retire les miettes isolées, puis ferme le contour sombre là où il manque."""
+        for comp in blobs(out[..., 3] > 0)[1:]:
+            if comp[0] < 6:
+                out[comp[7]] = 0
+        op = out[..., 3] > 0
+        bright = op & ((out[..., :3].astype(int).max(-1) > 84) | full)
+        need = np.zeros(op.shape, bool)
+        need[1:] |= bright[:-1]
+        need[:-1] |= bright[1:]
+        need[:, 1:] |= bright[:, :-1]
+        need[:, :-1] |= bright[:, 1:]
+        need &= ~op
+        out[need, :3] = self.dark
+        out[need, 3] = 255
+        return out
+
+
+# ── Fabrication ──────────────────────────────────────────────────────────────
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    debug = None
+    if "--debug" in sys.argv:
+        debug = Path(sys.argv[sys.argv.index("--debug") + 1])
+        args.remove(str(debug))
+    if len(args) != 3:
+        sys.exit(__doc__)
+    sheets = load(args)
+    pal, weights = build_palette(sheets)
+    pal = np.concatenate([pal, np.array(EXTRA_COLORS, np.float32)])
+    weights = np.concatenate([weights, np.ones(len(EXTRA_COLORS))])
+    px = Pixelizer(pal, weights)
+
+    def bases(sheet, row, n):
+        s = sheets[sheet]
+        cells = s["cells"][row][:n]
+        floor = max(np.where(c[..., 3] > 128)[0].max() + 1 for c in cells)  # sol commun à l'animation
+        return [Base(c, s["k"], floor) for c in cells]
+
+    frames = {}  # nom → liste de Base
+
+    # Course : les dessins tels quels (les poings y sont dessinés ; l'arme s'y accroche).
+    frames["side/run"] = bases("side", 0, 4) + bases("side", 1, 4)
+    frames["front/run"] = bases("multi", 0, 4)
+    back_torso = torso_bounds(Base(sheets["pose"]["cells"][1][1], sheets["pose"]["k"]))
+    k_run = sheets["multi"]["k"] / sheets["pose"]["k"]  # les deux planches n'ont pas la même échelle
+    frames["back/run"] = [fix_back_scarf(b, (back_torso[0] / k_run, back_torso[1] / k_run)) for b in bases("multi", 1, 4)]
+    frames["front34/run"] = bases("multi", 2, 4)
+
+    # Course, pistolets en main : mêmes dessins sans les poings, que le jeu tend vers la cible.
+    for view in ("side", "front", "back", "front34"):
+        frames[f"{view}/grun"] = [hide_fists(b, every=True) for b in frames[f"{view}/run"]]
+
+    # Poses debout. Rangée du haut : l'épée en main (pistolets aux étuis) ; rangée du bas : les
+    # pistolets en main (l'épée au fourreau, en travers du dos). Les armes tenues sont retirées.
+    views = ["front", "back", "front34"]
+    sword_side = {"front": -1, "back": 1, "front34": 1}
+    pose = sheets["pose"]
+    for i, view in enumerate(views):
+        b = cut_weapon(Base(pose["cells"][0][i], pose["k"]), sword_side[view], 4.5, 5.5)
+        g = Base(pose["cells"][1][i], pose["k"])
+        g = cut_weapon(cut_weapon(g, -1, 5.0, 2.6, 3.4), 1, 5.0, 2.6, 3.4)
+        torso = torso_bounds(g)
+        if view == "back":
+            b, g = fix_back_scarf(b, torso), fix_back_scarf(g, torso)
+        b.hands, g.hands = b.find_hands(), g.find_hands()
+        stand = hide_fists(b)  # au repos : le dessin d'origine, bras compris
+        act = strip_arms(b, torso)  # en action : le jeu dessine les bras
+        guns = strip_arms(g, torso)
+        lp = stand.lp
+        # Respiration : le haut du corps descend d'un demi-pixel, puis d'un pixel.
+        # L'écharpe ondule au même rythme ; de face et de trois quarts, il cligne des yeux.
+        breath = lambda b0: [flutter(b0.settle(d), i * math.pi / 2) for i, d in enumerate((0, 0.5, 1.0, 0.5))]
+        frames[f"{view}/idle"] = breath(stand)
+        frames[f"{view}/gun"] = breath(guns)
+        if view != "back":
+            frames[f"{view}/blink"] = [blink(f) for f in frames[f"{view}/idle"]]
+        if view == "front34":
+            # De trois quarts, le corps se penche : élan vers l'arrière, fente vers l'avant, retour.
+            frames[f"{view}/wind"] = [act.settle(0.8).warp(move(-1.0 * lp, 0) @ shear(-0.2))]
+            frames[f"{view}/strike"] = [act.warp(move(2.2 * lp, 0) @ shear(0.26) @ scale(1.06, 0.95))]
+            frames[f"{view}/follow"] = [act.settle(0.6).warp(move(1.3 * lp, 0) @ shear(0.15))]
+            frames[f"{view}/recover"] = [act.warp(move(0.5 * lp, 0) @ shear(0.06))]
+            frames[f"{view}/hurt"] = [act.warp(move(-1.2 * lp, 0) @ shear(-0.22) @ scale(1.0, 0.96))]
+            frames[f"{view}/kick"] = [guns.warp(move(-0.8 * lp, 0) @ shear(-0.1))]
+        elif view == "front":
+            # De face, il se grandit pour armer, puis se ramasse vers nous en frappant.
+            frames[f"{view}/wind"] = [act.warp(scale(0.97, 1.05))]
+            frames[f"{view}/strike"] = [act.settle(2.0).warp(scale(1.07, 0.96))]
+            frames[f"{view}/follow"] = [act.settle(1.2).warp(scale(1.03, 0.98))]
+            frames[f"{view}/recover"] = [act.settle(0.5)]
+            frames[f"{view}/hurt"] = [act.warp(scale(0.97, 1.04))]
+            frames[f"{view}/kick"] = [guns.warp(scale(0.98, 1.03))]
+        else:
+            # De dos, l'inverse : il se ramasse, puis s'étire vers le fond.
+            frames[f"{view}/wind"] = [act.settle(1.5).warp(scale(1.04, 0.97))]
+            frames[f"{view}/strike"] = [act.warp(scale(0.96, 1.07))]
+            frames[f"{view}/follow"] = [act.warp(scale(0.98, 1.03))]
+            frames[f"{view}/recover"] = [act.settle(0.4)]
+            frames[f"{view}/hurt"] = [act.settle(1.4).warp(scale(1.05, 0.95))]
+            frames[f"{view}/kick"] = [guns.settle(0.9)]
+        # Joie : il se ramasse, bondit en s'étirant, retombe.
+        frames[f"{view}/cheer"] = [act.settle(1.4).warp(scale(1.05, 0.95)), act.warp(scale(0.96, 1.06)), act.warp(scale(0.98, 1.03)), act.settle(0.8)]
+        # Chute : les genoux plient, le corps bascule en arrière autour des hanches, puis reste étendu.
+        # (Les poings dessinés reviennent : plus rien ne les anime.)
+        hip = move(0, -13 * lp)
+        unhip = np.linalg.inv(hip)
+        frames[f"{view}/fall"] = [
+            b.settle(2.0).warp(shear(-0.08)),
+            b.settle(3.0).warp(move(-1 * lp, 3 * lp) @ hip @ rot(-28) @ unhip),
+            b.warp(move(-1 * lp, 7 * lp) @ hip @ rot(-62) @ unhip),
+            b.warp(move(4 * lp, 4 * lp) @ hip @ rot(-90) @ unhip),
+        ]
+
+    # Ruée : la plus grande foulée de chaque course, étirée vers l'avant (avec et sans poings).
+    for view, pick in (("side", (3, 7)), ("front34", (0, 2)), ("front", (0, 2)), ("back", (0, 2))):
+        lean = shear(0.16) @ scale(1.08, 0.95) if view in ("side", "front34") else scale(0.97, 1.05)
+        frames[f"{view}/dash"] = [frames[f"{view}/run"][i].warp(lean) for i in pick]
+        frames[f"{view}/gdash"] = [frames[f"{view}/grun"][i].warp(lean) for i in pick]
+
+    # ── Re-pixellisation et planche ──
+    weapons = {"sword": draw_sword(), "gun": draw_gun(), "sheath": draw_sheath()}
+    total = sum(len(v) for v in frames.values())
+    body_rows = (total + COLS - 1) // COLS
+    per_row = (COLS * CELL) // WCELL
+    wrows = (ANGLES + per_row - 1) // per_row
+    sheet = Image.new("RGBA", (COLS * CELL, body_rows * CELL + len(weapons) * wrows * WCELL), (0, 0, 0, 0))
+    index = {}
+    k = 0
+    for name, list_ in frames.items():
+        index[name] = []
+        for b in list_:
+            img = px.render(b.a, b.k, b.cx, b.floor, CELL, AX, AY)
+            x0, y0 = (k % COLS) * CELL, (k // COLS) * CELL
+            sheet.alpha_composite(Image.fromarray(img, "RGBA"), (x0, y0))
+            hands = [[round((h[0] - b.cx) * b.k, 2), round((h[1] - b.floor) * b.k, 2)] for h in b.hands]
+            index[name].append({"x": x0, "y": y0, "hands": hands})
+            k += 1
+
+    # Armes : tournées sur 32 angles ; pointées vers la gauche, elles sont retournées
+    # pour garder leur dessus en haut.
+    windex = {}
+    o = WCELL * WLP / 2
+    for wi, (wname, art) in enumerate(weapons.items()):
+        windex[wname] = []
+        for i in range(ANGLES):
+            target = i * 360 / ANGLES
+            rad = math.radians(target)
+            # Pointée vers la gauche, l'arme est retournée pour garder son dessus en haut (un
+            # pistolet ne l'est que franchement à gauche : sa crosse ne saute pas à la verticale).
+            flip = math.cos(rad) < -0.25 if wname == "gun" else 90 < target < 270
+            depth = math.hypot(math.cos(rad), GUN_DEPTH * math.sin(rad)) if wname == "gun" else 1.0
+            m = rot(target) @ (scale(1, -1) if flip else np.eye(3)) @ scale(depth, 1)
+            img = px.render(affine(art, about(PIVOT, PIVOT, m)), 1 / WLP, o, o, WCELL, WCELL // 2, WCELL // 2, full=True)
+            x0, y0 = (i % per_row) * WCELL, body_rows * CELL + (wi * wrows + i // per_row) * WCELL
+            sheet.alpha_composite(Image.fromarray(img, "RGBA"), (x0, y0))
+            windex[wname].append({"x": x0, "y": y0})
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    sheet.save(OUT / "cayenne.png")
+    hexa = lambda c: "#%02x%02x%02x" % tuple(int(round(v)) for v in c)
+    meta = {
+        "cell": CELL, "ax": AX, "ay": AY, "wcell": WCELL, "angles": ANGLES, "frames": index, "weapons": windex,
+        "gun": {"len": GUN_LEN, "axis": GUN_AXIS, "depth": GUN_DEPTH},
+        "colors": {"sleeve": hexa(SLEEVE), "outline": hexa(px.dark), "skin": hexa(pal[np.abs(pal - np.array([229, 184, 157])).sum(1).argmin()]), "skinShade": hexa((204, 156, 132))},
+    }
+    (OUT / "cayenne.json").write_text(json.dumps(meta))
+    print(f"{total} images du corps, {len(weapons) * ANGLES} d'armes → {OUT / 'cayenne.png'} ({sheet.width}×{sheet.height}), {len(pal)} couleurs")
+
+    if debug:
+        debug.mkdir(parents=True, exist_ok=True)
+        S = 5
+        bg = Image.new("RGBA", sheet.size, (43, 31, 71, 255))
+        bg.alpha_composite(sheet)
+        big = bg.resize((sheet.width * S, sheet.height * S), Image.NEAREST)
+        d = ImageDraw.Draw(big)
+        for name, list_ in index.items():
+            for j, f in enumerate(list_):
+                ax, ay = (f["x"] + AX) * S, (f["y"] + AY) * S
+                d.line([(ax - 10, ay), (ax + 10, ay)], fill=(255, 255, 0, 255))
+                for hx, hy in f["hands"]:
+                    d.rectangle([ax + hx * S - 2, ay + hy * S - 2, ax + hx * S + 2, ay + hy * S + 2], outline=(0, 255, 255, 255))
+                if j == 0:
+                    d.text((f["x"] * S + 3, f["y"] * S + 2), name, fill=(255, 255, 255, 255))
+        big.convert("RGB").save(debug / "atlas.png")
+
+
+if __name__ == "__main__":
+    main()

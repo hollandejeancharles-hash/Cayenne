@@ -55,11 +55,12 @@ export interface Player extends HeroState {
   boltT: number;
   orbitA: number;
   ghostT: number;
+  /** Temps avant le prochain pas (poussière sous les pieds). */
+  stepT: number;
   trailT: number;
   /** Une frappe a déjà été portée pendant la ruée en cours. */
   dashHit: boolean;
   dead: boolean;
-  scarf: { x: number; y: number }[];
 }
 
 export interface Bullet {
@@ -244,7 +245,7 @@ const EMBER: Shot = { color: '#ff7a2a' };
 
 export class Game {
   art = new Art();
-  hero = new HeroRig();
+  hero: HeroRig;
   world: World;
   director = new Director();
   rng = new Rng(Date.now() & 0xffff);
@@ -322,6 +323,7 @@ export class Game {
     public ui: UI,
     public assets: Assets,
   ) {
+    this.hero = new HeroRig(assets.hero);
     this.world = new World(this.art, assets);
     this.resetPlayer();
     try {
@@ -343,8 +345,7 @@ export class Game {
       hp: 100, maxHp: 100, dmgMult: 1, atkSpeed: 1, speedMult: 1, crit: 0.05, critMult: 1.8, rangeMult: 1, armor: 0, regen: 0,
       dashMax: 1, dashCharges: 1, dashCd: 0, dashT: 0,
       atkT: 0, combo: 0, comboT: 0, swingT: 0, ammo: AMMO, ammoMax: AMMO, gunCd: 0, reloadT: 0, reloadMult: 1,
-      inv: 0, powers: {}, shieldUp: false, shieldT: 0, seedT: 1, boltT: 2, orbitA: 0, ghostT: 0, trailT: 0, dashHit: false, dead: false,
-      scarf: Array.from({ length: 7 }, () => ({ x: 0, y: -10 })),
+      inv: 0, powers: {}, shieldUp: false, shieldT: 0, seedT: 1, boltT: 2, orbitA: 0, ghostT: 0, stepT: 0, trailT: 0, dashHit: false, dead: false,
     };
   }
 
@@ -674,10 +675,6 @@ export class Game {
     p.lx = 0;
     p.ly = 0;
     sc.setup(this, c);
-    for (const q of p.scarf) {
-      q.x = p.x;
-      q.y = p.y - 10;
-    }
     this.hero.update(0, p, true);
     const [tx, ty] = this.cineTarget();
     this.cam.x = tx;
@@ -809,7 +806,6 @@ export class Game {
       p.y += p.vy * dt;
       this.world.resolve(p, 4);
       this.touchDecor(p.x, p.y, 10, false);
-      this.updateScarf(dt);
       this.hero.update(dt, p);
     }
     for (const e of this.enemies) {
@@ -911,7 +907,6 @@ export class Game {
     p.gunT = 0;
     p.swing = null;
     p.moving = false;
-    this.updateScarf(dt);
     this.hero.update(dt, p);
     for (const e of this.enemies) {
       if (e.dead || e.spawnT > 0) continue;
@@ -1012,7 +1007,6 @@ export class Game {
       this.movieStep();
     } else if (this.state === 'title') {
       p.anim += rdt;
-      this.updateScarf(rdt);
       this.hero.update(rdt, p);
     } else if (this.state === 'over') {
       // Cayenne s'affaisse, puis se dissipe en braises.
@@ -1022,7 +1016,6 @@ export class Game {
         p.swing = null;
         p.moving = false;
         p.dashing = false;
-        this.updateScarf(rdt);
         this.hero.update(rdt, p);
         if (p.fall >= 1) {
           p.dead = true;
@@ -1215,7 +1208,7 @@ export class Game {
       p.y += p.dashY * 340 * dt;
       p.ghostT -= dt;
       if (p.ghostT <= 0) {
-        p.ghostT = 0.024;
+        p.ghostT = 0.05;
         const img = this.hero.silhouette('#4dffa0', this.ghostPool.pop() ?? makeCanvas(HeroRig.SIZE, HeroRig.SIZE));
         this.ghosts.push({ x: p.x, y: p.y, img, flip: p.face < 0, t: 0.26 });
       }
@@ -1252,6 +1245,20 @@ export class Game {
       const decay = Math.min(1, 12 * dt);
       p.lx -= p.lx * decay;
       p.ly -= p.ly * decay;
+      // Un peu de poussière à chaque foulée.
+      if (p.moving) {
+        p.stepT -= dt;
+        if (p.stepT <= 0) {
+          p.stepT = 0.31;
+          for (let i = 0; i < 3; i++) {
+            const life = this.rng.range(0.16, 0.3);
+            this.parts.push({
+              x: p.x - mx * 4 + this.rng.range(-3, 3), y: p.y - this.rng.range(0, 2.5), vx: -mx * 18 + this.rng.range(-10, 10), vy: -my * 14 - this.rng.range(6, 18),
+              life, max: life, color: 'rgba(240,232,214,0.34)', size: i ? 1 : 2, grav: 24, glow: false,
+            });
+          }
+        }
+      } else p.stepT = 0.1;
       // Orientation : la visée pendant un coup, sinon le déplacement.
       if (p.swing || p.gunT > 0) this.faceAim();
       else if (p.moving) this.setView(mx, my);
@@ -1266,7 +1273,6 @@ export class Game {
     } else if (inp.attackHeld() && p.atkT <= 0) this.attack();
     // Akimbo : tir maintenu, tant que la lame ne travaille pas.
     else if (inp.specialHeld() && !inp.attackHeld() && !p.swing && p.gunCd <= 0) this.fire();
-    this.updateScarf(dt);
     this.hero.update(dt, p);
     // La lame reflète les épices acquises : braises, givre, étincelles.
     const tip = this.hero.tip(p);
@@ -1294,28 +1300,6 @@ export class Game {
     if (i !== cur) {
       const edge = bounds[Math.min(i, cur)];
       if (Math.abs(i - cur) > 1 || Math.abs(phi - edge) > 0.07) p.view = order[i];
-    }
-  }
-
-  private updateScarf(dt: number): void {
-    const p = this.player;
-    const s = p.scarf;
-    const bob = !p.moving && Math.floor(p.anim * 1.7) % 2 ? 1 : 0;
-    s[0].x = p.x - p.face * { front: 1, front34: 3, side: 2, back34: 2, back: 0 }[p.view];
-    s[0].y = p.y - 10 + bob + Math.round(p.fall * 5);
-    const k = Math.min(1, 26 * dt);
-    for (let i = 1; i < s.length; i++) {
-      const tx = s[i - 1].x - p.face * 2.3 + Math.sin(this.clock * 5 + i * 0.9) * 0.5;
-      const ty = s[i - 1].y + 0.5 + Math.sin(this.clock * 7 + i * 1.3) * 0.7;
-      s[i].x += (tx - s[i].x) * k;
-      s[i].y += (ty - s[i].y) * k;
-      const dx = s[i].x - s[i - 1].x;
-      const dy = s[i].y - s[i - 1].y;
-      const d = Math.hypot(dx, dy);
-      if (d > 3.2) {
-        s[i].x = s[i - 1].x + (dx / d) * 3.2;
-        s[i].y = s[i - 1].y + (dy / d) * 3.2;
-      }
     }
   }
 
@@ -1482,15 +1466,15 @@ export class Game {
     const p = this.player;
     p.aim = aim;
     p.gunT = 0.34;
-    p.gunKick = 0.05;
+    p.gunKick = HeroRig.KICK;
     p.gunSide ^= 1;
     this.setView(Math.cos(aim), Math.sin(aim));
     const ca = Math.cos(aim);
     const sa = Math.sin(aim);
     const side = p.gunSide ? 1 : -1;
-    const ox = p.x + ca * 10 - sa * side * 2.5;
-    const oy = p.y - 8 + sa * 8 + ca * side * 2;
-    const a = aim + this.rng.range(-0.045, 0.045);
+    // La balle part de la bouche du pistolet qui tire, et file vers le point visé.
+    const { x: ox, y: oy } = this.hero.muzzle(p);
+    const a = Math.atan2(p.y - 9 + sa * 90 - oy, p.x + ca * 90 - ox) + this.rng.range(-0.045, 0.045);
     this.bullets.push({
       x: ox, y: oy, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, r: 3, dmg: this.playerDamage() * 0.3, life: 0.55, age: 0,
       friendly: true, pierce: this.lvl('timut') ? 0 : 1, kind: 'shot', shot: EMBER, hit: new Set(),

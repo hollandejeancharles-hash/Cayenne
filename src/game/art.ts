@@ -5,28 +5,6 @@
 import { Rng } from '../core/rng';
 import { ctxOf, fromMap, hueShift, makeCanvas, OUTLINE, outlined, toSprite, type Palette, type Sprite } from '../core/pixel';
 
-// ── Cayenne : cheveux mi-longs verts, yeux rouges, manteau nuit, écharpe piment ──
-
-export const HERO_PAL: Palette = {
-  o: OUTLINE,
-  g: '#14673f',
-  G: '#2bb86a',
-  L: '#8ff0a6',
-  s: '#f7cfa6',
-  S: '#cf9068',
-  t: '#8a5630',
-  e: '#7d0f2c',
-  r: '#ff2848',
-  C: '#3b3369',
-  c: '#231c40',
-  D: '#5a50a0',
-  y: '#ffc857',
-  R: '#e8334a',
-  d: '#a51d3d',
-  p: '#2e2756',
-  b: '#120d1c',
-};
-
 // ── Icônes d'épices (14 × 14) ───────────────────────────────────────────────
 
 export type IconName = 'pepper' | 'root' | 'star' | 'leaf' | 'seeds' | 'stick' | 'drop' | 'crystal' | 'flower' | 'guns';
