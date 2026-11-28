@@ -20,6 +20,8 @@ export interface Settings {
   numbers: boolean;
   /** Densité des projectiles ennemis : 0,7 douce, 1 normale, 1,3 intense. */
   density: number;
+  /** Effets visuels : 2 maximum, 1 équilibrés, 0 légers (sans WebGL). */
+  fx: 0 | 1 | 2;
   /** Langue du jeu (en changer recharge la page). */
   lang: Lang;
 }
@@ -29,7 +31,7 @@ const KEY = 'cayenne.settings.v1';
 const REV = 2;
 
 /** Les sons d'ambiance restent un fond discret : 12 % par défaut. */
-export const DEFAULTS: Settings = { music: 0.8, sfx: 0.9, ambience: 0.12, shake: 1, hitstop: true, aim: true, rumble: 1, numbers: true, density: 1, lang: LANG };
+export const DEFAULTS: Settings = { music: 0.8, sfx: 0.9, ambience: 0.12, shake: 1, hitstop: true, aim: true, rumble: 1, numbers: true, density: 1, fx: 2, lang: LANG };
 
 export function loadSettings(): Settings {
   try {

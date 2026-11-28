@@ -1019,6 +1019,26 @@ export class UI {
       row.appendChild(b);
       list.appendChild(row);
     }
+    {
+      // Effets visuels : maximum (tout), équilibrés (sans traînées ni flou de bascule), légers (Canvas 2D).
+      const steps: [0 | 1 | 2, string][] = [[2, T('Maximum', 'Maximum')], [1, T('Équilibrés', 'Balanced')], [0, T('Légers', 'Light')]];
+      const row = document.createElement('div');
+      row.className = 'set-row';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn toggle';
+      const paint = () => (b.textContent = (steps.find(([v]) => v === g.settings.fx) ?? steps[0])[1]);
+      paint();
+      b.addEventListener('click', () => {
+        const i = steps.findIndex(([v]) => v === g.settings.fx);
+        update({ fx: steps[(i + 1) % steps.length][0] });
+        paint();
+        this.audio.sfx('hover');
+      });
+      row.innerHTML = `<span>${T('Effets visuels', 'Visual effects')}</span>`;
+      row.appendChild(b);
+      list.appendChild(row);
+    }
     this.$('set-pad').textContent = this.input.padConnected
       ? T('Manette détectée : croix ou stick pour choisir, A pour valider, B pour revenir.', 'Controller detected: D-pad or stick to choose, A to confirm, B to go back.')
       : T('Aucune manette détectée : branchez-la et appuyez sur un bouton.', 'No controller detected: plug one in and press a button.');

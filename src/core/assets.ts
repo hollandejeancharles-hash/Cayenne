@@ -14,6 +14,7 @@ import monstersIdx from '../assets/atlas/monsters.json';
 import monstersUrl from '../assets/atlas/monsters.png?inline';
 import propsIdx from '../assets/atlas/props.json';
 import propsUrl from '../assets/atlas/props.png?inline';
+import vfxUrl from '../assets/vfx/atlas.png?inline';
 import { ctxOf, hueShift, makeCanvas, rgbToHex, toSprite, type Sprite } from './pixel';
 
 interface Entry {
@@ -115,6 +116,8 @@ export class Assets {
   private img = {} as Record<AtlasName, HTMLCanvasElement>;
   /** Planche de sprites de Cayenne (voir `game/hero.ts`). */
   hero!: HTMLCanvasElement;
+  /** Atlas des effets haute définition (Particle Pack de Kenney, en niveaux de gris). */
+  vfx!: HTMLCanvasElement;
   private foes!: HTMLCanvasElement;
   private cache = new Map<string, unknown>();
 
@@ -125,6 +128,7 @@ export class Assets {
     names.forEach((n, i) => (a.img[n] = imgs[i]));
     a.hero = await loadImage(heroUrl);
     a.foes = await loadImage(foesUrl);
+    a.vfx = await loadImage(vfxUrl);
     return a;
   }
 

@@ -23,6 +23,14 @@ Seuls les éléments utilisés sont versionnés, regroupés par `scripts/extract
 Certaines teintes sont modifiées à l'exécution (feuillages d'automne, variantes d'ennemis,
 biomes « écho »).
 
+## Particle Pack de Kenney — CC0 1.0
+
+Les textures des effets haute définition (`src/assets/vfx/atlas.png` : flammes, fumées,
+étincelles, éclats, traînées, anneaux, cercles magiques, éclairs de bouche) viennent du
+**Particle Pack** de Kenney (www.kenney.nl), domaine public (CC0). Licence :
+`src/assets/vfx/LICENSE-Kenney-ParticlePack.txt`. `scripts/vfx-atlas.py` en assemble 46 dans
+l'atlas, en niveaux de gris, que le jeu teinte.
+
 ## Créé pour Cayenne
 
 L'animation des mains et des armes de Cayenne, l'histoire, les

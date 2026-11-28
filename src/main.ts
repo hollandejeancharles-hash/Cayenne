@@ -7,6 +7,7 @@ import { LANG } from './core/i18n';
 import { Input } from './core/input';
 import { Renderer } from './core/renderer';
 import { Game } from './game/game';
+import { biomeForAct } from './game/world';
 import { UI } from './ui/ui';
 
 async function boot(): Promise<Game> {
@@ -16,6 +17,7 @@ async function boot(): Promise<Game> {
   const ui = new UI(app);
   const canvas = app.querySelector<HTMLCanvasElement>('#game')!;
   const renderer = new Renderer(canvas);
+  renderer.setAtlas(assets.vfx);
   const input = new Input(canvas);
   const audio = new AudioSys();
   const game = new Game(renderer, input, audio, ui, assets);
@@ -33,9 +35,26 @@ async function boot(): Promise<Game> {
 
   let last = performance.now();
   let failed = false;
+  // Si la machine peine avec les effets au maximum (moins de ~40 images par seconde pendant
+  // plusieurs secondes de jeu), on passe une fois pour toutes en effets équilibrés.
+  let slow = 0;
+  let watched = 0;
   const loop = (now: number): void => {
-    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    const raw = (now - last) / 1000;
+    const dt = Math.min(0.05, Math.max(0, raw));
     last = now;
+    if (renderer.quality === 2 && game.state === 'play' && !document.hidden && raw < 0.5) {
+      watched += raw;
+      if (raw > 0.025) slow += raw;
+      if (watched > 6) {
+        if (slow / watched > 0.6) {
+          renderer.quality = 1;
+          game.vfx.density = 0.6;
+          console.info('[post] machine lente : effets équilibrés');
+        }
+        watched = slow = 0;
+      }
+    }
     // Une erreur dans une image ne doit jamais figer le jeu : on la signale et on continue.
     try {
       game.frame(dt);
@@ -54,4 +73,8 @@ async function boot(): Promise<Game> {
 }
 
 // Accès console pour le débogage et les tests automatisés.
-void boot().then((game) => ((window as unknown as { __cayenne: Game }).__cayenne = game));
+void boot().then((game) => {
+  const w = window as unknown as { __cayenne: Game; __biomeForAct: typeof biomeForAct };
+  w.__cayenne = game;
+  w.__biomeForAct = biomeForAct;
+});

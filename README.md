@@ -204,7 +204,23 @@ npm run typecheck
   cumulative (Carapace, Vélocité, Frénésie, Champions…).
 - **36 cartes d'épices** en quatre raretés, et **6 cartes « Arme »**.
 - **Rendu « HD-2D »** : scène pixel art agrandie au pixel près, éclairée en haute résolution
-  (lumières douces, bloom, ombres de nuages, rais de lumière, pluie, neige, pétales).
+  (lumières douces, ombres de nuages, rais de lumière, pluie, neige, pétales), puis un
+  post-traitement WebGL2 (`src/core/post.ts`) :
+  - les lumières fortes surexposent légèrement ce qu'elles touchent ;
+  - bloom sur six niveaux, traînées anamorphiques horizontales, rais de lumière ;
+  - étalonnage propre à chaque terre (ombres et hautes lumières teintées, saturation, contraste),
+    courbe douce des hautes lumières, brume, vignette et grain ;
+  - flou de bascule (« tilt-shift ») en haut et en bas de l'image ;
+  - ondes de choc qui déforment l'image, chaleur qui ondule dans le Désert de Cendre,
+    aberration chromatique et flou radial sur les gros impacts, ralenti froid et désaturé de
+    l'esquive parfaite.
+- **Effets haute définition** (`src/game/vfx.ts`) par-dessus le pixel art, tirés du Particle Pack
+  de Kenney (CC0) : arcs de lame, étincelles étirées, éclairs de bouche, explosions (feu, fumée
+  sombre, anneau, onde), âmes des ennemis vaincus, cercles magiques et colonne de lumière de
+  l'Ultime, éclairs, soins, rayons des gardiens, halo des projectiles, lucioles et braises qui
+  brillent vraiment. Réglage « Effets visuels » : Maximum, Équilibrés (sans traînées, rais ni flou
+  de bascule, moins de particules) ou Légers (l'ancien assemblage Canvas 2D). Une machine qui peine
+  passe d'elle-même en Équilibrés.
 
 ## Structure
 
@@ -222,8 +238,8 @@ src/game/      hero.ts (Cayenne : sprites du corps et armes en main), arsenal.ts
 src/ui/        HUD, bannières, cartes, écrans
 src/assets/    planches de sprites, sprites et portraits de Cayenne, musiques et bruitages
                (voir CREDITS.md)
-scripts/       extraction des assets, sprites et portraits de Cayenne, build en un fichier, test de
-               fumée, planche de sprites
+scripts/       extraction des assets, sprites et portraits de Cayenne, atlas des effets
+               (vfx-atlas.py), build en un fichier, test de fumée, planche de sprites
 art/           planches de dessins : sprites et portraits de Cayenne, portraits des gardiens
 docs/          planche de sprites de Cayenne
 cinematic/     ancienne cinématique vidéo, que le jeu ne joue plus : scènes Remotion (src/),

@@ -1,10 +1,44 @@
 // Rendu « HD-2D » : une scène pixel art basse résolution, agrandie au pixel près,
 // puis éclairée et auréolée en haute résolution (lumières douces, bloom, brume, vignette).
 
-import { ctxOf, makeCanvas, rgba } from './pixel';
+import { VFX_TEX, type VfxTex } from '../game/vfx-atlas';
+import { ctxOf, hexToRgb, makeCanvas, rgba } from './pixel';
+import { Post, type PostFrame } from './post';
 
 const LIGHT_DIV = 2; // la carte de lumière est calculée à demi-résolution logique
 const BLOOM_DIV = 3;
+
+/** Qualité des effets : 2 maximum, 1 équilibrée (sans traînées, rais ni flou de bascule), 0 légère
+ * (l'ancien assemblage Canvas 2D, sans effets haute définition). */
+export type FxQuality = 0 | 1 | 2;
+
+const RGB = new Map<string, [number, number, number]>();
+/** Couleur « #rrggbb » → [r, g, b] de 0 à 1 (mémorisé). */
+export function rgb01(hex: string): [number, number, number] {
+  let c = RGB.get(hex);
+  if (!c) {
+    if (hex.startsWith('#')) {
+      const [r, g, b] = hexToRgb(hex);
+      c = [r / 255, g / 255, b / 255];
+    } else {
+      // « rgb(…) » ou « rgba(…) » : on garde la teinte.
+      const m = hex.match(/[\d.]+/g)?.map(Number) ?? [255, 255, 255];
+      c = [(m[0] ?? 255) / 255, (m[1] ?? 255) / 255, (m[2] ?? 255) / 255];
+    }
+    RGB.set(hex, c);
+  }
+  return c;
+}
+
+/** Réglages neutres d'une image (la partie les ajuste : terre, impacts, ralenti…). */
+export function neutralFrame(): PostFrame {
+  return {
+    hdr: 0.15, glow: 0.55, bloom: 0.85, bloomTint: [1, 1, 1], threshold: 0.85, streak: 0.35, streakTint: [0.7, 0.85, 1.2],
+    rays: 0, rayDir: [0.55, 0.85], tilt: 0.45, heat: 0, ca: 0.0015, zoom: 0, zoomC: [0, 0], focus: 0, flash: [1, 1, 1, 0],
+    lift: [0, 0, 0], gain: [1, 1, 1], sat: 1.05, contrast: 1.04, fogTop: [0, 0, 0, 0], fogBot: [0, 0, 0, 0],
+    vignette: 1, vigCol: [10 / 255, 4 / 255, 20 / 255], grain: 0.018, shocks: [], time: 0,
+  };
+}
 
 export class Renderer {
   canvas: HTMLCanvasElement;
@@ -37,10 +71,46 @@ export class Renderer {
 
   private glowSprites = new Map<string, HTMLCanvasElement>();
 
+  /** Post-traitement WebGL2 (null : navigateur sans WebGL2, ou contexte perdu). */
+  post: Post | null = null;
+  quality: FxQuality = 2;
+  /** Réglages de l'image en cours (remis à jour à chaque image par la partie). */
+  fx: PostFrame = neutralFrame();
+
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.d = canvas.getContext('2d', { alpha: false })!;
+    this.post = Post.create();
     this.resize();
+  }
+
+  /** Le rendu passe par WebGL2 (effets haute définition, bloom, étalonnage…). */
+  get hd(): boolean {
+    return !!this.post && !this.post.lost && this.quality > 0;
+  }
+
+  setAtlas(img: HTMLCanvasElement): void {
+    this.post?.setAtlas(img);
+  }
+
+  /** Effet haute définition : une case de l'atlas en coordonnées monde (taille en pixels du monde),
+   * teinte « #rrggbb », opacité, `add` = 1 additif (lumière), 0 en fondu (fumée). */
+  sprite(tex: VfxTex, wx: number, wy: number, w: number, h: number, rot: number, color: string, alpha: number, add = 1): void {
+    if (!this.post || alpha <= 0.003) return;
+    const sc = this.scale;
+    const x = (wx - this.camX) * sc;
+    const y = (wy - this.camY) * sc;
+    const ext = Math.max(w, h) * sc;
+    if (x < -ext || y < -ext || x > this.W + ext || y > this.H + ext) return;
+    const [r, g, b] = rgb01(color);
+    this.post.sprite(VFX_TEX[tex], x, y, w * sc, h * sc, rot, r, g, b, alpha, add);
+  }
+
+  /** Même chose en pixels écran (effets qui ne suivent pas le monde : poussières, lucioles). */
+  spriteScreen(tex: VfxTex, x: number, y: number, w: number, h: number, rot: number, color: string, alpha: number, add = 1): void {
+    if (!this.post || alpha <= 0.003) return;
+    const [r, g, b] = rgb01(color);
+    this.post.sprite(VFX_TEX[tex], x, y, w, h, rot, r, g, b, alpha, add);
   }
 
   resize(): boolean {
@@ -153,6 +223,21 @@ export class Renderer {
     const { d, scale } = this;
     const fx = Math.round((this.camX - this.ox) * scale);
     const fy = Math.round((this.camY - this.oy) * scale);
+    if (this.hd && this.post) {
+      try {
+        this.post.resize(this.W, this.H);
+        this.post.render(this.sceneC, this.lightC, this.glowC, { scale, lightDiv: LIGHT_DIV, fracX: fx, fracY: fy }, this.fx);
+        d.setTransform(1, 0, 0, 1, 0, 0);
+        d.globalAlpha = 1;
+        d.globalCompositeOperation = 'copy';
+        d.drawImage(this.post.canvas, 0, 0);
+        d.globalCompositeOperation = 'source-over';
+        return;
+      } catch (err) {
+        console.error('[post] échec du rendu WebGL2, retour au Canvas 2D', err);
+        this.post = null;
+      }
+    }
     const sw = this.sceneC.width * scale;
     const sh = this.sceneC.height * scale;
     d.setTransform(1, 0, 0, 1, 0, 0);
@@ -181,8 +266,9 @@ export class Renderer {
     d.globalCompositeOperation = 'source-over';
   }
 
-  /** Brume d'horizon + vignette, par-dessus tout le reste. */
+  /** Brume d'horizon + vignette, par-dessus tout le reste (en WebGL2, la passe finale s'en charge). */
   finish(fog: string): void {
+    if (this.hd) return;
     const { d, W, H } = this;
     d.setTransform(1, 0, 0, 1, 0, 0);
     d.globalCompositeOperation = 'source-over';

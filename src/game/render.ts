@@ -663,6 +663,8 @@ export function renderGame(g: Game): void {
     r.light(ri.x, ri.y, rad * 2, ri.color, 0.5 * (1 - k));
   }
 
+  if (r.hd) drawHd(g);
+  g.vfx.look(r, b.id, b.fog, g.clock, r.quality);
   r.compose();
 
   // ── Passe haute résolution ──
@@ -737,6 +739,11 @@ export function renderGame(g: Game): void {
       d.moveTo(x, y);
       d.lineTo(x - sc * 1.6, y + sc * 9);
       d.stroke();
+    } else if (r.hd) {
+      // Lucioles, braises et poussières : de vraies petites lumières, prises dans le bloom.
+      const al = Math.max(0, alpha);
+      r.spriteScreen('glow', x, y, size * 4.5, size * 4.5, 0, b.mote, al * 0.55);
+      r.spriteScreen(kind === 'ember' ? 'glow' : 'flare', x, y, size * 2.2, size * 2.2, 0, '#ffffff', al * 0.8);
     } else {
       d.globalCompositeOperation = 'lighter';
       d.globalAlpha = Math.max(0, alpha) * 0.9;
@@ -881,6 +888,15 @@ function drawDecor(g: Game, d: Decor): void {
     const fl = 0.86 + 0.14 * Math.sin(g.clock * 9 + d.x);
     r.light(d.x, d.y + d.light.dy, d.light.r, d.light.color, d.light.i * fl);
     r.glow(d.x, d.y + d.light.dy, d.light.r * 0.3, d.light.color, 0.55 * fl);
+    if (r.hd) {
+      r.sprite('glow', d.x, d.y + d.light.dy, d.light.r * 0.9, d.light.r * 0.9, 0, d.light.color, 0.22 * fl);
+      r.sprite('flare', d.x, d.y + d.light.dy, d.light.r * 0.5, d.light.r * 0.5, 0, '#ffffff', 0.35 * fl * d.light.i);
+    }
+  }
+  if (d.kind === Kind.Fire && r.hd) {
+    const t = g.clock * 3 + d.x;
+    r.sprite('glow', d.x, d.y - 12, 44, 44, 0, '#ff7a2a', 0.35 + 0.08 * Math.sin(t * 3));
+    r.sprite(Math.sin(t) > 0 ? 'flameA' : 'flameB', d.x, d.y - 16, 12, 16, Math.sin(t * 1.7) * 0.15, '#ffb050', 0.55);
   }
 }
 
@@ -1080,4 +1096,96 @@ function drawSlash(g: Game, sl: Slash): void {
     r.glow(cx + Math.cos(a) * R * 0.96, cy + Math.sin(a) * R * 0.96, 7, '#ffffff', 0.9);
   }
   r.light(cx + Math.cos(sl.a) * R * 0.6, cy + Math.sin(sl.a) * R * 0.6, R * 2.4, sl.color, 0.5 * fade);
+}
+
+/** Effets haute définition tenus image par image : projectiles, rayons, ondes, menaces, soins,
+ * portails, aura des gardiens et de Cayenne ; puis les particules de `g.vfx`. */
+function drawHd(g: Game): void {
+  const r = g.r;
+  const t = g.clock;
+  // Projectiles : un halo discret et un cœur net ; jamais au point de noyer une salve dans le blanc.
+  for (const q of g.bullets) {
+    const sp = Math.hypot(q.vx, q.vy) || 1;
+    const ang = Math.atan2(q.vy, q.vx) + Math.PI / 2;
+    const col = q.shot.color;
+    if (q.fam === 'bolt') {
+      r.sprite('trace', q.x - (q.vx / sp) * 3, q.y - (q.vy / sp) * 3, 5, 22, ang, col, 0.55);
+      r.sprite('glow', q.x, q.y, 12, 12, 0, col, 0.22);
+    } else if (q.fam === 'mine') {
+      const blink = Math.floor(t * (q.hold !== undefined && q.hold < 0.35 ? 22 : 8)) % 2 === 0;
+      r.sprite('glow', q.x, q.y, 16, 16, 0, col, blink ? 0.35 : 0.15);
+      r.sprite('starB', q.x, q.y, 12, 12, t * 3, col, blink ? 0.5 : 0.15);
+    } else if (q.fam === 'big') {
+      const pulse = 0.85 + 0.15 * Math.sin(t * 9 + q.x);
+      r.sprite('glow', q.x, q.y, 30 * pulse, 30 * pulse, 0, col, 0.28);
+      r.sprite('halo', q.x, q.y, 20, 20, t * 2, col, 0.3);
+    } else if (q.fam) {
+      r.sprite('glow', q.x, q.y, 14, 14, 0, col, 0.22);
+    } else if (q.kind === 'shot') {
+      r.sprite('trace', q.x - (q.vx / sp) * 6, q.y - (q.vy / sp) * 6, 5, 26, ang, '#ffb347', 0.7);
+      r.sprite('glow', q.x, q.y, 10, 10, 0, '#ff9a3a', 0.3);
+    } else if (q.kind === 'pellet') {
+      r.sprite('trace', q.x - (q.vx / sp) * 3, q.y - (q.vy / sp) * 3, 5, 14, ang, '#ffc457', 0.65);
+    } else if (q.kind === 'kunai') {
+      r.sprite('traceB', q.x - (q.vx / sp) * 10, q.y - (q.vy / sp) * 10, 4, 30, ang, '#c8d8ff', 0.35);
+    } else if (q.kind === 'ember') {
+      r.sprite('flameA', q.x - (q.vx / sp) * 3, q.y - (q.vy / sp) * 3, 10, 18, ang + Math.PI, '#ffb050', 0.75);
+      r.sprite('glow', q.x, q.y, 20, 20, 0, '#ff7a2a', 0.35);
+    } else {
+      r.sprite('glow', q.x, q.y, 12, 12, 0, col, 0.25);
+    }
+  }
+  for (const be of g.beams) {
+    const ex = be.x + Math.cos(be.a) * be.len;
+    const ey = be.y + Math.sin(be.a) * be.len;
+    const mx = (be.x + ex) / 2;
+    const my = (be.y + ey) / 2;
+    const rot = be.a + Math.PI / 2;
+    if (be.warn > 0) {
+      r.sprite('traceB', mx, my, be.w * 3, be.len / 0.44, rot, '#ff5a7a', 0.18 + 0.12 * Math.sin(t * 30));
+      continue;
+    }
+    const k = 1 - be.t / be.dur;
+    r.sprite('traceB', mx, my, be.w * 14 * k, be.len / 0.42, rot, '#ff3b5c', 0.8 * k);
+    r.sprite('traceB', mx, my, be.w * 5 * k, be.len / 0.44, rot, '#ffffff', 0.9 * k);
+    r.sprite('arc', mx, my, be.len * 1.05, be.w * 6, be.a, '#ffb0c0', 0.5 * k * (0.6 + 0.4 * Math.sin(t * 40)));
+    r.sprite('starBig', be.x, be.y, 34 * k + 10, 34 * k + 10, t * 5, '#ffd0d8', 0.8 * k);
+    r.sprite('flash', ex, ey, 26 * k + 8, 26 * k + 8, -t * 4, '#ff8a9a', 0.7 * k);
+  }
+  for (const w of g.shocks) {
+    const fade = Math.min(1, (w.max - w.r) / 24);
+    r.sprite('ringThick', w.x, w.y, w.r * 2.25, w.r * 1.8, 0, '#ff5a7a', 0.55 * fade);
+    g.vfx.ripple(w.x, w.y, w.r * 1.05, 0.45 * fade);
+  }
+  for (const e of g.enemies) {
+    if (e.dead) continue;
+    if (e.tele && e.def.shot) {
+      const cy = e.y - 8 * e.scale - e.z;
+      r.sprite('flare', e.x, cy, 10 + 26 * e.tele.p, 10 + 26 * e.tele.p, t * 4, e.def.shot.color, 0.5 + 0.4 * e.tele.p);
+    }
+    if (e.boss && g.bossFury) {
+      const beat = 0.5 + 0.5 * Math.sin(t * 7);
+      r.sprite('halo', e.x, e.y - 12, 70 + 14 * beat, 70 + 14 * beat, t, '#ff3b5c', 0.25 + 0.15 * beat);
+    }
+  }
+  for (const h of g.pickups) r.sprite('glow', h.x, h.y + 2, 26, 26, 0, '#ff5a7a', 0.4 + 0.15 * Math.sin(t * 5 + h.x));
+  for (const po of g.portals) {
+    const k = Math.min(1, po.t / Math.max(0.01, po.dur));
+    const col = po.boss ? '#ff3b5c' : '#b06bff';
+    r.sprite('twirlA', po.x, po.y - 2, po.r * 3.2, po.r * 1.6, t * 6, col, 0.6 * (1 - k * 0.5));
+    r.sprite('glow', po.x, po.y - 4, po.r * 4, po.r * 4, 0, col, 0.35);
+  }
+  const p = g.player;
+  if (!p.dead && g.state !== 'title') {
+    if (p.ultT > 0) {
+      const pulse = 0.8 + 0.2 * Math.sin(t * 14);
+      r.sprite('magicA', p.x, p.y, 60, 32, t * 1.8, '#ff9a4a', 0.32 * pulse);
+      r.sprite('ringSoft', p.x, p.y, 44 * pulse, 22 * pulse, 0, '#ff7a2a', 0.35);
+    } else if (p.ult >= 100 && g.state === 'play') {
+      r.sprite('halo', p.x, p.y - 9, 30, 30, t * 2, '#ffc857', 0.25 + 0.15 * Math.sin(t * 6));
+    }
+    if (p.adr >= 3) r.sprite('ringSoft', p.x, p.y, 26 + p.adr * 3, 12 + p.adr * 1.5, 0, '#7dffd8', 0.12 * p.adr * (0.7 + 0.3 * Math.sin(t * 5)));
+    if (g.muzzle.t > 0) r.sprite('glow', g.muzzle.x, g.muzzle.y, 40, 40, 0, '#ffb347', 0.5);
+  }
+  g.vfx.draw(r);
 }

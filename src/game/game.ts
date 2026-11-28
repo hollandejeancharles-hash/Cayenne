@@ -21,6 +21,7 @@ import { renderGame } from './render';
 import { echo, opening, pickTalk, type Cine, type Line, type Scene } from './story';
 import { guardianUrl } from './portrait';
 import { rollChoices, type UpgradeDef } from './upgrades';
+import { Vfx } from './vfx';
 import { biomeForAct, Kind, LEAVES, World, type Decor } from './world';
 
 export interface Player extends HeroState {
@@ -325,6 +326,8 @@ export class Game {
   enemies: Enemy[] = [];
   bullets: Bullet[] = [];
   parts: Particle[] = [];
+  /** Effets haute définition (particules de l'atlas, impulsions de l'image). */
+  vfx = new Vfx();
   texts: FloatText[] = [];
   slashes: Slash[] = [];
   rings: Ring[] = [];
@@ -354,7 +357,7 @@ export class Game {
   /** Éclair de bouche du dernier coup de feu. */
   muzzle = { x: 0, y: 0, t: 0 };
   boss: Enemy | null = null;
-  private bossFury = false;
+  bossFury = false;
   /** Phase du gardien en scène (1 à 3). */
   bossPhase = 1;
   /** Le gardien en scène est entré en fureur (mi-combat). */
@@ -461,6 +464,8 @@ export class Game {
     this.settings = s;
     this.audio.setVolumes(s.music, s.sfx, s.ambience);
     this.input.rumbleScale = s.rumble;
+    this.r.quality = s.fx;
+    this.vfx.density = s.fx >= 2 ? 1 : 0.6;
   }
 
   /** Met en main les armes du joueur : le dessin suit, le chargeur prend sa nouvelle taille
@@ -489,6 +494,7 @@ export class Game {
   }
 
   private clearField(): void {
+    this.vfx.clear();
     this.enemies = [];
     this.bullets = [];
     this.parts = [];
@@ -659,6 +665,8 @@ export class Game {
       this.ui.screen('play');
       this.ring(p.x, p.y - 6, 4, 46, '#ffc857', 0.45);
       this.fx('circle_spark', p.x, p.y - 8, { fps: 14, glow: true });
+      this.vfx.sparkle(p.x, p.y - 8, '#ffd860', 12);
+      this.vfx.groundRing(p.x, p.y, 26, '#ffd860', 0.5);
       if (this.director.isBossWave()) this.nextAct();
       else {
         this.audio.music(this.world.biome.music);
@@ -1185,6 +1193,7 @@ export class Game {
 
   /** Image d'impact : éclair blanc, arrêt bref, coup de zoom. */
   impact(strength: number): void {
+    this.vfx.pulse({ flash: 0.16 * strength, ca: 0.007 * strength, zoom: 0.32 * strength, x: this.player.x, y: this.player.y - 8 });
     this.ui.flash('impact');
     this.zoomPunch = Math.max(this.zoomPunch, 0.14 * strength);
     this.shake(9 * strength);
@@ -1285,6 +1294,7 @@ export class Game {
     const amb = st === 'play' || st === 'cards' || st === 'pause' || st === 'talk';
     this.audio.ambience(amb ? this.world.biome.id : null, st !== 'play');
     if (st === 'play') this.audio.ambientTick(rdt);
+    this.vfx.tick(rdt);
     this.zoomPunch *= Math.exp(-7 * rdt);
     this.gray += (this.grayGoal - this.gray) * (1 - Math.exp(-this.grayRate * rdt));
     this.ui.view(this.zoom + this.zoomPunch, this.gray);
@@ -1473,6 +1483,7 @@ export class Game {
       this.setView(p.dashX, p.dashY);
       this.audio.sfx('dash');
       this.fx('smoke', p.x, p.y - 4, { fps: 18, scale: 0.6 });
+      this.vfx.dash(p.x, p.y - 6, Math.atan2(p.dashY, p.dashX), '#4dffa0');
     }
 
     p.dashing = p.dashT > 0;
@@ -1633,6 +1644,7 @@ export class Game {
     const color = W.color[j];
     const dur = p.swingT * 1.5;
     this.slashes.push({ x: 0, y: 0, follow: true, a: p.aim, r: range, half, t: dur * 0.3, dur, dir, color });
+    this.vfx.slash(p, p.aim, range, dir, color, third);
     // La lame arrache quelques étincelles, projetées dans le sens du geste.
     for (let i = 0; i < (third ? 6 : 3); i++) {
       const a = p.aim + dir * half * this.rng.range(-0.2, 1);
@@ -1849,6 +1861,7 @@ export class Game {
     this.impact(0.6);
     this.ring(p.x, p.y - 8, 6, 96, '#ffc857', 0.6);
     this.ring(p.x, p.y - 8, 4, 64, '#ff3b5c', 0.5);
+    this.vfx.ultimate(p.x, p.y - 2, '#ff8a3a');
     for (const b of this.bullets) {
       if (b.friendly || Math.hypot(b.x - p.x, b.y - p.y) > 150) continue;
       b.life = 0;
@@ -1872,11 +1885,13 @@ export class Game {
       p.ultNova = 0.55;
       this.ring(p.x, p.y - 4, 8, 58, '#ff9a4a', 0.3);
       this.wave(p.x, p.y, 6, 60, 'rgba(255,154,74,0.7)', 0.32);
+      this.vfx.groundRing(p.x, p.y, 28, '#ff9a4a', 0.4);
       this.sparks(p.x, p.y - 6, 0, Math.PI, 10, 170, '#ffc857');
       this.areaDamage(p.x, p.y, 58, this.playerDamage() * 1.1, 150, '#ffd0a0');
       this.input.rumble(0.35, 0.3, 120);
     }
     if (this.rng.chance(dt * 30)) this.spark(p.x + this.rng.range(-10, 10), p.y - this.rng.range(0, 20), this.rng.chance(0.5) ? '#ff7a2a' : '#ffc857', -50);
+    this.vfx.ultAura(p.x, p.y, '#ff6a2a', dt);
     if (p.ultT <= 0) {
       p.ultT = 0;
       // La déflagration finale.
@@ -1885,6 +1900,7 @@ export class Game {
       this.ring(p.x, p.y - 6, 10, rad, '#ffc857', 0.6);
       this.ring(p.x, p.y - 6, 6, rad * 0.7, '#ff3b5c', 0.5);
       this.wave(p.x, p.y, 10, rad, 'rgba(255,200,87,0.9)', 0.5);
+      this.vfx.groundRing(p.x, p.y, rad * 0.55, '#ffc857', 0.7);
       for (let i = 0; i < 6; i++) this.fx('smoke', p.x + this.rng.range(-40, 40), p.y - 8 + this.rng.range(-26, 18), { fps: 12 + i, scale: 1.2 });
       this.areaDamage(p.x, p.y, rad, this.playerDamage() * 5, 320, '#ffe9a8');
       this.impact(1);
@@ -1935,6 +1951,8 @@ export class Game {
     this.input.rumble(0.1, 0.55, 110);
     this.ring(p.x, p.y - 8, 6, 26, '#7dffd8', 0.28);
     this.sparks(p.x, p.y - 8, Math.atan2(p.y - y, p.x - x), 1.2, 6, 150, '#c8fff0');
+    this.vfx.perfect(p.x, p.y - 8);
+    this.vfx.focusT = 0.5;
     this.audio.sfx('dodge');
   }
 
@@ -1962,6 +1980,7 @@ export class Game {
       if (this.rng.chance(0.16)) this.dropHeart(d.x, d.y);
     } else if (d.kind === Kind.Chest) {
       this.fx('circle_spark', d.x, d.y - 8, { fps: 12, glow: true });
+      this.vfx.sparkle(d.x, d.y - 8, '#ffd860', 14);
       this.ring(d.x, d.y - 6, 4, 36, '#ffc857', 0.5);
       this.audio.sfx('chest');
       this.dropHeart(d.x, d.y);
@@ -2038,6 +2057,7 @@ export class Game {
     this.sparks(ox + ca * 3, oy + sa * 3, a, blast ? 0.7 : 0.4, blast ? 8 : 3, blast ? 240 : 200, '#ffe08a');
     if (blast) this.dust(ox + ca * 4, oy + 6, 4, ca * 60, sa * 40, '#d8d0c0');
     this.muzzle = { x: ox + ca * 3, y: oy + sa * 3, t: blast ? 0.08 : 0.05 };
+    this.vfx.muzzle(ox + ca * 3, oy + sa * 3, a, '#ff9a3a', blast);
     this.audio.sfx(blast ? 'blast' : 'gun');
     if (play) this.input.rumble(blast ? 0.55 : 0, blast ? 0.35 : 0.12, blast ? 90 : 30);
   }
@@ -2087,6 +2107,8 @@ export class Game {
         if (t) {
           p.boltT = 3.4 - 0.6 * storm;
           this.fx('thunder', t.x, t.y - 16, { fps: 16, glow: true });
+          this.vfx.bolt(t.x + this.rng.range(-10, 10), t.y - 130, t.x, t.y - 6, '#ffe14a');
+          this.vfx.explode(t.x, t.y - 4, 12, '#ffe14a', '#ffffff');
           this.audio.sfx('zap');
           this.areaDamage(t.x, t.y, 22, this.playerDamage() * 1.6, 60, '#ffe14a');
         }
@@ -2134,6 +2156,7 @@ export class Game {
         h.t = 0;
         this.heal(12 + 4 * this.lvl('shiso'));
         this.sparks(p.x, p.y - 10, -Math.PI / 2, 1.3, 7, 110, '#ff8aa8');
+        this.vfx.sparkle(p.x, p.y - 10, '#ff8aa8', 6);
         this.wave(p.x, p.y, 3, 17, 'rgba(125,255,154,0.85)', 0.32);
       }
     }
@@ -2196,6 +2219,7 @@ export class Game {
       if (o.a !== undefined) this.sparks(e.x, e.y - 6 - e.z, o.a, 0.85, crit ? 9 : 5, crit ? 210 : 160, tint);
       else this.burst(e.x, e.y - 6 - e.z, tint, crit ? 7 : 3, 70);
       if (crit) this.wave(e.x, e.y, 3, e.r * 2.4, '#ffd23f', 0.22);
+      this.vfx.impact(e.x, e.y - 6 - e.z, o.a ?? this.rng.angle(), crit ? '#ffd23f' : o.color && o.color.startsWith('#') ? o.color : '#ffd0a0', crit, armored);
       this.sfxAt(armored ? 'parry' : crit ? 'crit' : 'hit', e.x);
       if (o.melee) this.fx(crit ? 'spark' : 'cut', e.x, e.y - 7 - e.z, { fps: 22, glow: true, scale: crit ? 1 : 0.8 });
     }
@@ -2226,6 +2250,7 @@ export class Game {
       this.beams = [];
       this.ring(e.x, e.y - 12, 10, 120, '#ff3b5c', 0.6);
       this.wave(e.x, e.y, 10, 130, 'rgba(255,59,92,0.8)', 0.5);
+      this.vfx.bossPhase(e.x, e.y, '#ff3b5c');
       this.shake(8);
       this.stop(0.14);
       this.audio.sfx('boss');
@@ -2249,6 +2274,7 @@ export class Game {
     }
     if (pts.length > 2) {
       this.bolts.push({ pts, t: 0.16 });
+      for (let i = 2; i < pts.length; i += 2) this.vfx.bolt(pts[i - 2], pts[i - 1], pts[i], pts[i + 1], '#ffe14a');
       this.audio.sfx('zap');
     }
   }
@@ -2290,6 +2316,7 @@ export class Game {
     this.wave(e.x, e.y, e.r * 0.6, e.r * (e.boss ? 5 : 2.8), 'rgba(255,255,255,0.75)', e.boss ? 0.5 : 0.24);
     this.dust(e.x, e.y, e.boss ? 14 : 4);
     this.fx('smoke', e.x, e.y - 7 * e.scale - e.z, { fps: 14, scale: e.boss ? 2.4 : e.scale });
+    if (!e.boss) this.vfx.kill(e.x, e.y - 7 * e.scale - e.z, e.def.light ?? cols[Math.min(1, cols.length - 1)] ?? '#ffffff', e.elite);
     if (!silent) {
       this.sfxAt('kill', e.x);
       this.stop(0.03);
@@ -2319,6 +2346,7 @@ export class Game {
       this.stop(0.12);
       this.audio.sfx('boom');
       this.ring(e.x, e.y - 8, 6, 90, '#ffc857', 0.7);
+      this.vfx.bossDeath(e.x, e.y, '#ffc857');
       for (let i = 0; i < 4; i++) this.fx('smoke', e.x + this.rng.range(-20, 20), e.y - 12 + this.rng.range(-16, 10), { fps: 10 + i * 2, scale: 1.4 });
       // Il ne tombe pas d'un coup : une salve d'éclats le secoue encore, de plus en plus large.
       const bx = e.x;
@@ -2333,6 +2361,7 @@ export class Game {
             this.debris(ox, oy, by + 2, cols, 8, 150);
             this.wave(bx, by, 6, 40 + i * 18, 'rgba(255,200,87,0.8)', 0.4);
             this.fx('smoke', ox, oy, { fps: 14, scale: 1.2 });
+            this.vfx.explode(ox, oy, 16 + i * 3, i % 2 ? '#ffc857' : '#ff7a4a');
             this.shake(4);
           },
         });
@@ -2398,6 +2427,7 @@ export class Game {
     this.charge(ULT.hurt);
     this.input.rumble(0.8, 0.5, 220);
     this.ui.flash('hurt');
+    this.vfx.hurt(p.x, p.y);
     this.audio.sfx('hurt');
     const nails = this.lvl('girofle');
     if (nails) {
@@ -2426,6 +2456,7 @@ export class Game {
     if (!quiet) {
       this.audio.sfx('heal');
       this.ui.flash('heal');
+      this.vfx.heal(p.x, p.y);
     }
   }
 
@@ -2516,6 +2547,7 @@ export class Game {
         if (e.spawnT <= 0) {
           const col = e.boss ? '#ff3b5c' : '#c06bff';
           this.fx('circle_white', e.x, e.y - 6, { fps: 16, scale: e.boss ? 2 : 1, tint: col, glow: true });
+          this.vfx.burst(e.x, e.y - 6, e.boss ? 34 : 14, col.startsWith('#') ? col : '#c06bff', 'starC', 0.3);
           // Il jaillit du portail : gerbe vers le haut, souffle au sol.
           this.sparks(e.x, e.y - 4, -Math.PI / 2, 1.1, e.boss ? 16 : 5, e.boss ? 220 : 130, col);
           this.wave(e.x, e.y, e.r * 0.5, e.r * (e.boss ? 4 : 2.4), col, e.boss ? 0.5 : 0.28);
@@ -2709,6 +2741,8 @@ export class Game {
   /** Effets des épices sur une balle qui touche : flammes (Piment Oiseau), ricochet (Baie de Timut). */
   private gunHit(b: Bullet, e: Enemy): void {
     this.burst(b.x, b.y, '#ffc857', 2, 50);
+    this.vfx.burst(b.x, b.y, 8, '#ffb347', 'flash', 0.1);
+    this.vfx.sparks(b.x, b.y, Math.atan2(b.vy, b.vx), 0.7, 3, 160, '#ffb347', '#fff6c8', 0.8);
     const fire = this.lvl('oiseau');
     if (fire && !e.dead) {
       e.burn = Math.max(e.burn, 2);
@@ -2737,6 +2771,7 @@ export class Game {
       const inside = Math.hypot(p.x - h.x, p.y - h.y) < h.r + 3;
       if (was < h.warn && h.t >= h.warn) {
         if (inside) this.hurtPlayer(h.dmg, h.x, h.y);
+        this.vfx.explode(h.x, h.y - 2, Math.max(12, h.r * 0.75), h.color.startsWith('#') ? h.color : '#ff7a4a');
         if (h.fx) this.fx(h.fx, h.x, h.y - 10, { fps: 16, glow: true });
         else {
           this.ring(h.x, h.y, 4, h.r, h.color, 0.25);
@@ -2807,6 +2842,7 @@ export class Game {
   // ── Effets ────────────────────────────────────────────────────────────────
 
   private updateFx(dt: number): void {
+    this.vfx.update(dt);
     for (const q of this.parts) {
       q.life -= dt;
       q.vy += q.grav * dt;
@@ -2980,6 +3016,7 @@ export class Game {
   }
 
   explodeFx(x: number, y: number, r: number, color: string): void {
+    this.vfx.explode(x, y, r, color.startsWith('#') ? color : '#ff9a4a');
     this.ring(x, y, 4, r, color, 0.3);
     this.burst(x, y, color, 16, 130);
     this.burst(x, y, '#fff1b8', 6, 60);
