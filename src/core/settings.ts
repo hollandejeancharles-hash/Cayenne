@@ -21,13 +21,21 @@ export interface Settings {
 }
 
 const KEY = 'cayenne.settings.v1';
+/** Révision des réglages enregistrés : à la 2, l'ambiance est redescendue à son niveau discret. */
+const REV = 2;
 
-export const DEFAULTS: Settings = { music: 0.8, sfx: 0.9, ambience: 0.8, shake: 1, hitstop: true, aim: true, rumble: 1, numbers: true, density: 1 };
+/** Les sons d'ambiance restent un fond discret : 12 % par défaut. */
+export const DEFAULTS: Settings = { music: 0.8, sfx: 0.9, ambience: 0.12, shake: 1, hitstop: true, aim: true, rumble: 1, numbers: true, density: 1 };
 
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+    if (raw) {
+      const { rev, ...saved } = JSON.parse(raw) as Partial<Settings> & { rev?: number };
+      // Réglages d'avant la révision 2 : l'ambiance y valait 80 %, bien trop fort.
+      if ((rev ?? 1) < REV) saved.ambience = DEFAULTS.ambience;
+      return { ...DEFAULTS, ...saved };
+    }
   } catch {
     /* stockage indisponible : réglages par défaut */
   }
@@ -36,7 +44,7 @@ export function loadSettings(): Settings {
 
 export function saveSettings(s: Settings): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    localStorage.setItem(KEY, JSON.stringify({ ...s, rev: REV }));
   } catch {
     /* stockage indisponible : les réglages valent pour cette session */
   }

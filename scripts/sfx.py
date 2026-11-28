@@ -149,16 +149,41 @@ def hit(v):
     return norm(fade(click * 0.6 + body * 0.9 + crunch * 0.7, 0.0005), 0.9)
 
 
+def sat(x, drive):
+    """Saturation douce : arrondit les crêtes et ajoute des harmoniques (un coup qui claque)."""
+    return np.tanh(x * drive) / np.tanh(drive)
+
+
+def drop(f0, f1, t, tau):
+    """Phase d'une frappe dont la hauteur tombe vite de f0 vers f1 (constante de temps `tau`)."""
+    return TAU * np.cumsum(f1 + (f0 - f1) * np.exp(-t / tau)) / SR
+
+
+def room(x, rt=0.28, mix=0.18, damp=3500):
+    """Une petite pièce autour du son : une queue courte et sombre, sans écho distinct."""
+    m = int(rt * 1.5 * SR)
+    t = np.arange(m) / SR
+    ir = lowpass(RNG.standard_normal(m), damp, 1) * np.exp(-6.9 * t / rt) * (t > 0.006)
+    ir /= np.sqrt((ir**2).sum())
+    n = len(x) + m
+    wet = np.fft.irfft(np.fft.rfft(x, n) * np.fft.rfft(ir, n), n)[: len(x)]
+    return x + wet * mix
+
+
 def crit(v):
-    """Coup critique : le coup, plus un éclat métallique qui sonne et une onde grave."""
-    d = 0.6
+    """Coup critique : un claquement sec, la lame qui mord (un souffle qui retombe aussitôt), un
+    impact plein dans les médiums, saturé, et un grave qui pèse. Aucune note qui sonne : il doit
+    frapper plus fort qu'un coup normal sans siffler, même répété dix fois de suite."""
+    d = 0.4
     t = t_(d)
-    h = np.zeros(len(t))
-    base = hit(v)
-    h[: len(base)] += base
-    shine = metal(2400 + 150 * v, d, (1.0, 1.62, 2.71, 4.1), 0.25) * 0.35
-    sub = thump(90, 40, d, 0.18) * 0.6
-    return norm(fade(h + shine + sub, 0.0005), 0.92)
+    snap = bandpass(noise(d), 1800, 8000) * expd(t, 0.0035)
+    bite = moving_band(noise(d), 5200 - 500 * v, 1500, 0.7, 14) * expd(t, 0.035) * np.clip(t / 0.002, 0, 1)
+    body = sat(np.sin(drop(300 + 40 * v, 85, t, 0.018)) * expd(t, 0.075), 2.2)
+    meat = sat(bandpass(noise(d), 200, 1300) * expd(t, 0.028) * 3, 1.5)
+    sub = np.sin(drop(90, 46, t, 0.05)) * expd(t, 0.14) * np.clip(t / 0.004, 0, 1)
+    x = snap * 0.55 + bite * 0.5 + body * 0.75 + meat * 0.45 + sub * 0.6
+    x = sat(norm(x, 1.0) * 1.3, 1.2)
+    return norm(fade(room(x), 0.0005, 0.04), 0.92)
 
 
 def kill(v):

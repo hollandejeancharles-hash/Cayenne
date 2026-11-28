@@ -931,7 +931,7 @@ export class UI {
       input.type = 'range';
       input.min = '0';
       input.max = '100';
-      input.step = '10';
+      input.step = '1';
       input.value = String(Math.round(s[key] * 100));
       out.textContent = input.value + ' %';
       input.addEventListener('input', () => {
@@ -1023,7 +1023,7 @@ export class UI {
     const dir = inp.nav(true);
     if (dir) {
       if (cur instanceof HTMLInputElement && (dir === 'left' || dir === 'right')) {
-        const v = Math.max(0, Math.min(100, Number(cur.value) + (dir === 'right' ? 10 : -10)));
+        const v = Math.max(0, Math.min(100, Number(cur.value) + (dir === 'right' ? 5 : -5)));
         if (String(v) !== cur.value) {
           cur.value = String(v);
           cur.dispatchEvent(new Event('input'));
