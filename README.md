@@ -14,13 +14,13 @@ saveurs. Puis vint **la Fadeur** : une brume sans goût, affamée de tout ce qui
 des esprits des yōkai, et des gardiens ses chiens. Du Jardin, il ne resta qu'une graine de
 piment ; il en naquit un garçon aux yeux de braise. Une vague vaincue, une épice rendue.
 
-La première partie s'ouvre sur une **cinématique d'histoire** d'environ une minute, composée en
-motion design avec [Remotion](https://www.remotion.dev/) (dossier `cinematic/`) et jouée en
-vidéo : `Entrée`, clic ou toucher pour sauter à la scène suivante, `Échap` pour passer ; bouton
-« Histoire » de l'écran titre pour la revoir. La vidéo est muette : le jeu joue la musique et
-les bruitages par-dessus. Si elle ne peut pas être lue, un prologue animé par le moteur du jeu
-prend le relais. En jeu, chaque terre rappelle ce qu'elle a perdu, et un interlude explique
-pourquoi le monde recommence après le Néant.
+La première partie s'ouvre sur une **cinématique d'histoire** d'environ une minute, jouée par
+le moteur du jeu lui-même à la manière d'une console de poche : plans qui glissent, boîte de
+texte, transitions en mosaïque ou à l'iris, bulles d'émotion, arrêts sur image, générique en
+pleine course. Aucun portrait : tout passe par les sprites. `Entrée`, clic ou toucher pour
+avancer, `Échap` pour passer ; bouton « Histoire » de l'écran titre pour la revoir. En jeu,
+chaque terre rappelle ce qu'elle a perdu, et un interlude explique pourquoi le monde
+recommence après le Néant.
 
 Les **dialogues** se jouent face à face, comme dans Hades : le portrait illustré de Cayenne à
 gauche (douze expressions, dans `src/assets/portraits/`), celui du gardien à droite, celui qui
@@ -58,12 +58,12 @@ npm run build:single  # + dist/cayenne.html : le jeu entier dans un seul fichier
 npm test              # test de fumée dans Chromium sans écran (Playwright requis)
 npm run sheet         # régénère docs/cayenne-sprites.png (après un build)
 
-# Cinématique (projet Remotion séparé, avec ses propres dépendances)
+# Ancienne cinématique vidéo (projet Remotion séparé ; le jeu ne la joue plus)
 node scripts/cinematic-assets.cjs        # décors et sprites relevés dans le jeu (après un build)
 cd cinematic && npm install
 npm run studio        # aperçu interactif
 npm run stills -- 150 990 1300           # images fixes de contrôle dans out/
-npm run render        # rendu puis compression vers src/assets/video/intro.mp4 (ffmpeg requis)
+npm run render        # rendu puis compression vers cinematic/out/intro.mp4 (ffmpeg requis)
 npm run typecheck
 ```
 
@@ -88,11 +88,12 @@ npm run typecheck
   deux pistolets à braises à distance. Tir maintenu, un canon après l'autre, chargeur de douze
   balles qui se regarnit seul ; chaque balle part de la bouche du pistolet qui tire. Trois
   épices les améliorent (chargeurs, balles ardentes, ricochet).
-- **Une histoire** : prologue animé, générique de début, mémoire des huit terres, dialogues à
-  portraits avec les neuf gardiens et interlude de l'Écho (`src/game/story.ts`,
-  `src/game/portrait.ts`).
+- **Une histoire** : prologue et générique de début joués par le moteur, mémoire des huit
+  terres, dialogues à portraits avec les neuf gardiens et interlude de l'Écho
+  (`src/game/story.ts`, `src/game/portrait.ts`).
 - **Mise en scène** : caméra qui zoome et cadre (entrée d'un gardien, sa chute, mort de
-  Cayenne, plans du prologue), bandes noires, image d'impact, lignes de vitesse — et la
+  Cayenne, plans du prologue), bandes noires, image d'impact, lignes de vitesse, transitions
+  en mosaïque, à l'iris ou à l'éclair, bulles d'émotion, arrêts sur image avec carton — et la
   couleur du monde, que la Fadeur délave à l'approche d'un gardien et qui revient d'un coup
   quand il est délivré.
 - **Monde infini** : sol et décors sont déduits des coordonnées et de la graine de l'acte.
@@ -125,8 +126,8 @@ src/assets/    planches de sprites, sprites et portraits de Cayenne, musiques et
 scripts/       extraction des assets, sprites et portraits de Cayenne, build en un fichier, test de
                fumée, planche de sprites
 docs/          planche de sprites de Cayenne
-cinematic/     cinématique d'ouverture : scènes Remotion (src/), décors, sprites et polices
-               (public/)
+cinematic/     ancienne cinématique vidéo, que le jeu ne joue plus : scènes Remotion (src/),
+               décors, sprites et polices (public/)
 ```
 
 Remotion est gratuit pour les particuliers et les petites équipes ; au-delà, il demande une

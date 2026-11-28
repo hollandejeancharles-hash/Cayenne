@@ -13,8 +13,7 @@ import { Director } from './director';
 import { ENEMIES, look, type Enemy, type EnemyDef, type Shot, type Telegraph } from './enemies';
 import { HeroRig, type HeroState } from './hero';
 import { renderGame } from './render';
-import introUrl from '../assets/video/intro.mp4?url';
-import { MOVIE, echo, opening, pickTalk, type Cine, type Line, type Scene } from './story';
+import { echo, opening, pickTalk, type Cine, type Line, type Scene } from './story';
 import { rollChoices, type UpgradeDef } from './upgrades';
 import { biomeForAct, Kind, World, type Decor } from './world';
 
@@ -231,7 +230,7 @@ interface HitOpts {
   quiet?: boolean;
 }
 
-type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'movie';
+type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk';
 
 const BASE_DMG = 12;
 const BASE_SPEED = 92;
@@ -295,12 +294,16 @@ export class Game {
   freed: string | null = null;
   private freedPending = false;
   private storySeen = false;
-  /** Cinématique vidéo en cours : ce qu'il faut faire ensuite, prochain son à déclencher. */
-  private movieThen: (() => void) | null = null;
-  private movieCue = 0;
-  private movieEnding = false;
-  /** La vidéo n'a pas pu être lue : on retombe sur le prologue animé par le moteur. */
-  private movieFailed = false;
+  /** Transition en cours entre deux tableaux : l'image se brouille en mosaïque ou l'iris se
+   * referme, le tableau change à mi-course, puis l'image revient. */
+  private wipe: { kind: 'mosaic' | 'iris'; t: number; half: number; next: number; swapped: boolean } | null = null;
+  /** Mosaïque appliquée à l'image entière (0 nette, 1 en gros carreaux). */
+  mosaic = 0;
+  /** Ouverture de l'iris (1 grand ouvert, 0 fermé) et point du monde sur lequel il se referme. */
+  iris = 1;
+  irisAt = { x: 0, y: 0 };
+  /** Bulle d'émotion au-dessus de Cayenne (« ! », « … », « ? »), comme dans un jeu de poche. */
+  emote: { kind: string; t: number; max: number } | null = null;
   /** Dialogue en cours (portraits, répliques). */
   talk: { lines: Line[]; i: number; wait: number; wide: { x: number; y: number; zoom: number } | null; then: () => void } | null = null;
   /** Portrait du gardien de l'acte, pour ses dialogues. */
@@ -549,81 +552,12 @@ export class Game {
     } catch {
       /* sans stockage, le prologue se rejouera à la prochaine visite */
     }
-    if (this.headless) {
-      then();
-      return;
-    }
-    if (this.movieFailed) {
-      this.playStory(opening(), then);
-      return;
-    }
-    // La cinématique vidéo ; si elle ne peut pas être lue, le prologue animé prend le relais.
-    this.movieThen = then;
-    this.movieCue = 0;
-    this.movieEnding = false;
-    this.ui.fade(() => {
-      this.state = 'movie';
-      this.ui.screen('movie');
-      this.ui.movie(introUrl, (played) => {
-        if (this.state !== 'movie') return;
-        if (played) {
-          this.movieEnd();
-          return;
-        }
-        this.movieFailed = true;
-        this.movieThen = null;
-        this.ui.movieStop();
-        this.state = 'title';
-        this.ui.screen('title');
-        this.playStory(opening(), then);
-      });
-    });
+    this.playStory(opening(), then);
   }
 
-  /** Une ouverture (vidéo ou prologue animé) est en train de se lancer ou de se jouer. */
+  /** Une ouverture est en train de se lancer ou de se jouer. */
   get opening(): boolean {
-    return !!this.cine || this.movieThen !== null;
-  }
-
-  /** Entrée, clic ou toucher pendant la vidéo : saute à la scène suivante. */
-  movieNext(): void {
-    if (this.state !== 'movie' || this.movieEnding) return;
-    const t = this.ui.movieTime();
-    const next = MOVIE.chapters.find((c) => c > t + 0.4);
-    if (next === undefined) {
-      this.movieEnd();
-      return;
-    }
-    // La musique de la scène visée, sans rejouer les bruitages sautés.
-    let music: (typeof MOVIE.cues)[number] | null = null;
-    while (this.movieCue < MOVIE.cues.length && MOVIE.cues[this.movieCue].t < next) {
-      const c = MOVIE.cues[this.movieCue++];
-      if (c.music !== undefined) music = c;
-    }
-    if (music) this.audio.music(music.music ?? null, !!music.calm);
-    this.ui.movieSeek(next);
-  }
-
-  /** Fin de la vidéo, ou Échap : fondu, puis la suite (partie ou écran titre). */
-  movieEnd(): void {
-    if (this.state !== 'movie' || this.movieEnding) return;
-    this.movieEnding = true;
-    this.ui.fade(() => {
-      const then = this.movieThen;
-      this.movieThen = null;
-      this.ui.movieStop();
-      this.state = 'title';
-      then?.();
-    });
-  }
-
-  private movieStep(): void {
-    const t = this.ui.movieTime();
-    while (this.movieCue < MOVIE.cues.length && MOVIE.cues[this.movieCue].t <= t) {
-      const c = MOVIE.cues[this.movieCue++];
-      if (c.sfx) this.audio.sfx(c.sfx);
-      if (c.music !== undefined) this.audio.music(c.music, !!c.calm);
-    }
+    return !!this.cine;
   }
 
   playStory(scenes: Scene[], then: () => void): void {
@@ -632,7 +566,7 @@ export class Game {
       then(); // simulation sans affichage : pas de cinématique
       return;
     }
-    const c: Cine = { scenes, i: 0, t: 0, focus: null, ox: 0, n: 0, m: 0, line: 0, lineT: 0, busy: true, skip: false, then };
+    const c: Cine = { scenes, i: 0, t: 0, focus: null, ox: 0, n: 0, m: 0, line: 0, lineT: 0, hold: 0, busy: true, skip: false, then };
     const kills = this.kills;
     c.then = () => {
       this.kills = kills;
@@ -658,7 +592,11 @@ export class Game {
     c.lineT = 0;
     c.ox = 0;
     c.focus = null;
+    c.hold = 0;
     c.busy = false;
+    this.emote = null;
+    this.iris = 1;
+    this.ui.bannerOff();
     this.clearField();
     this.hitstop = 0;
     this.slowmo = 0;
@@ -684,8 +622,24 @@ export class Game {
     // Sans consigne, un tableau retrouve toutes ses couleurs (même si l'on a passé le précédent).
     this.gray = this.grayGoal = sc.gray?.[0] ?? 0;
     this.ui.speed(!!sc.speed);
-    this.ui.cine({ kicker: sc.kicker, text: sc.text, credit: sc.credit, logo: !!sc.logo, talk: !!sc.talk, index: i, count: c.scenes.length });
+    this.ui.cine({ kicker: sc.kicker, text: sc.text, credit: sc.credit, logo: !!sc.logo, talk: !!sc.talk, speaker: sc.says ? (sc.speaker ?? '') : undefined, index: i, count: c.scenes.length });
     if (sc.talk) this.sayLine(sc.talk, 0);
+    else if (sc.says) this.ui.cineSay(sc.says[0]);
+  }
+
+  /** Bulle d'émotion au-dessus de Cayenne pendant une cinématique. */
+  bubble(kind: string, dur = 1.3): void {
+    this.emote = { kind, t: dur, max: dur };
+    this.audio.sfx('hover');
+  }
+
+  /** Arrêt sur image : le tableau tourne au ralenti pendant `seconds`, le temps d'un carton. */
+  freeze(seconds: number, kanji: string, text: string): void {
+    if (!this.cine) return;
+    this.cine.hold = seconds;
+    this.ui.stamp(kanji, text, seconds);
+    this.ui.flash('impact');
+    this.audio.sfx('impact');
   }
 
   /** Affiche une réplique : Cayenne à gauche, son interlocuteur (s'il y en a un) à droite. */
@@ -713,6 +667,10 @@ export class Game {
       c.line++;
       c.lineT = 0;
       this.sayLine(sc.talk, c.line);
+    } else if (sc.says && c.line < sc.says.length - 1) {
+      c.line++;
+      c.lineT = 0;
+      this.ui.cineSay(sc.says[c.line]);
     } else this.storyNext();
   }
 
@@ -720,8 +678,17 @@ export class Game {
     const c = this.cine!;
     if (c.busy) return;
     const next = c.i + 1;
-    if (next < c.scenes.length && c.scenes[next].cut) this.enterScene(next);
-    else this.storyFade(next);
+    const enter = next < c.scenes.length ? (c.scenes[next].enter ?? 'fade') : 'fade';
+    if (enter === 'cut') this.enterScene(next);
+    else if (enter === 'flash') {
+      // Éclair blanc : le tableau change dans l'éblouissement.
+      this.ui.flash('impact');
+      this.enterScene(next);
+    } else if (enter === 'mosaic' || enter === 'iris') {
+      c.busy = true;
+      this.wipe = { kind: enter, t: 0, half: enter === 'iris' ? 0.5 : 0.36, next, swapped: false };
+      [this.irisAt.x, this.irisAt.y] = this.cineTarget();
+    } else this.storyFade(next);
   }
 
   /** Coupe court à la cinématique et rend la main. */
@@ -742,6 +709,10 @@ export class Game {
         return;
       }
       this.cine = null;
+      this.wipe = null;
+      this.mosaic = 0;
+      this.iris = 1;
+      this.emote = null;
       this.clearField();
       this.ui.speed(false);
       this.zoom = 1;
@@ -785,9 +756,36 @@ export class Game {
     return e;
   }
 
-  private cineStep(dt: number): void {
+  private cineStep(real: number): void {
     const c = this.cine!;
+    // Transition : l'image se brouille (ou l'iris se ferme), le tableau change, l'image revient.
+    const w = this.wipe;
+    if (w) {
+      w.t += real;
+      if (!w.swapped && w.t >= w.half) {
+        w.swapped = true;
+        this.enterScene(w.next);
+        c.busy = true;
+        [this.irisAt.x, this.irisAt.y] = this.cineTarget();
+      }
+      const k = Math.max(0, 1 - Math.abs(w.t - w.half) / w.half);
+      if (w.kind === 'mosaic') this.mosaic = k;
+      else this.iris = 1 - k;
+      if (w.t >= w.half * 2) {
+        this.wipe = null;
+        this.mosaic = 0;
+        this.iris = 1;
+        c.busy = false;
+      }
+    }
     const sc = c.scenes[c.i];
+    // Arrêt sur image : le monde tourne au ralenti, le texte continue de s'écrire.
+    let dt = real;
+    if (c.hold > 0) {
+      c.hold -= real;
+      dt = real * 0.04;
+    }
+    if (this.emote && (this.emote.t -= real) <= 0) this.emote = null;
     this.time += dt;
     c.t += dt;
     sc.update?.(this, c, dt);
@@ -830,16 +828,18 @@ export class Game {
     const k = Math.min(1, c.t / sc.dur);
     if (sc.zoom) this.zoom = sc.zoom[0] + (sc.zoom[1] - sc.zoom[0]) * k;
     if (sc.gray && sc.gray[0] !== sc.gray[1]) this.gray = this.grayGoal = sc.gray[0] + (sc.gray[1] - sc.gray[0]) * k;
-    this.ui.cineTick(dt, (c.i + k) / c.scenes.length);
+    this.ui.cineTick(real, (c.i + k) / c.scenes.length);
     if (c.busy) return;
-    if (sc.talk) {
-      // Dialogue : chaque réplique reste le temps de la lire, puis la suivante s'enchaîne.
-      c.lineT += dt;
-      if (!this.ui.cineTyping() && c.lineT > 1.7 + sc.talk[c.line].text.length / 18) {
-        if (c.line < sc.talk.length - 1) {
+    const lines = sc.talk ? sc.talk.map((l) => l.text) : sc.says;
+    if (lines) {
+      // Répliques : chacune reste le temps de la lire, puis la suivante s'enchaîne.
+      c.lineT += real;
+      if (!this.ui.cineTyping() && c.lineT > 1.7 + lines[c.line].length / 18) {
+        if (c.line < lines.length - 1) {
           c.line++;
           c.lineT = 0;
-          this.sayLine(sc.talk, c.line);
+          if (sc.talk) this.sayLine(sc.talk, c.line);
+          else this.ui.cineSay(lines[c.line]);
         } else this.storyNext();
       }
     } else if (c.t >= sc.dur) this.storyNext();
@@ -974,9 +974,6 @@ export class Game {
     } else if (this.state === 'talk') {
       if (inp.hit('Escape')) this.talkSkip();
       else if (inp.hit('Enter') || inp.dashPressed()) this.talkAdvance();
-    } else if (this.state === 'movie') {
-      if (inp.hit('Escape')) this.movieEnd();
-      else if (inp.hit('Enter') || inp.dashPressed()) this.movieNext();
     } else {
       if (inp.hit('Escape', 'KeyP')) this.togglePause();
       if ((this.state === 'title' || this.state === 'over') && inp.hit('Enter', 'Space')) this.ui.start();
@@ -1003,8 +1000,6 @@ export class Game {
       this.cineStep(rdt);
     } else if (this.state === 'talk') {
       this.talkStep(rdt);
-    } else if (this.state === 'movie') {
-      this.movieStep();
     } else if (this.state === 'title') {
       p.anim += rdt;
       this.hero.update(rdt, p);
@@ -1037,7 +1032,7 @@ export class Game {
     this.zoomPunch *= Math.exp(-7 * rdt);
     this.gray += (this.grayGoal - this.gray) * (1 - Math.exp(-this.grayRate * rdt));
     this.ui.view(this.zoom + this.zoomPunch, this.gray);
-    if (!this.headless && this.state !== 'movie') renderGame(this);
+    if (!this.headless) renderGame(this);
     this.ui.sync(this);
     inp.endFrame();
   }

@@ -71,37 +71,25 @@ function serve() {
   await page.waitForFunction(() => !!window.__cayenne);
   check((await state()).state === 'title', "l'écran titre s'affiche");
 
-  // Première partie : la cinématique vidéo s'ouvre ; Entrée saute une scène, Échap rend la main.
-  // Si le navigateur ne peut pas lire la vidéo, le prologue animé par le moteur prend le relais.
+  // Première partie : le prologue joué par le moteur s'ouvre, sans portrait de Cayenne ;
+  // Entrée achève la narration puis passe au tableau suivant, Échap rend la main.
   await page.click('#btn-start');
-  await page.waitForFunction(
-    () => {
-      const g = window.__cayenne;
-      return (g.state === 'movie' && document.querySelector('#movie-video').currentTime > 0.5) || (g.state === 'cine' && !g.cine.busy);
-    },
-    null,
-    { timeout: 25000 },
+  await page.waitForFunction(() => window.__cayenne.state === 'cine' && !window.__cayenne.cine.busy, null, { timeout: 25000 });
+  check(await page.isVisible('#cine'), "la première partie s'ouvre sur le prologue animé");
+  check(
+    await page.evaluate(() => window.__cayenne.cine.scenes.every((s) => !s.talk)) && (await page.isHidden('#talk')),
+    "aucun portrait de Cayenne dans la cinématique d'ouverture",
   );
-  if ((await state()).state === 'movie') {
-    check(await page.isVisible('#movie'), "la première partie s'ouvre sur la cinématique vidéo");
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(() => document.querySelector('#movie-video').currentTime >= 7, null, { timeout: 10000 });
-    check(true, 'Entrée saute à la scène suivante');
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => window.__cayenne.state === 'play', null, { timeout: 15000 });
-    check(await page.isHidden('#movie'), 'Échap passe la cinématique et lance la partie');
-  } else {
-    check(await page.isVisible('#cine'), "sans vidéo lisible, la première partie s'ouvre sur le prologue animé");
-    await page.waitForFunction(() => document.querySelector('#cine-text').textContent.length > 0);
-    await page.keyboard.press('Enter');
-    check(!(await page.evaluate(() => window.__cayenne.ui.cineTyping())), 'Entrée achève la narration en cours');
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(() => window.__cayenne.cine && window.__cayenne.cine.i === 1 && !window.__cayenne.cine.busy, null, { timeout: 15000 });
-    check(true, 'Entrée passe au tableau suivant');
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => window.__cayenne.state === 'play' && !window.__cayenne.cine, null, { timeout: 15000 });
-    check(await page.isHidden('#cine'), 'Échap passe le prologue et lance la partie');
-  }
+  await page.waitForFunction(() => document.querySelector('#cine-text').textContent.length > 0);
+  await page.keyboard.press('Enter');
+  check(!(await page.evaluate(() => window.__cayenne.ui.cineTyping())), 'Entrée achève la narration en cours');
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__cayenne.cine && window.__cayenne.cine.i === 1 && !window.__cayenne.cine.busy, null, { timeout: 15000 });
+  check(true, 'Entrée passe au tableau suivant (transition en mosaïque)');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__cayenne.state === 'play' && !window.__cayenne.cine, null, { timeout: 15000 });
+  check(await page.isHidden('#cine'), 'Échap passe le prologue et lance la partie');
 
   await page.waitForFunction(() => window.__cayenne.director.wave === 1 && window.__cayenne.enemies.length > 0, null, { timeout: 15000 });
   check(true, 'la vague 1 fait apparaître des ennemis');

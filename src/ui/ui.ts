@@ -27,6 +27,8 @@ export interface CineOpts {
   logo: boolean;
   /** Le tableau est un dialogue : la boîte à portraits remplace la narration. */
   talk?: boolean;
+  /** Quelqu'un parle dans la boîte de texte, sans portrait : son nom, affiché en cartouche. */
+  speaker?: string;
   index: number;
   count: number;
 }
@@ -168,6 +170,7 @@ const TEMPLATE = `
       <div class="logo">Cayenne<span class="seal jp" aria-hidden="true">辛</span></div>
       <p class="tagline">Une épice par victoire.</p>
     </div>
+    <div class="cine-stamp" id="cine-stamp" hidden><span class="jp" id="cine-stamp-kanji" aria-hidden="true"></span><b id="cine-stamp-text"></b></div>
     <div class="cine-caption">
       <i id="cine-progress"></i>
       <div class="kicker" id="cine-kicker" hidden></div>
@@ -191,10 +194,6 @@ const TEMPLATE = `
     <button id="btn-talk-skip" type="button" class="cine-skip">Passer <kbd>Échap</kbd></button>
   </section>
   <div id="speed" aria-hidden="true"></div>
-  <section id="movie" hidden>
-    <video id="movie-video" playsinline preload="auto" disablepictureinpicture></video>
-    <button id="btn-movie-skip" type="button" class="cine-skip">Passer <kbd>Échap</kbd></button>
-  </section>
 
   <div id="vfx"></div>
   <div id="fade"></div>
@@ -206,6 +205,7 @@ export class UI {
   private input!: Input;
   private root: HTMLElement;
   private cache: Record<string, string> = {};
+  private stampTimer = 0;
   private bannerTimer = 0;
   private hpLag = 1;
   private bossLag = 1;
@@ -244,12 +244,6 @@ export class UI {
     click('btn-story', () => this.story());
     this.$('cine').addEventListener('click', () => game.storyAdvance());
     this.$('talk').addEventListener('click', () => (game.state === 'cine' ? game.storyAdvance() : game.talkAdvance()));
-    this.$('movie').addEventListener('click', () => game.movieNext());
-    this.$('btn-movie-skip').addEventListener('click', (e) => {
-      e.stopPropagation();
-      (e.currentTarget as HTMLElement).blur();
-      game.movieEnd();
-    });
     this.$('btn-talk-skip').addEventListener('click', (e) => {
       e.stopPropagation();
       (e.currentTarget as HTMLElement).blur();
@@ -309,9 +303,9 @@ export class UI {
   }
 
   /** Affiche l'écran demandé et masque les autres. */
-  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'movie'): void {
-    for (const id of ['title', 'cards', 'pause', 'over', 'cine', 'movie']) this.$(id).hidden = id !== name;
-    this.$('hud').hidden = name === 'title' || name === 'cine' || name === 'movie';
+  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk'): void {
+    for (const id of ['title', 'cards', 'pause', 'over', 'cine']) this.$(id).hidden = id !== name;
+    this.$('hud').hidden = name === 'title' || name === 'cine';
     if (name === 'cine' || name === 'talk') this.$('banner').hidden = true;
     // Le dialogue garde sa boîte fermée tant qu'aucune réplique n'est posée.
     const talk = this.$('talk');
@@ -357,6 +351,12 @@ export class UI {
     el.classList.add('show');
     window.clearTimeout(this.bannerTimer);
     this.bannerTimer = window.setTimeout(() => (el.hidden = true), dur);
+  }
+
+  /** Retire la bannière sans attendre la fin de son animation (changement de tableau). */
+  bannerOff(): void {
+    window.clearTimeout(this.bannerTimer);
+    this.$('banner').hidden = true;
   }
 
   // ── Cartes ────────────────────────────────────────────────────────────────
@@ -521,8 +521,12 @@ export class UI {
   /** Installe le texte d'un tableau : narration, carton de générique, logo ou dialogue. */
   cine(o: CineOpts): void {
     const kicker = this.$('cine-kicker');
-    kicker.hidden = !o.kicker;
-    kicker.textContent = o.kicker ?? '';
+    const spoken = o.speaker !== undefined;
+    kicker.hidden = !(spoken ? o.speaker : o.kicker);
+    kicker.textContent = (spoken ? o.speaker : o.kicker) ?? '';
+    kicker.classList.toggle('name', spoken);
+    this.$('cine').classList.toggle('spoken', spoken);
+    this.$('cine-stamp').hidden = true;
     this.type(this.$('cine-text'), o.text ?? [], false);
     const credit = this.$('cine-credit');
     credit.hidden = !o.credit;
@@ -546,6 +550,25 @@ export class UI {
     talk.hidden = !o.talk;
     talk.classList.remove('solo');
     talk.classList.toggle('pending', !!o.talk);
+  }
+
+  /** Une réplique dite dans la boîte de texte : elle s'écrit lettre à lettre, avec sa petite voix. */
+  cineSay(text: string): void {
+    this.type(this.$('cine-text'), [text], true);
+  }
+
+  /** Carton d'arrêt sur image : un kanji et quelques mots frappés en travers de l'écran. */
+  stamp(kanji: string, text: string, seconds: number): void {
+    const el = this.$('cine-stamp');
+    this.$('cine-stamp-kanji').textContent = kanji;
+    this.$('cine-stamp-text').textContent = text;
+    el.style.setProperty('--dur', Math.round(seconds * 1000) + 'ms');
+    el.hidden = false;
+    el.classList.remove('show');
+    void el.offsetWidth; // relance l'animation
+    el.classList.add('show');
+    window.clearTimeout(this.stampTimer);
+    this.stampTimer = window.setTimeout(() => (el.hidden = true), seconds * 1000);
   }
 
   cineTyping(): boolean {
@@ -636,45 +659,6 @@ export class UI {
     const w = this.root.clientWidth;
     const ps = Math.max(2, Math.min(6, Math.floor((h * 0.24) / 38), Math.floor((w * 0.3) / 38)));
     this.$('talk').style.setProperty('--ps', String(ps));
-  }
-
-  // ── Cinématique vidéo ─────────────────────────────────────────────────────
-
-  /** Lance la vidéo ; `done(true)` à la fin, `done(false)` si elle n'a pas pu être lue. */
-  movie(url: string, done: (played: boolean) => void): void {
-    const v = this.$<HTMLVideoElement>('movie-video');
-    let settled = false;
-    const finish = (played: boolean): void => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      v.onended = v.onerror = null;
-      done(played);
-    };
-    // Fichier absent, format refusé, lecture bloquée : on n'attend pas indéfiniment.
-    const timer = window.setTimeout(() => v.currentTime < 0.05 && finish(false), 6000);
-    v.onended = () => finish(true);
-    v.onerror = () => finish(false);
-    v.muted = true; // la vidéo est muette : le son vient du jeu
-    v.src = url;
-    v.play().catch(() => finish(false));
-  }
-
-  movieTime(): number {
-    return this.$<HTMLVideoElement>('movie-video').currentTime;
-  }
-
-  movieSeek(t: number): void {
-    this.$<HTMLVideoElement>('movie-video').currentTime = t;
-  }
-
-  movieStop(): void {
-    const v = this.$<HTMLVideoElement>('movie-video');
-    v.onended = v.onerror = null;
-    v.pause();
-    v.removeAttribute('src');
-    v.load();
-    this.$('movie').hidden = true;
   }
 
   /** Bandes noires pendant le jeu (entrée d'un gardien, dialogue). */

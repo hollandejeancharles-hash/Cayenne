@@ -2,7 +2,7 @@
 //   dist/single/cayenne.html           page autonome
 //   dist/single/cayenne.fragment.html  même contenu sans <html>/<head>/<body>, pour les hôtes
 //                                      qui fournissent leur propre squelette de page
-//   dist/single/*.ogg, *.wav, *.mp4    musiques, bruitages et cinématique, chargés à côté de la page
+//   dist/single/*.ogg, *.wav           musiques et bruitages, chargés à côté de la page
 // Ouverte en file://, la page ne peut pas lire ces fichiers : le son est alors synthétisé.
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -32,7 +32,6 @@ writeFileSync(
 writeFileSync(join(out, 'cayenne.fragment.html'), `<title>Cayenne</title>\n<meta name="claude:viewport-fit-sides" content="cover">\n${head}\n${body}\n`);
 
 const audio = readdirSync(join(dist, 'assets')).filter((f) => /\.(ogg|wav)$/.test(f));
-const video = readdirSync(join(dist, 'assets')).filter((f) => /\.mp4$/.test(f));
-for (const f of [...audio, ...video]) copyFileSync(join(dist, 'assets', f), join(out, f));
+for (const f of audio) copyFileSync(join(dist, 'assets', f), join(out, f));
 writeFileSync(join(out, 'audio-files.json'), JSON.stringify(audio));
-console.log(`cayenne.html : ${((css.length + js.length) / 1024).toFixed(0)} Ko (CSS, JS, sprites) + ${audio.length} fichiers audio + ${video.join(', ') || 'aucune vidéo'}`);
+console.log(`cayenne.html : ${((css.length + js.length) / 1024).toFixed(0)} Ko (CSS, JS, sprites) + ${audio.length} fichiers audio`);

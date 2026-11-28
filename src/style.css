@@ -1502,21 +1502,73 @@ button:focus-visible {
   }
 }
 
-/* Cinématique vidéo : plein cadre, sans rogner l'image */
-#movie {
-  position: absolute;
-  inset: 0;
-  pointer-events: auto;
-  cursor: pointer;
-  background: var(--ink);
+/* Réplique sans portrait : le nom de celui qui parle, en cartouche au-dessus du texte */
+.kicker.name {
+  padding: 0.12em 0.7em 0.16em;
+  background: var(--piment);
+  color: var(--paper);
+  letter-spacing: 0.22em;
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px var(--gold);
 }
-#movie video {
+#cine.spoken .cine-text {
+  font-size: 1.62em;
+}
+
+/* Carton d'arrêt sur image : une bande en travers de l'écran, frappée d'un coup */
+.cine-stamp {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+  left: -4%;
+  right: -4%;
+  top: 34%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 0.16em 0;
   background: var(--ink);
+  box-shadow: 0 -3px 0 var(--gold), 0 3px 0 var(--gold), 0 -6px 0 var(--ink), 0 6px 0 var(--ink);
+  transform: rotate(-4deg);
+  font-family: var(--font-display);
+  font-size: clamp(30px, 8.4vh, 84px);
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--paper);
+  pointer-events: none;
+}
+.cine-stamp .jp {
+  display: grid;
+  place-items: center;
+  width: 1.25em;
+  height: 1.25em;
+  background: var(--piment);
+  font-size: 0.74em;
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--gold);
+  transform: rotate(4deg);
+}
+.cine-stamp b {
+  font-weight: normal;
+  text-shadow: 0 0.06em 0 var(--piment), 0 0.12em 0 var(--ink);
+}
+.cine-stamp.show {
+  animation: stamp var(--dur, 900ms) steps(1, end) both, stamp-in 0.14s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes stamp {
+  0%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes stamp-in {
+  from {
+    transform: rotate(-4deg) scale(1.7);
+  }
+  to {
+    transform: rotate(-4deg) scale(1);
+  }
 }
 
 /* Lignes de vitesse (courses du générique) */

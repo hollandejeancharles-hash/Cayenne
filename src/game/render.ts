@@ -257,6 +257,7 @@ export function renderGame(g: Game): void {
   if (!p.dead) sorted.push({ y: p.y, f: () => drawPlayer(g) });
   sorted.sort((a, c) => a.y - c.y);
   for (const it of sorted) it.f();
+  drawEmote(g);
   // Tableau sans Cayenne : une lumière de narrateur tient lieu de sa lanterne.
   if (g.cine?.focus && p.dead) r.light(g.cine.focus.x, g.cine.focus.y, 150, b.playerLight, 0.95);
 
@@ -561,6 +562,47 @@ export function renderGame(g: Game): void {
   d.globalAlpha = 1;
 
   r.finish(b.fog);
+  // Transitions de cinématique, sur l'image entière.
+  if (g.mosaic > 0.01) r.mosaic(g.mosaic);
+  if (g.iris < 0.999) r.iris(g.irisAt.x, g.irisAt.y, g.iris);
+}
+
+/** Bulle d'émotion au-dessus de Cayenne : elle jaillit, tient, puis s'efface. */
+function drawEmote(g: Game): void {
+  const e = g.emote;
+  if (!e || g.player.dead) return;
+  const s = g.r.s;
+  const age = e.max - e.t;
+  const pop = age < 0.1 ? 3 - Math.round((age / 0.1) * 4) : age < 0.16 ? -1 : 0;
+  const x = Math.round(g.player.x) + (g.player.face < 0 ? -15 : 5);
+  const y = Math.round(g.player.y) - 49 + pop;
+  s.fillStyle = '#1a0f24';
+  s.fillRect(x + 1, y, 9, 11);
+  s.fillRect(x, y + 1, 11, 9);
+  s.fillRect(x + 3, y + 11, 3, 1);
+  s.fillRect(x + 4, y + 12, 1, 1);
+  s.fillStyle = '#f6ead8';
+  s.fillRect(x + 1, y + 1, 9, 9);
+  s.fillRect(x + 4, y + 10, 1, 1);
+  if (e.kind === '!') {
+    s.fillStyle = '#e8334a';
+    s.fillRect(x + 5, y + 2, 1, 4);
+    s.fillRect(x + 4, y + 2, 3, 2);
+    s.fillRect(x + 5, y + 7, 1, 2);
+    s.fillRect(x + 4, y + 7, 3, 1);
+  } else if (e.kind === '?') {
+    s.fillStyle = '#3a4a9a';
+    s.fillRect(x + 3, y + 2, 5, 1);
+    s.fillRect(x + 7, y + 3, 1, 2);
+    s.fillRect(x + 5, y + 5, 2, 1);
+    s.fillRect(x + 5, y + 6, 1, 1);
+    s.fillRect(x + 5, y + 8, 1, 1);
+  } else {
+    // « … » : les trois points apparaissent l'un après l'autre
+    s.fillStyle = '#3b2e3e';
+    const n = Math.min(3, 1 + Math.floor(age / 0.22));
+    for (let i = 0; i < n; i++) s.fillRect(x + 2 + i * 3, y + 5, 1, 2);
+  }
 }
 
 /** Flammes au sol (sillage de Cayenne, zones ennemies persistantes). */

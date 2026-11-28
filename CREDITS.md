@@ -45,9 +45,12 @@ Fournis par Mothzr :
 
 ## Cinématique d'ouverture
 
-Composée avec [Remotion](https://www.remotion.dev/) à partir des illustrations de Cayenne, des
-sprites du pack Ninja Adventure et de décors relevés dans le jeu. Les polices nécessaires au
-rendu sont copiées dans `cinematic/public/fonts/` (SIL Open Font License, voir ci-dessous).
+Jouée par le moteur du jeu, avec ses propres décors, créatures et sprites.
+
+Le dossier `cinematic/` garde une ancienne version en vidéo, que le jeu ne joue plus : composée
+avec [Remotion](https://www.remotion.dev/) à partir des illustrations de Cayenne, des sprites du
+pack Ninja Adventure et de décors relevés dans le jeu. Les polices nécessaires à son rendu sont
+copiées dans `cinematic/public/fonts/` (SIL Open Font License, voir ci-dessous).
 
 ## Polices
 

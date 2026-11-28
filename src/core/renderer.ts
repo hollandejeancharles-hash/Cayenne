@@ -18,6 +18,8 @@ export class Renderer {
   bloomC = makeCanvas(2, 2);
   b: CanvasRenderingContext2D = ctxOf(this.bloomC);
   vignetteC = makeCanvas(2, 2);
+  /** Tampon des transitions de cinématique (mosaïque, iris). */
+  private wipeC = makeCanvas(2, 2);
 
   /** Taille logique visible (pixels du monde). */
   vw = 480;
@@ -193,6 +195,54 @@ export class Renderer {
     d.fillRect(0, 0, W, H);
     d.imageSmoothingEnabled = true;
     d.drawImage(this.vignetteC, 0, 0, W, H);
+  }
+
+  /** Mosaïque sur l'image finale, comme sur une console de poche : `k` de 0 (nette) à 1 (gros carreaux). */
+  mosaic(k: number): void {
+    const { d, W, H } = this;
+    const block = Math.max(2, Math.round(this.scale * (1 + k * 13)));
+    const w = Math.max(1, Math.ceil(W / block));
+    const h = Math.max(1, Math.ceil(H / block));
+    const m = this.wipeC;
+    if (m.width !== w || m.height !== h) {
+      m.width = w;
+      m.height = h;
+    }
+    const mc = ctxOf(m);
+    mc.imageSmoothingEnabled = true;
+    mc.drawImage(this.canvas, 0, 0, w, h);
+    d.setTransform(1, 0, 0, 1, 0, 0);
+    d.imageSmoothingEnabled = false;
+    d.drawImage(m, 0, 0, w, h, 0, 0, w * block, h * block);
+  }
+
+  /** Iris noir refermé sur le point (wx, wy) du monde : `open` de 0 (fermé) à 1 (grand ouvert).
+   * Le cache est dessiné à la taille des pixels du jeu, pour un bord en escalier. */
+  iris(wx: number, wy: number, open: number): void {
+    const { d, W, H } = this;
+    const m = this.wipeC;
+    if (m.width !== this.vw || m.height !== this.vh) {
+      m.width = this.vw;
+      m.height = this.vh;
+    }
+    const mc = ctxOf(m);
+    mc.globalCompositeOperation = 'source-over';
+    mc.fillStyle = '#120b1c';
+    mc.fillRect(0, 0, m.width, m.height);
+    const cx = wx - this.camX;
+    const cy = wy - this.camY;
+    const far = Math.hypot(Math.max(cx, m.width - cx), Math.max(cy, m.height - cy));
+    const rad = Math.round(far * open * open);
+    if (rad > 0) {
+      mc.globalCompositeOperation = 'destination-out';
+      mc.beginPath();
+      mc.arc(Math.round(cx), Math.round(cy), rad, 0, Math.PI * 2);
+      mc.fill();
+      mc.globalCompositeOperation = 'source-over';
+    }
+    d.setTransform(1, 0, 0, 1, 0, 0);
+    d.imageSmoothingEnabled = false;
+    d.drawImage(m, 0, 0, m.width, m.height, 0, 0, W, H);
   }
 
   /** Monde → pixels écran. */

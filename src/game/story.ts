@@ -2,7 +2,6 @@
 // gardiens, mémoire de chaque terre, et l'interlude qui explique pourquoi le monde recommence.
 // Les tableaux sont joués par le moteur du jeu lui-même (mêmes biomes, mêmes créatures).
 
-import type { Sfx } from '../core/audio';
 import { TAU } from '../core/rng';
 import type { Enemy } from './enemies';
 import type { Game } from './game';
@@ -10,42 +9,6 @@ import type { Mood } from './portrait';
 
 /** Nom affiché au générique sous « Un jeu de » ; laissé vide, le carton n'apparaît pas. */
 export const AUTHOR = 'Mothzr';
-
-/** Son du jeu calé sur la cinématique vidéo : bruitage, ou changement de musique. */
-export interface MovieCue {
-  t: number;
-  sfx?: Sfx;
-  music?: string | null;
-  calm?: boolean;
-}
-
-/** Cinématique vidéo d'ouverture (projet Remotion dans `cinematic/`). La vidéo est muette :
- * c'est le jeu qui joue la musique et les bruitages, aux instants ci-dessous.
- * À garder en phase avec `SCENES` dans `cinematic/src/Intro.tsx`. */
-export const MOVIE: { chapters: number[]; cues: MovieCue[] } = {
-  // Début de chaque scène, en secondes : le Jardin, les gardiens, la Fadeur, la graine,
-  // Cayenne, ses armes, le serment.
-  chapters: [0, 7, 15, 24, 30, 39, 48],
-  cues: [
-    { t: 0, music: 'title', calm: true },
-    { t: 15.3, sfx: 'boss' },
-    { t: 19, sfx: 'impact' },
-    { t: 19, music: 'castle', calm: true },
-    { t: 24, music: null },
-    { t: 29.7, sfx: 'special' },
-    { t: 30, music: 'fight' },
-    { t: 31.3, sfx: 'impact' },
-    { t: 34.3, sfx: 'crit' },
-    { t: 36.5, sfx: 'crit' },
-    { t: 39.9, sfx: 'slash3' },
-    { t: 41.6, sfx: 'gun' },
-    { t: 41.8, sfx: 'gun' },
-    { t: 42, sfx: 'gun' },
-    { t: 43.4, sfx: 'pick' },
-    { t: 51.2, sfx: 'impact' },
-    { t: 51.3, sfx: 'clear' },
-  ],
-};
 
 /** Une réplique : `who` vaut « cayenne » ou l'identifiant d'un gardien. */
 export interface Line {
@@ -69,6 +32,8 @@ export interface Cine {
   /** Réplique en cours quand le tableau est un dialogue. */
   line: number;
   lineT: number;
+  /** Arrêt sur image en cours : secondes restantes. */
+  hold: number;
   /** Un fondu est en cours : les entrées attendent. */
   busy: boolean;
   /** Le joueur a demandé à passer. */
@@ -81,14 +46,18 @@ export interface Scene {
   act: number;
   kicker?: string;
   text?: string[];
-  /** Dialogue joué à la place de la narration. */
+  /** Dialogue à portraits joué à la place de la narration. */
   talk?: Line[];
+  /** Répliques dites dans la boîte de texte, sans portrait : `speaker` donne le nom affiché. */
+  says?: string[];
+  speaker?: string;
   /** Carton de générique : rôle, puis noms. */
   credit?: [string, string];
   logo?: boolean;
   dur: number;
-  /** Coupe franche (sans fondu) vers ce tableau. */
-  cut?: boolean;
+  /** Comment on arrive sur ce tableau : fondu au noir (par défaut), coupe franche, mosaïque,
+   * iris qui se referme puis se rouvre, ou éclair blanc. */
+  enter?: 'fade' | 'cut' | 'mosaic' | 'iris' | 'flash';
   /** Piste jouée pendant le tableau ; `calm` l'étouffe sous la narration. */
   music?: string;
   calm?: boolean;
@@ -316,7 +285,7 @@ function runScene(act: number, chasers: string[], credit: [string, string] | und
     act,
     credit,
     logo,
-    cut: true,
+    enter: 'cut',
     music: 'fight',
     speed: !logo,
     zoom: logo ? [1.12, 1.0] : [1.14, 1.2],
@@ -335,6 +304,13 @@ function runScene(act: number, chasers: string[], credit: [string, string] | und
             p.moving = false;
             for (const e of g.enemies) e.vx *= 0.35;
             c.m = 0.25;
+            g.bubble('!', 0.7);
+          }
+          // Tout à la fin, l'iris se referme sur lui.
+          if (c.t > 5.6) {
+            g.irisAt.x = p.x;
+            g.irisAt.y = p.y - 12;
+            g.iris = Math.max(0.0, 1 - (c.t - 5.6) / 0.75);
           }
           if (!p.moving && c.line === 0) {
             if (g.enemies.length) gunNearest(g, c, dt, 0.09);
@@ -355,6 +331,10 @@ function runScene(act: number, chasers: string[], credit: [string, string] | und
 }
 
 // ── Prologue et générique ──
+//
+// Joué par le moteur du jeu, à la manière des cinématiques de console de poche : plans fixes qui
+// glissent, boîte de texte, transitions en mosaïque ou à l'iris, bulles d'émotion, arrêts sur
+// image. Aucun portrait : tout passe par les sprites.
 
 export function opening(): Scene[] {
   const cards: ([string, string] | undefined)[] = [
@@ -363,132 +343,214 @@ export function opening(): Scene[] {
     ['Polices', 'Jersey · DotGothic16'],
     AUTHOR ? ['Un jeu de', AUTHOR] : undefined,
   ];
+  // Les neuf gardiens, en éventail : ils apparaissent l'un après l'autre.
+  const guardians: [string, number, number][] = [
+    ['tanuki', 0, -34], ['shogun', -46, -26], ['cyclop', 46, -26], ['king', -88, -10], ['frog', 88, -10],
+    ['brasier', -64, 26], ['esprit', 64, 26], ['ancient', -22, 34], ['daitengu', 22, 34],
+  ];
   return [
     {
+      // 1. Le Jardin : un long travelling sur un monde en couleurs.
       act: 4,
       music: 'title',
       calm: true,
       kicker: 'Prologue',
       text: ['Jadis, le Jardin des Mille Épices parfumait le monde.', 'Chaque épice y gardait une saveur… et un pouvoir.'],
       dur: 7.5,
-      zoom: [1.0, 1.14],
+      zoom: [1.18, 1.0],
       setup: (g, c) => {
         hideHero(g);
-        c.focus = { x: 150, y: 70 };
+        c.focus = { x: 110, y: 64 };
         g.actor('butterfly', 120, 40, 7, -2);
         g.actor('butterfly', 210, 96, 5, 3);
+        g.actor('butterfly', 300, 52, -6, 2);
         g.actor('racoon', 90, 86, 13, 0);
         g.actor('owl', 250, 30, -9, 2);
+        g.actor('mouse', 330, 100, -11, 0);
+        g.iris = 0;
       },
-      update: (_g, c, dt) => {
-        c.focus!.x += 8 * dt;
+      update: (g, c, dt) => {
+        c.focus!.x += 15 * dt;
+        // L'image s'ouvre à l'iris, comme un souvenir qui revient.
+        g.irisAt.x = c.focus!.x;
+        g.irisAt.y = c.focus!.y;
+        g.iris = Math.min(1, c.t / 1.3);
+        // Des pétales de lumière montent du sol, de loin en loin.
+        const k = Math.floor(c.t * 5);
+        if (k !== c.m) {
+          c.m = k;
+          g.burst(c.focus!.x - 90 + ((k * 61) % 180), c.focus!.y - 30 + ((k * 37) % 70), k % 2 ? '#ffc857' : '#ff9ab0', 2, 22);
+        }
       },
     },
     {
+      // 2. Les gardiens : la mosaïque se dissipe sur une clairière vide, ils y prennent place un à un.
       act: 1,
+      enter: 'mosaic',
       text: ['Neuf gardiens veillaient sur elles : un pour chaque terre.'],
-      dur: 5.5,
-      zoom: [1.22, 1.0],
+      dur: 6.6,
+      zoom: [1.34, 1.0],
       setup: (g, c) => {
         hideHero(g);
-        c.focus = { x: 0, y: -12 };
-        g.actor('shogun', -88, -22);
-        g.actor('tanuki', 0, -26);
-        g.actor('cyclop', 88, -22);
-        g.actor('king', -44, 24);
-        g.actor('frog', 46, 24);
+        c.focus = { x: 0, y: -6 };
       },
-      update: (_g, c, dt) => {
-        c.focus!.y += 2 * dt;
+      update: (g, c) => {
+        const due = Math.min(guardians.length, Math.floor((c.t - 0.5) / 0.42) + 1);
+        while (c.t > 0.5 && c.n < due) {
+          const [id, x, y] = guardians[c.n++];
+          g.actor(id, x, y);
+          g.ring(x, y - 8, 4, 30, '#ffc857', 0.4);
+          g.burst(x, y - 8, '#ffe6a0', 8, 70);
+          g.shake(1.6);
+          g.audio.sfx(c.n === guardians.length ? 'boss' : 'spawn');
+        }
       },
     },
     {
+      // 3. La Fadeur : un éclair, la horde défile, la couleur s'en va, l'orage gronde.
       act: 8,
+      enter: 'flash',
+      music: 'castle',
+      calm: true,
       text: ['Puis vint la Fadeur : une brume sans goût, affamée de tout ce qui en a.', 'Elle fit des esprits des yōkai, et des gardiens ses chiens.'],
-      dur: 8.5,
-      zoom: [1.0, 1.12],
+      dur: 8.8,
+      zoom: [1.0, 1.16],
       gray: [0, 0.92],
       setup: (g, c) => {
         hideHero(g);
         c.focus = { x: -20, y: 0 };
-        const horde = ['skull', 'slime', 'kappa', 'spirit', 'bat', 'snake', 'demon', 'eye', 'skeleton', 'flam', 'spider', 'larva', 'sorcerer', 'beast', 'ninja', 'mushroom'];
-        horde.forEach((id, i) => g.actor(id, -230 + ((i * 37) % 300), -78 + ((i * 53) % 150), 26 + (i % 5) * 4, 0));
+        const horde = ['skull', 'slime', 'kappa', 'spirit', 'bat', 'snake', 'demon', 'eye', 'skeleton', 'flam', 'spider', 'larva', 'sorcerer', 'beast', 'ninja', 'mushroom', 'skull', 'bat', 'spirit', 'eye'];
+        horde.forEach((id, i) => g.actor(id, -250 + ((i * 37) % 330), -82 + ((i * 53) % 160), 26 + (i % 5) * 4, 0));
         const t = g.actor('daitengu', -90, -14, 30, 0);
         t.strip = 'Walk';
         t.fps = 10;
+        g.shake(6);
+        g.audio.sfx('boss');
       },
-      update: (_g, c, dt) => {
+      update: (g, c, dt) => {
         c.focus!.x += 13 * dt;
+        // L'orage : deux coups de tonnerre qui blanchissent l'écran.
+        if (c.n < 2 && c.t > [3.1, 6.2][c.n]) {
+          c.n++;
+          g.ui.flash('impact');
+          g.shake(5);
+          g.audio.sfx('boom');
+        }
       },
     },
     {
+      // 4. La graine : l'iris se referme sur elle, elle couve, éclot ; Cayenne se relève.
       act: 5,
+      enter: 'iris',
       text: ['Du Jardin, il ne resta qu’une graine. Un piment.', 'Il en naquit un garçon aux yeux de braise.'],
-      dur: 7.5,
-      zoom: [1.0, 1.3],
+      dur: 8.4,
+      zoom: [1.08, 1.7],
       gray: [0.92, 0.92],
       setup: (g, c) => {
         hero(g, 0, 0, 0.7, 0.5);
         hideHero(g);
         c.focus = { x: 0, y: -10 };
+        g.irisAt.x = 0;
+        g.irisAt.y = -6;
       },
-      update: (g, c) => {
+      update: (g, c, dt) => {
         const p = g.player;
-        // La graine couve, puis éclot : la couleur revient d'un coup.
-        if (c.n === 0 && c.t > 2.1) {
-          c.n = 1;
-          p.dead = false;
-          g.grayTo(0, 6);
-          g.impact(0.35);
-          g.ring(0, -8, 4, 64, '#ff8a3c', 0.7);
-          g.ring(0, -8, 2, 34, '#ffe6a0', 0.45);
-          g.burst(0, -8, '#ff8a3c', 26, 120);
-          g.burst(0, -8, '#2fc474', 14, 80);
-          g.fx('circle_spark', 0, -8, { fps: 14, glow: true });
-          g.audio.sfx('special');
-          g.shake(5);
-        } else if (c.n === 0) {
+        if (c.n === 0) {
+          // L'iris se resserre sur la graine pendant qu'elle couve.
+          if (c.t > 0.6) g.iris = Math.max(0.5, 1 - (c.t - 0.6) * 0.34);
           const k = Math.floor(c.t * 9);
           if (k !== c.m) {
             c.m = k;
             g.burst(0, -5, k % 2 ? '#ff8a3c' : '#ffc857', 2, 26 + c.t * 14);
             if (k % 4 === 0) g.ring(0, -5, 14 - c.t * 4, 2, '#ff8a3c', 0.4);
           }
+          if (c.t > 2.4) {
+            // Elle éclot : la couleur revient d'un coup, et il est là, étendu.
+            c.n = 1;
+            p.dead = false;
+            p.fall = 0.99;
+            g.grayTo(0, 6);
+            g.impact(0.4);
+            g.ring(0, -8, 4, 64, '#ff8a3c', 0.7);
+            g.ring(0, -8, 2, 34, '#ffe6a0', 0.45);
+            g.burst(0, -8, '#ff8a3c', 26, 120);
+            g.burst(0, -8, '#2fc474', 14, 80);
+            g.fx('circle_spark', 0, -8, { fps: 14, glow: true });
+            g.audio.sfx('special');
+          }
+          return;
         }
-        if (c.n === 1 && c.t > 4.4) {
-          c.n = 2;
-          p.cheerT = 2.6;
+        g.iris = Math.min(1, g.iris + dt * 1.6);
+        if (c.n === 1 && c.t > 3.5) {
+          // Il se relève : la chute, jouée à l'envers.
+          p.fall = Math.max(0, p.fall - dt * 1.25);
+          if (p.fall <= 0) {
+            c.n = 2;
+            g.bubble('…', 1.5);
+          }
+        } else if (c.n === 2 && c.t > 6.6) {
+          c.n = 3;
+          p.cheerT = 1.8;
           g.audio.sfx('clear');
         }
       },
     },
     {
-      // Premiers mots : on découvre son visage.
+      // 5. Premiers mots : gros plan, sans portrait. Il regarde autour de lui, puis essaie ses armes.
       act: 5,
-      cut: true,
-      talk: [C('… Ça sent le gris, par ici.', 'surprised'), C('Une lame. Deux pistolets. Et faim de tout.', 'smile'), C('Bon. Au travail.', 'fierce')],
-      dur: 9,
-      zoom: [1.3, 1.36],
+      enter: 'cut',
+      speaker: 'Cayenne',
+      says: ['… Ça sent le gris, par ici.', 'Une lame. Deux pistolets. Et faim de tout.', 'Bon. Au travail.'],
+      dur: 10,
+      zoom: [1.9, 2.06],
       setup: (g, c) => {
         hero(g, 0, 0, 0.7, 0.5);
-        c.focus = { x: 0, y: -4 };
+        c.focus = { x: 2, y: -13 };
       },
       update: (g, c) => {
-        // Il regarde autour de lui, puis fait face.
-        const looks: [number, number][] = [[-0.8, 0.4], [0.8, -0.4], [0.7, 0.5]];
-        const [fx, fy] = looks[Math.min(c.line, 2)];
-        g.setView(fx, fy);
+        const p = g.player;
+        if (c.line === 0) {
+          // Un coup d'œil à gauche, un à droite.
+          const [fx, fy] = c.lineT < 1.1 ? [-0.8, 0.4] : [0.8, -0.3];
+          if (!p.swing) g.setView(fx, fy);
+          if (c.n === 0 && c.lineT > 1.1) {
+            c.n = 1;
+            g.bubble('?', 1.0);
+          }
+        } else if (c.line === 1) {
+          // « Une lame » : un coup pour voir ; « deux pistolets » : deux balles en l'air.
+          if (c.n < 2) {
+            c.n = 2;
+            c.m = 0;
+            g.setView(1, 0.2);
+            p.swing = { a: 0.2, half: 1.5, dir: 1, t: 0, dur: 0.36, kind: 'heavy' };
+            g.slashes.push({ x: 0, y: 0, follow: true, a: 0.2, r: 34, half: 1.5, t: 0.06, dur: 0.3, dir: 1, color: '#ffb347' });
+            g.audio.sfx('slash3');
+            g.shake(2);
+          } else if (c.n === 2 && c.lineT > 1.0) {
+            c.n = 3;
+            g.shoot(-0.5);
+          } else if (c.n === 3 && c.lineT > 1.16) {
+            c.n = 4;
+            g.shoot(-0.42);
+          }
+        } else if (c.n < 5) {
+          c.n = 5;
+          p.gunT = 0;
+          g.setView(0.7, 0.5);
+          g.bubble('!', 1.1);
+        }
       },
     },
     {
-      // Carton de présentation : arrêt sur image, lame levée.
+      // 6. Carton de présentation : arrêt sur image, lame levée.
       act: 5,
-      cut: true,
-      dur: 2.9,
-      zoom: [1.5, 1.42],
+      enter: 'flash',
+      dur: 3.0,
+      zoom: [2.3, 2.02],
       setup: (g, c) => {
         hero(g, 0, 0, 0.7, 0.5);
-        c.focus = { x: 0, y: -18 };
+        c.focus = { x: 0, y: -20 };
         g.player.cheerT = 4;
         g.impact(0.6);
         g.ring(0, -8, 6, 90, '#ff3b5c', 0.6);
@@ -497,21 +559,59 @@ export function opening(): Scene[] {
       },
     },
     {
+      // 7. La démonstration : de loin les pistolets, puis il fonce et finit à la lame.
+      //    Le premier yōkai abattu par chaque arme vaut un arrêt sur image.
       act: 1,
+      enter: 'mosaic',
+      music: 'fight',
       text: ['Sa lame et ses akimbo reprennent ce que la Fadeur a volé.', 'Une vague vaincue, une épice rendue.'],
-      dur: 7.5,
-      zoom: [1.1, 1.16],
+      dur: 8.6,
+      zoom: [1.12, 1.24],
       setup: (g, c) => {
-        hero(g, -30, 0, 1, 0);
-        ['slime', 'bat', 'slime', 'mushroom', 'slime', 'bat', 'slime', 'larva'].forEach((id, i) => g.actor(id, 96 + i * 30, ((i * 7) % 13) - 6, -30, 0));
+        hero(g, -40, 0, 1, 0);
+        ['slime', 'bat', 'slime', 'mushroom', 'slime', 'bat', 'slime', 'larva'].forEach((id, i) => g.actor(id, 92 + i * 26, ((i * 7) % 13) - 6, -30, 0));
         c.m = 0.5;
       },
-      // De loin, les pistolets ; au contact, la lame.
       update: (g, c, dt) => {
+        const p = g.player;
+        if (c.hold > 0) return;
         const e = nearestActor(g);
-        if (!e) return;
-        if (Math.abs(e.x - g.player.x) > 44 && c.t < 3.4) gunNearest(g, c, dt, 0.13);
-        else strikeNearest(g, c);
+        if (!e) {
+          // Plus personne : il range ses armes et lève sa lame.
+          if (!(c.line & 4) && !p.swing) {
+            c.line |= 4;
+            p.vx = 0;
+            p.moving = false;
+            p.gunT = 0;
+            g.setView(0.7, 0.5);
+            p.cheerT = 3;
+            g.audio.sfx('clear');
+          }
+          return;
+        }
+        const before = g.enemies.length;
+        const far = c.t < 2.7 && Math.abs(e.x - p.x) > 44;
+        if (far) gunNearest(g, c, dt, 0.13);
+        else if (Math.abs(e.x - p.x) > 30 && !p.swing) {
+          // Il fonce au contact.
+          p.gunT = 0;
+          p.vx = 96;
+          p.moving = true;
+          g.setView(1, 0);
+        } else {
+          p.vx = 0;
+          p.moving = false;
+          strikeNearest(g, c);
+        }
+        if (g.enemies.filter((q) => !q.dead).length < before) {
+          if (far && !(c.line & 1)) {
+            c.line |= 1;
+            g.freeze(0.95, '銃', 'Deux pistolets');
+          } else if (!far && !(c.line & 2)) {
+            c.line |= 2;
+            g.freeze(0.95, '刃', 'Une lame');
+          }
+        }
       },
     },
     runScene(1, ['slime', 'larva', 'bat'], cards[0]),
@@ -545,6 +645,7 @@ export function echo(): Scene[] {
     },
     {
       act: 9,
+      enter: 'mosaic',
       talk: [C('Ce n’est pas une fin. C’est un écho.', 'sad'), C('Tant qu’il reste une braise, je recommence.', 'fierce')],
       dur: 8,
       zoom: [1.3, 1.2],
