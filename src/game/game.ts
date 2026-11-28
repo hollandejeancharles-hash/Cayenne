@@ -15,6 +15,7 @@ import { Attract } from './attract';
 import type { Fam } from './patterns';
 import { BOSSES } from './bosses';
 import { Director, roman } from './director';
+import type { Dojo } from './dojo';
 import { ENEMIES, look, type Enemy, type EnemyDef, type Shot, type Telegraph } from './enemies';
 import { HeroRig, type HeroState } from './hero';
 import { renderGame } from './render';
@@ -403,6 +404,8 @@ export class Game {
   best = { wave: 0, kills: 0 };
   /** Simulation sans affichage (tests et équilibrage automatiques). */
   headless = false;
+  /** Entraînement en cours (voir dojo.ts) : il est prévenu de chaque geste réussi. */
+  dojo: Dojo | null = null;
   /** Cinématique en cours (prologue, générique, interlude). */
   cine: Cine | null = null;
   /** Dernier gardien délivré : il parle avant le choix des épices. */
@@ -565,6 +568,7 @@ export class Game {
   }
 
   togglePause(): void {
+    if (this.dojo?.pause()) return;
     if (this.state === 'play') {
       this.state = 'pause';
       this.audio.music(this.boss ? 'gardien' : this.world.biome.music, true);
@@ -1269,6 +1273,7 @@ export class Game {
       }
       if (dt > 0) this.step(dt);
       this.director.update(this, dt, rdt);
+      this.dojo?.update(dt, rdt);
       this.bufDash = Math.max(0, this.bufDash - rdt);
       this.bufAtk = Math.max(0, this.bufAtk - rdt);
       this.dodgeSlow -= rdt;
@@ -1510,6 +1515,7 @@ export class Game {
       p.swing = null;
       this.setView(p.dashX, p.dashY);
       this.audio.sfx('dash');
+      this.dojo?.on('dash');
       this.fx('smoke', p.x, p.y - 4, { fps: 18, scale: 0.6 });
       this.vfx.dash(p.x, p.y - 6, Math.atan2(p.dashY, p.dashX), '#4dffa0');
     }
@@ -1792,6 +1798,7 @@ export class Game {
     const sa = Math.sin(a);
     const dmg = this.playerDamage() * W.dmg[1] * 2.4;
     const kind = W.finisher;
+    this.dojo?.on('charged');
     p.combo = 2;
     p.comboT = 0;
     p.atkT = W.rate[1] * 1.15 / p.atkSpeed;
@@ -1811,6 +1818,7 @@ export class Game {
       if (n) {
         this.audio.sfx('parry');
         this.charge(Math.min(n, 6) * ULT.parry);
+        this.dojo?.on('parry', n);
       }
     };
     if (kind === 'sweep') {
@@ -1952,6 +1960,7 @@ export class Game {
     if (parried || clanged) this.audio.sfx('parry');
     // Trancher un projectile nourrit l'Ultime (un peu, et pas plus de quatre par coup).
     if (parried) this.charge(Math.min(parried, 4) * ULT.parry);
+    if (parried || clanged) this.dojo?.on('parry', parried);
     // … et le décor : herbes hautes, pots, caisses, coffres.
     this.nearby.length = 0;
     this.world.interactive(x, y + 7, range + 6, this.nearby);
@@ -1962,6 +1971,7 @@ export class Game {
       this.hitDecor(d);
     }
     if (hits) {
+      this.dojo?.on('hit');
       // Plus la lame mord de chair, plus l'image s'arrête : chaque ennemi touché, chaque
       // critique ajoute un instant ; la caméra est poussée dans le sens du coup.
       this.stop(Math.min(0.11, (heavy ? 0.07 : 0.035) + 0.008 * (hits - 1) + (this.critHits ? 0.02 : 0)));
@@ -2009,6 +2019,7 @@ export class Game {
       return;
     }
     p.ult = 0;
+    this.dojo?.on('ult');
     p.ultT = ULT.duration + 0.8 * this.lvl('rasel');
     p.ultFire = 0;
     p.ultNova = 0.25;
@@ -2098,6 +2109,7 @@ export class Game {
     const p = this.player;
     if (p.dodgeT <= 0 || p.dodged || this.state !== 'play') return;
     p.dodged = true;
+    this.dojo?.on('dodge');
     p.riposteT = 1.3;
     // La ruée se recharge plus vite (pas d'un coup : on n'enchaîne pas les esquives sans fin).
     if (p.dashCharges < p.dashMax) p.dashCd = Math.max(0.05, p.dashCd - 0.3);
@@ -2169,6 +2181,7 @@ export class Game {
     p.gunCd = p.ranged.rate * (p.surgeT > 0 ? 0.8 : 1);
     p.reloadT = p.ranged.delay * p.reloadMult;
     this.shoot(p.aim);
+    this.dojo?.on('fire');
     if (p.ammo <= 0) {
       // Chargeur vide : la barre de rechargement s'affiche au-dessus de Cayenne.
       p.fullDur = (p.ranged.delay + p.ammoMax * p.ranged.reload) * 0.6 * p.reloadMult;
@@ -2191,6 +2204,7 @@ export class Game {
       p.ammo = p.ammoMax;
       p.surgeT = 4;
       this.charge(ULT.reload);
+      this.dojo?.on('reload');
       this.text(p.x, p.y - 32, T('Rechargement parfait', 'Perfect reload'), '#ffd23f', 9);
       this.audio.sfx('ready');
       this.audio.sfx('reload');
@@ -2215,6 +2229,7 @@ export class Game {
     }
     const R = p.ranged;
     p.altCd = R.alt.cd;
+    this.dojo?.on('alt');
     this.faceAim();
     const a = p.aim;
     const ca = Math.cos(a);

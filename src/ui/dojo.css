@@ -1,0 +1,217 @@
+/* Dojo : pendant l'entraînement, la consigne prend la place de l'indicateur de vague, en haut au
+   centre (sous les jauges sur un écran étroit) ; le compteur d'ennemis vaincus s'efface. */
+.dojo-on .wave > :not(#dojo-card),
+.dojo-on .kills {
+  display: none;
+}
+#dojo-card {
+  box-sizing: border-box;
+  width: min(27em, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.55em 1em 0.5em;
+  text-align: center;
+}
+#dojo-card.in {
+  animation: dj-in 0.32s steps(4) both;
+}
+@keyframes dj-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.dj-kicker {
+  font-size: 0.78em;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.dj-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-family: var(--font-display);
+  font-size: 1.3em;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.dj-seal {
+  display: grid;
+  place-items: center;
+  width: 1.4em;
+  height: 1.4em;
+  background: var(--piment);
+  color: var(--paper);
+  font-size: 0.9em;
+  letter-spacing: 0;
+  transform: rotate(-4deg);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.dj-text {
+  font-size: 1.02em;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  text-wrap: balance;
+}
+.dj-text b {
+  color: var(--gold);
+  font-weight: 700;
+}
+/* Les touches restent dans le fil du texte : une parenthèse ne se retrouve jamais seule à la ligne. */
+.dj-text kbd {
+  display: inline;
+  white-space: nowrap;
+  color: var(--gold);
+}
+/* Avancée du geste : des losanges qui s'allument, ou une jauge pour les gestes longs. */
+.dj-prog {
+  display: flex;
+  justify-content: center;
+  gap: 0.45em;
+  min-height: 0.9em;
+  align-items: center;
+}
+.dj-prog i {
+  width: 0.7em;
+  height: 0.7em;
+  transform: rotate(45deg);
+  background: #0c0714;
+  box-shadow: 0 0 0 1px #6a5a90;
+}
+.dj-prog i.on {
+  background: var(--jade);
+  box-shadow: 0 0 0 1px var(--ink), 0 0 8px var(--jade);
+}
+.dj-prog.bar {
+  position: relative;
+  width: 70%;
+  height: 0.6em;
+  min-height: 0;
+  background: #0c0714;
+  box-shadow: 0 0 0 1px #6a5a90;
+}
+.dj-prog.bar b {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: linear-gradient(#b8ffd0, var(--jade) 50%, #17764c);
+}
+.dj-done {
+  font-family: var(--font-display);
+  font-size: 1.25em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1;
+  color: var(--jade-soft);
+  text-shadow: 0 0.08em 0 #17764c, 0 0.14em 0 var(--ink);
+  animation: dj-pop 0.3s steps(3) both;
+}
+@keyframes dj-pop {
+  0% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+#dojo-card.ok {
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px var(--jade), 0 0 0 5px var(--ink), 0 0 18px rgba(53, 196, 119, 0.55);
+}
+.dj-hint {
+  font-size: 0.9em;
+  line-height: 1.25;
+  padding: 0.2em 0.7em;
+  color: #ffd9de;
+  background: rgba(40, 8, 20, 0.82);
+  box-shadow: 0 0 0 1px var(--piment-deep);
+  text-wrap: balance;
+}
+.dj-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  width: 100%;
+  font-size: 0.72em;
+  letter-spacing: 0.06em;
+  color: var(--mist);
+}
+.dj-foot kbd,
+.dj-foot b {
+  font-size: 0.95em;
+  font-weight: 400;
+}
+/* Les dix gestes : faits (jade), en cours (or), à venir. */
+.dj-steps {
+  display: flex;
+  gap: 0.25em;
+}
+.dj-steps i {
+  width: 0.9em;
+  height: 0.3em;
+  background: #0c0714;
+  box-shadow: 0 0 0 1px #4a3a70;
+}
+.dj-steps i.done {
+  background: var(--jade);
+}
+.dj-steps i.cur {
+  background: var(--gold);
+}
+
+/* La jauge et le bouton tactile du geste en cours clignotent doucement. */
+.dj-hl {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+  animation: dj-hl 0.9s steps(2) infinite;
+}
+.tbtn.dj-hl {
+  outline-offset: 4px;
+}
+@keyframes dj-hl {
+  50% {
+    outline-color: rgba(255, 200, 87, 0.25);
+  }
+}
+
+/* Fenêtres du dojo (proposition, quitter, fin) : le jeu reste visible derrière. */
+#dojo-ask {
+  background: rgba(18, 11, 28, 0.72);
+  justify-content: safe center;
+}
+#dojo-ask .panel {
+  width: min(100%, 34em);
+}
+.dj-ask-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7em;
+}
+.dj-ask-text {
+  max-width: 28em;
+  font-size: 1.08em;
+  line-height: 1.3;
+  color: var(--paper);
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #dojo-card.in,
+  .dj-done,
+  .dj-hl {
+    animation: none;
+  }
+}

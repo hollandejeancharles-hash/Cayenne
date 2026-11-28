@@ -5,6 +5,7 @@ import { LANG, reloadIn, T } from '../core/i18n';
 import { PAD, type Input, type NavDir } from '../core/input';
 import { DEFAULTS, saveSettings, type Settings } from '../core/settings';
 import { MUTATIONS, roman } from '../game/director';
+import { dojoOffer, offerDojo, startDojo } from '../game/dojo';
 import type { Game } from '../game/game';
 import { ART_SIZE, artUrl, type Illustration, FACE, PORTRAIT, portraitUrl, preloadPortraits, type Mood } from '../game/portrait';
 import { LAST_WORDS } from '../game/story';
@@ -115,6 +116,7 @@ const TEMPLATE = `
       <div class="row">
         <button id="btn-start" type="button" class="btn primary">${T('Commencer', 'Start')}</button>
         <button id="btn-story" type="button" class="btn">${T('Histoire', 'Story')}</button>
+        <button id="btn-dojo" type="button" class="btn">${T('Entraînement', 'Training')}</button>
         <button id="btn-settings" type="button" class="btn">${T('Réglages', 'Settings')}</button>
         <button id="btn-controls" type="button" class="btn">${T('Commandes', 'Controls')}</button>
       </div>
@@ -204,6 +206,7 @@ const TEMPLATE = `
         <li>${T('<b>Coup chargé</b> : maintenez Frappe après un coup ; quand la lame brille et que l’arc doré se referme, relâchez. Iaï du katana, tourbillon du naginata, fente du sol du kanabō : il perce l’armure et tranche tous les projectiles, grosses orbes et mines comprises. Cayenne est ralenti pendant la charge.', '<b>Charged attack</b>: keep holding Attack after a swing; once the blade shines and the golden arc closes, release. Katana Iai Strike, naginata Whirlwind, kanabō Earthsplitter: it pierces armor and cuts every projectile, big orbs and mines included. Cayenne slows down while charging.')}</li>
         <li>${T('<b>Parade</b> : la lame tranche les petits projectiles et nourrit l’Ultime ; grosses orbes et mines lui résistent, il faut les esquiver.', '<b>Parry</b>: the blade cuts small projectiles and feeds the Ultimate; big orbs and mines resist it, so dodge them.')}</li>
         <li>${T('<b>Adrénaline</b> : tous les trois ennemis abattus sans être touché, un niveau de plus (cinq au plus) ; tout est perdu au premier coup reçu.', "<b>Adrenaline</b>: every three kills without taking a hit, one more level (five at most); it's all lost the moment you get hit.")}</li>
+        <li>${T('<b>Entraînement</b> : le bouton de l’écran titre enseigne ces gestes un à un, dans la Forêt de Jade.', '<b>Training</b>: the title screen button teaches these moves one at a time, in the Jade Forest.')}</li>
       </ul>
       <div class="row"><button id="btn-controls-back" type="button" class="btn primary">${T('Retour', 'Back')}</button></div>
     </div>
@@ -334,6 +337,7 @@ export class UI {
       });
     click('btn-start', () => this.start());
     click('btn-story', () => this.story());
+    click('btn-dojo', () => this.dojo());
     this.$('cine').addEventListener('click', () => game.storyAdvance());
     this.$('talk').addEventListener('click', () => (game.state === 'cine' ? game.storyAdvance() : game.talkAdvance()));
     this.$('btn-talk-skip').addEventListener('click', (e) => {
@@ -392,9 +396,18 @@ export class UI {
     const st = g.state;
     if ((st !== 'title' && st !== 'over') || g.opening) return;
     this.audio.init();
-    // La toute première partie s'ouvre sur la cinématique d'histoire.
-    if (st === 'title' && g.storyPending) g.playOpening(() => g.newRun());
-    else g.newRun();
+    // La toute première partie s'ouvre sur la cinématique d'histoire, puis propose l'entraînement.
+    const run = (): void => (st === 'title' && dojoOffer(g) ? offerDojo(g) : g.newRun());
+    if (st === 'title' && g.storyPending) g.playOpening(run);
+    else run();
+  }
+
+  /** Lance l'entraînement depuis l'écran titre ; il y revient à la fin. */
+  dojo(): void {
+    const g = this.game;
+    if (g.state !== 'title' || g.opening) return;
+    this.audio.init();
+    startDojo(g, () => g.toTitle());
   }
 
   /** Rejoue le prologue et le générique depuis l'écran titre. */
@@ -1058,9 +1071,9 @@ export class UI {
 
   /** L'écran de menu visible (le plus haut d'abord), s'il y en a un. */
   private menu(): HTMLElement | null {
-    for (const id of ['settings', 'controls-screen', 'cards', 'pause', 'over', 'title']) {
+    for (const id of ['dojo-ask', 'settings', 'controls-screen', 'cards', 'pause', 'over', 'title']) {
       const el = this.$(id);
-      if (!el.hidden) return el;
+      if (el && !el.hidden) return el;
     }
     return null;
   }
