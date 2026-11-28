@@ -8,7 +8,10 @@ import { MUTATIONS, roman } from '../game/director';
 import type { Game } from '../game/game';
 import { ART_SIZE, artUrl, type Illustration, FACE, PORTRAIT, portraitUrl, preloadPortraits, type Mood } from '../game/portrait';
 import { LAST_WORDS } from '../game/story';
-import { RARITIES, UPGRADE_BY_ID, type UpgradeDef } from '../game/upgrades';
+import { MELEE, RANGED } from '../game/arsenal';
+import type { GameEvent } from '../game/game';
+import { buyRoot, meta, rank, ROOTS, setLoadout, unlock, WEAPON_COST } from '../game/meta';
+import { RARITIES, UPGRADE_BY_ID, UPGRADES, type UpgradeDef } from '../game/upgrades';
 
 export interface BannerOpts {
   kicker: string;
@@ -117,6 +120,7 @@ const TEMPLATE = `
         <button id="btn-story" type="button" class="btn">${T('Histoire', 'Story')}</button>
         <button id="btn-settings" type="button" class="btn">${T('Réglages', 'Settings')}</button>
         <button id="btn-controls" type="button" class="btn">${T('Commandes', 'Controls')}</button>
+        <button id="btn-garden" type="button" class="btn">${T('Jardin', 'Garden')} <span class="jp">種</span></button>
       </div>
       <div class="record" id="record" hidden></div>
       <div class="title-land" id="title-land" aria-hidden="true"></div>
@@ -150,6 +154,30 @@ const TEMPLATE = `
         <button id="btn-pause-controls" type="button" class="btn">${T('Commandes', 'Controls')}</button>
         <button id="btn-quit" type="button" class="btn">${T('Abandonner', 'Give up')}</button>
       </div>
+    </div>
+  </section>
+
+  <section class="screen" id="event" hidden>
+    <div class="panel event-panel">
+      <div class="kicker" id="event-kicker"></div>
+      <h2 id="event-title"></h2>
+      <p class="event-text" id="event-text"></p>
+      <div class="event-options" id="event-options"></div>
+    </div>
+  </section>
+
+  <section class="screen" id="garden" hidden>
+    <div class="panel garden-panel">
+      <h2>${T('Le Jardin', 'The Garden')}</h2>
+      <p class="garden-seeds"><span class="jp">種</span> <b id="garden-seeds">0</b> ${T('graines', 'seeds')}</p>
+      <div class="ctl-tabs" role="tablist">
+        <button type="button" class="btn ctl-tab garden-tab" data-gtab="roots" aria-selected="true">${T('Racines', 'Roots')}</button>
+        <button type="button" class="btn ctl-tab garden-tab" data-gtab="arms" aria-selected="false">${T('Arsenal', 'Arsenal')}</button>
+        <button type="button" class="btn ctl-tab garden-tab" data-gtab="spices" aria-selected="false">${T('Semis', 'Seedlings')}</button>
+        <button type="button" class="btn ctl-tab garden-tab" data-gtab="book" aria-selected="false">${T('Carnet', 'Journal')}</button>
+      </div>
+      <div class="garden-list" id="garden-list"></div>
+      <button id="btn-garden-back" type="button" class="btn primary">${T('Retour', 'Back')}</button>
     </div>
   </section>
 
@@ -235,6 +263,7 @@ const TEMPLATE = `
         <div><b id="over-wave">0</b><span>${T('vague atteinte', 'wave reached')}</span></div>
         <div><b id="over-kills">0</b><span>${T('ennemis vaincus', 'enemies slain')}</span></div>
         <div><b id="over-spices">0</b><span>${T('épices réunies', 'spices gathered')}</span></div>
+        <div><b id="over-seeds">0</b><span>${T('graines récoltées', 'seeds harvested')}</span></div>
       </div>
       <div class="powers static" id="over-powers"></div>
       <div class="row">
@@ -356,6 +385,9 @@ export class UI {
     click('btn-reroll', () => game.reroll());
     click('btn-settings', () => this.openSettings('title'));
     click('btn-controls', () => this.openControls('title'));
+    click('btn-garden', () => this.openGarden());
+    click('btn-garden-back', () => this.closeGarden());
+    for (const b of this.root.querySelectorAll<HTMLElement>('.garden-tab')) b.addEventListener('click', () => this.buildGarden(b.dataset.gtab as GardenTab));
     click('btn-pause-controls', () => this.openControls('pause'));
     click('btn-controls-back', () => this.closeControls());
     for (const b of this.root.querySelectorAll<HTMLElement>('.ctl-tab')) b.addEventListener('click', () => this.showTab(b.dataset.tab!));
@@ -412,11 +444,12 @@ export class UI {
   }
 
   /** Affiche l'écran demandé et masque les autres. */
-  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'settings' | 'controls'): void {
-    for (const id of ['title', 'cards', 'pause', 'over', 'cine', 'settings', 'controls-screen']) this.$(id).hidden = id !== (name === 'controls' ? 'controls-screen' : name);
+  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'settings' | 'controls' | 'event' | 'garden'): void {
+    for (const id of ['title', 'cards', 'pause', 'over', 'cine', 'settings', 'controls-screen', 'event', 'garden']) this.$(id).hidden = id !== (name === 'controls' ? 'controls-screen' : name);
     if (name !== 'settings') this.settingsFrom = null;
     if (name !== 'controls') this.controlsFrom = null;
-    this.$('hud').hidden = name === 'title' || name === 'cine' || ((name === 'settings' || name === 'controls') && this.game?.state === 'title');
+    if (name !== 'garden') this.gardenOpen = false;
+    this.$('hud').hidden = name === 'title' || name === 'cine' || name === 'garden' || ((name === 'settings' || name === 'controls') && this.game?.state === 'title');
     if (name === 'cine' || name === 'talk') this.$('banner').hidden = true;
     // Le dialogue garde sa boîte fermée tant qu'aucune réplique n'est posée.
     const talk = this.$('talk');
@@ -624,6 +657,7 @@ export class UI {
         ? T(`${freed} gardien${freed > 1 ? 's' : ''} délivré${freed > 1 ? 's' : ''}. `, `${freed} guardian${freed > 1 ? 's' : ''} freed. `)
         : T('La Fadeur garde ses terres. ', 'The Blandness still holds its lands. ')) + T('Mais une graine de piment repousse toujours.', 'But a pepper seed always sprouts again.');
     this.$('over-wave').textContent = String(g.director.wave);
+    this.$('over-seeds').textContent = `+${g.lastHarvest}`;
     this.$('over-kills').textContent = String(g.kills);
     const owned = Object.entries(g.player.powers);
     this.$('over-spices').textContent = String(owned.reduce((a, [, l]) => a + l, 0));
@@ -886,7 +920,134 @@ export class UI {
   }
 
   get settingsOpen(): boolean {
-    return this.settingsFrom !== null || this.controlsFrom !== null;
+    return this.settingsFrom !== null || this.controlsFrom !== null || this.gardenOpen;
+  }
+
+  /** Échap ou B : referme l'écran ouvert par-dessus le titre ou la pause. */
+  closeOverlay(): void {
+    if (this.gardenOpen) this.closeGarden();
+    else if (this.controlsFrom) this.closeControls();
+    else this.closeSettings();
+  }
+
+  // ── Rencontres et choix du chemin ──────────────────────────────────────────
+
+  showEvent(g: Game, ev: GameEvent): void {
+    this.screen('event');
+    this.$('event-kicker').textContent = ev.kicker;
+    this.$('event-title').textContent = ev.title;
+    this.$('event-text').textContent = ev.text;
+    const box = this.$('event-options');
+    box.innerHTML = '';
+    ev.options.forEach((o, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'event-option';
+      b.disabled = !!o.disabled;
+      b.innerHTML = `<span class="eo-kanji jp">${o.kanji ?? ''}</span><span class="eo-body"><b>${o.label}</b><em>${o.desc}</em></span><kbd>${i + 1}</kbd>`;
+      b.addEventListener('click', () => g.chooseEvent(i));
+      b.addEventListener('pointerenter', () => this.audio.sfx('hover'));
+      box.appendChild(b);
+    });
+    this.audio.sfx('hover');
+    box.querySelector<HTMLElement>('.event-option:not([disabled])')?.focus({ preventScroll: true });
+  }
+
+  closeEvent(done: () => void): void {
+    this.$('event').hidden = true;
+    done();
+  }
+
+  // ── Le Jardin : racines, arsenal de départ, semis, carnet ──────────────────
+
+  gardenOpen = false;
+  private gardenTab: GardenTab = 'roots';
+
+  openGarden(): void {
+    if (this.game.state !== 'title') return;
+    this.audio.init();
+    this.screen('garden');
+    this.gardenOpen = true;
+    this.buildGarden(this.gardenTab);
+    this.root.querySelector<HTMLElement>(`.garden-tab[data-gtab="${this.gardenTab}"]`)?.focus({ preventScroll: true });
+  }
+
+  closeGarden(): void {
+    this.gardenOpen = false;
+    this.screen('title');
+    this.$('btn-garden').focus({ preventScroll: true });
+  }
+
+  buildGarden(tab: GardenTab): void {
+    this.gardenTab = tab;
+    const m = meta();
+    this.$('garden-seeds').textContent = String(m.seeds);
+    for (const b of this.root.querySelectorAll<HTMLElement>('.garden-tab')) b.setAttribute('aria-selected', String(b.dataset.gtab === tab));
+    const list = this.$('garden-list');
+    list.innerHTML = '';
+    const row = (kanji: string, title: string, desc: string, action?: { label: string; disabled?: boolean; on?: boolean; act: () => void }): void => {
+      const r = document.createElement('div');
+      r.className = 'g-row';
+      r.innerHTML = `<span class="g-kanji jp">${kanji}</span><span class="g-body"><b>${title}</b><em>${desc}</em></span>`;
+      if (action) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn g-act' + (action.on ? ' on' : '');
+        b.textContent = action.label;
+        b.disabled = !!action.disabled;
+        b.addEventListener('click', () => {
+          action.act();
+          this.audio.sfx('pick');
+          this.buildGarden(tab);
+          list.querySelectorAll<HTMLElement>('.g-act')[[...list.children].indexOf(r)]?.focus({ preventScroll: true });
+        });
+        r.appendChild(b);
+      }
+      list.appendChild(r);
+    };
+    const seeds = (n: number) => T(`${n} graines`, `${n} seeds`);
+    if (tab === 'roots') {
+      for (const r of ROOTS) {
+        const k = rank(r.id);
+        const max = k >= r.cost.length;
+        const pips = '◆'.repeat(k) + '◇'.repeat(r.cost.length - k);
+        row(r.kanji, `${r.name} <small>${pips}</small>`, r.desc(max ? k : k + 1), {
+          label: max ? T('Au maximum', 'Maxed') : seeds(r.cost[k]),
+          disabled: max || m.seeds < r.cost[k],
+          act: () => buyRoot(r),
+        });
+      }
+    } else if (tab === 'arms') {
+      const arms: [string, string, string, string, 'melee' | 'ranged'][] = [
+        ...Object.values(MELEE).map((w) => [w.id, w.kanji, w.name, w.blurb, 'melee'] as [string, string, string, string, 'melee']),
+        ...Object.values(RANGED).map((w) => [w.id, w.kanji, w.name, w.blurb, 'ranged'] as [string, string, string, string, 'ranged']),
+      ];
+      for (const [id, kanji, name, blurb, slot] of arms) {
+        const cost = WEAPON_COST[id];
+        const owned = !cost || m.unlocked.includes(id);
+        const held = m.loadout[slot] === id;
+        row(kanji, name, blurb, owned
+          ? { label: held ? T('Au départ', 'Starting') : T('Partir avec', 'Start with'), on: held, disabled: held, act: () => setLoadout(slot, id) }
+          : { label: seeds(cost), disabled: m.seeds < cost, act: () => unlock(id, cost) });
+      }
+    } else if (tab === 'spices') {
+      for (const u of UPGRADES.filter((x) => x.cost)) {
+        const owned = m.unlocked.includes(u.id);
+        row(u.kanji, `${u.name} <small>${RARITIES[u.rarity].name}</small>`, u.desc(1), owned
+          ? { label: T('Dans le tirage', 'In the pool'), on: true, disabled: true, act: () => {} }
+          : { label: seeds(u.cost!), disabled: m.seeds < u.cost!, act: () => unlock(u.id, u.cost!) });
+      }
+    } else {
+      const known = UPGRADES.filter((u) => m.spices.includes(u.id)).length;
+      row('辛', T('Épices goûtées', 'Spices tasted'), `${known} / ${UPGRADES.length}`);
+      for (const u of UPGRADES) {
+        const seen = m.spices.includes(u.id);
+        row(seen ? u.kanji : '？', seen ? `${u.name} <small>${u.title}</small>` : '???', seen ? u.desc(1) : T('Pas encore goûtée.', 'Not tasted yet.'));
+      }
+      row('妖', T('Créatures vaincues', 'Creatures defeated'), String(m.foes.length));
+      row('地', T('Terres foulées', 'Lands walked'), String(m.lands.length) + ' / 8');
+      row('種', T('Graines récoltées en tout', 'Seeds harvested in all'), `${m.total} · ${T('parties', 'runs')} ${m.runs}`);
+    }
   }
 
   /** Écran des commandes : l'onglet de l'appareil utilisé s'ouvre d'abord. */
@@ -1058,7 +1219,7 @@ export class UI {
 
   /** L'écran de menu visible (le plus haut d'abord), s'il y en a un. */
   private menu(): HTMLElement | null {
-    for (const id of ['settings', 'controls-screen', 'cards', 'pause', 'over', 'title']) {
+    for (const id of ['settings', 'controls-screen', 'garden', 'event', 'cards', 'pause', 'over', 'title']) {
       const el = this.$(id);
       if (!el.hidden) return el;
     }
@@ -1099,7 +1260,8 @@ export class UI {
     }
     if (inp.padConfirm()) (cur ?? items[0]).click();
     if (inp.padBack()) {
-      if (this.controlsFrom) this.closeControls();
+      if (this.gardenOpen) this.closeGarden();
+      else if (this.controlsFrom) this.closeControls();
       else if (this.settingsFrom) this.closeSettings();
       else if (g.state === 'pause') g.togglePause();
     }
@@ -1289,3 +1451,5 @@ export class UI {
     }
   }
 }
+
+type GardenTab = 'roots' | 'arms' | 'spices' | 'book';

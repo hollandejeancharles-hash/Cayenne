@@ -18,11 +18,12 @@ import { Director, roman } from './director';
 import { ENEMIES, look, type Enemy, type EnemyDef, type Shot, type Telegraph } from './enemies';
 import { HeroRig, type HeroState } from './hero';
 import { renderGame } from './render';
-import { echo, opening, pickTalk, type Cine, type Line, type Scene } from './story';
+import { echo, LORE, opening, pickTalk, type Cine, type Line, type Scene } from './story';
 import { guardianUrl } from './portrait';
 import { rollChoices, type UpgradeDef } from './upgrades';
+import { applyRoots, harvest, isUnlocked, meta, note, saveMeta } from './meta';
 import { Vfx } from './vfx';
-import { biomeForAct, Kind, LEAVES, World, type Decor } from './world';
+import { biomeFor, biomeForAct, cycleOf, Kind, landIds, LEAVES, World, type Decor } from './world';
 
 export interface Player extends HeroState {
   /** Impulsion passagère (fente, recul). */
@@ -79,6 +80,14 @@ export interface Player extends HeroState {
   surgeT: number;
   /** Recharge du tir secondaire (s). */
   altCd: number;
+  /** Modificateurs des épices maudites et des racines : soins reçus, charge de l'Ultime, recharge
+   * de la ruée, cadence de tir, PV rendus par ennemi vaincu, soin des cœurs. */
+  healMult: number;
+  ultMult: number;
+  dashCdMult: number;
+  fireMult: number;
+  killHeal: number;
+  heartMult: number;
   /** Armes portées (arsenal). */
   melee: MeleeDef;
   ranged: RangedDef;
@@ -307,7 +316,22 @@ interface HitOpts {
   pierce?: boolean;
 }
 
-type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk';
+type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'event';
+
+/** Un choix entre deux vagues (événement, ou terre suivante) : chaque option et son effet. */
+export interface EventOption {
+  label: string;
+  desc: string;
+  kanji?: string;
+  disabled?: boolean;
+  act: () => void;
+}
+export interface GameEvent {
+  kicker: string;
+  title: string;
+  text: string;
+  options: EventOption[];
+}
 
 const BASE_DMG = 12;
 const BASE_SPEED = 92;
@@ -340,6 +364,26 @@ export class Game {
   parts: Particle[] = [];
   /** Effets haute définition (particules de l'atlas, impulsions de l'image). */
   vfx = new Vfx();
+  /** Partie en cours : épices maudites qui touchent le monde (vitesse des projectiles ennemis,
+   * PV des ennemis), graines (multiplicateur, bonus), gardiens vaincus, chemin choisi. */
+  enemyShotSpeed = 1;
+  enemyHpMult = 1;
+  seedMult = 1;
+  seedBonus = 0;
+  guardiansBeaten = 0;
+  /** Défi d'élite accepté : la prochaine vague compte plus d'élites, et rapporte une légendaire. */
+  eliteBonus = 0;
+  challenge = false;
+  /** Bénédiction de la terre en cours : la première carte de chaque choix est au moins rare. */
+  actMinRarity = 0;
+  /** Terre de chaque acte (choisie par le joueur), terres foulées dans ce cycle. */
+  route: Record<number, string> = {};
+  visited: string[] = [];
+  lastEventWave = 0;
+  /** Événement ou choix de chemin affiché. */
+  event: GameEvent | null = null;
+  /** Graines rapportées de la dernière partie (écran de fin). */
+  lastHarvest = 0;
   texts: FloatText[] = [];
   slashes: Slash[] = [];
   rings: Ring[] = [];
@@ -468,6 +512,7 @@ export class Game {
       atkT: 0, combo: 0, comboT: 0, swingT: 0, ammo: AMMO, ammoMax: AMMO, gunCd: 0, reloadT: 0, reloadMult: 1,
       inv: 0, powers: {}, shieldUp: false, shieldT: 0, seedT: 1, boltT: 2, orbitA: 0, ghostT: 0, stepT: 0, trailT: 0, dashHit: false, dodgeT: 0, dodged: false, riposteT: 0,
       fullT: 0, fullDur: 1, perfectTried: false, surgeT: 0, altCd: 0, charge: 0,
+      healMult: 1, ultMult: 1, dashCdMult: 1, fireMult: 1, killHeal: 0, heartMult: 1,
       melee: MELEE.katana, ranged: RANGED.akimbo, ult: 0, ultT: 0, ultFire: 0, ultNova: 0, adr: 0, adrKills: 0, dead: false,
     };
     this.equip();
@@ -498,7 +543,7 @@ export class Game {
   charge(n: number): void {
     const p = this.player;
     if (p.ultT > 0 || p.ult >= 100 || this.state !== 'play') return;
-    p.ult = Math.min(100, p.ult + n * (1 + 0.25 * this.lvl('espelette')) * (p.adr >= 3 ? 1.3 : 1));
+    p.ult = Math.min(100, p.ult + n * (1 + 0.25 * this.lvl('espelette')) * (p.adr >= 3 ? 1.3 : 1) * p.ultMult);
     if (p.ult >= 100) {
       this.text(p.x, p.y - 34, T('Ultime prêt', 'Ultimate ready'), '#ffc857', 9);
       this.ring(p.x, p.y - 8, 4, 30, '#ffc857', 0.4);
@@ -558,6 +603,20 @@ export class Game {
     this.cam.y = -8;
     this.audio.newMelody(this.rng.int(1, 9999));
     this.audio.music(this.world.biome.music);
+    // Ce que le Jardin a fait pousser : armes de départ et racines.
+    this.enemyShotSpeed = this.enemyHpMult = this.seedMult = 1;
+    this.seedBonus = this.guardiansBeaten = this.eliteBonus = this.actMinRarity = this.lastEventWave = 0;
+    this.challenge = false;
+    this.event = null;
+    this.route = { 1: this.world.biome.id };
+    this.visited = [this.world.biome.id];
+    note('lands', this.world.biome.id);
+    const p0 = this.player;
+    const lo = meta().loadout;
+    if (lo.melee in MELEE && (lo.melee === 'katana' || isUnlocked(lo.melee))) p0.melee = MELEE[lo.melee as MeleeDef['id']];
+    if (lo.ranged in RANGED && (lo.ranged === 'akimbo' || isUnlocked(lo.ranged))) p0.ranged = RANGED[lo.ranged as RangedDef['id']];
+    this.equip();
+    applyRoots(this);
     this.state = 'play';
     this.ui.screen('play');
     this.ui.powers(this);
@@ -610,6 +669,7 @@ export class Game {
         /* sans stockage, le record reste en mémoire */
       }
     }
+    this.lastHarvest = harvest(this, this.seedBonus);
     window.setTimeout(() => this.ui.showOver(this, record), 1500);
   }
 
@@ -645,7 +705,14 @@ export class Game {
     if (this.audio.has('epices')) this.audio.music('epices');
     else this.audio.music(this.world.biome.music, true);
     const boss = this.director.isBossWave();
-    this.choices = rollChoices(this, 3, boss ? 2 : 0, boss);
+    // Défi d'élite relevé : la première carte est légendaire.
+    const min = this.challenge ? 3 : boss ? 2 : this.actMinRarity;
+    if (this.challenge) {
+      this.challenge = false;
+      this.eliteBonus = 0;
+      this.text(this.player.x, this.player.y - 34, T('Défi relevé', 'Challenge met'), '#ffc857', 9);
+    }
+    this.choices = rollChoices(this, 3, min, boss);
     this.ui.showCards(this, this.choices);
   }
 
@@ -670,6 +737,7 @@ export class Game {
     } else {
       const lvl = (p.powers[def.id] = (p.powers[def.id] ?? 0) + 1);
       def.apply?.(this, lvl);
+      note('spices', def.id);
     }
     this.audio.sfx('pick');
     this.choices = [];
@@ -681,23 +749,173 @@ export class Game {
       this.fx('circle_spark', p.x, p.y - 8, { fps: 14, glow: true });
       this.vfx.sparkle(p.x, p.y - 8, '#ffd860', 12);
       this.vfx.groundRing(p.x, p.y, 26, '#ffd860', 0.5);
-      if (this.director.isBossWave()) this.nextAct();
-      else {
-        this.audio.music(this.world.biome.music);
-        this.director.rest(0.7);
-      }
+      if (this.director.isBossWave()) this.chooseRoute();
+      else if (!this.maybeEvent()) this.resume();
     });
   }
 
-  private nextAct(): void {
+  /** Reprend le combat après un choix (cartes, événement). */
+  private resume(): void {
+    this.state = 'play';
+    this.ui.screen('play');
+    this.audio.music(this.world.biome.music);
+    this.director.rest(0.7);
+  }
+
+  // ── Choix entre les vagues : événements, terre suivante ────────────────────
+
+  private showEvent(ev: GameEvent): void {
+    this.event = ev;
+    this.state = 'event';
+    this.ui.showEvent(this, ev);
+  }
+
+  /** Une option choisie : l'écran se ferme, puis son effet. */
+  chooseEvent(i: number): void {
+    const ev = this.event;
+    const o = ev?.options[i];
+    if (this.state !== 'event' || !o || o.disabled) return;
+    this.event = null;
+    this.audio.sfx('pick');
+    this.ui.closeEvent(() => o.act());
+  }
+
+  /** Après certaines vagues, une rencontre : autel, source, marchand ou défi d'élite. */
+  private maybeEvent(): boolean {
+    const d = this.director;
+    if (d.wave < 2 || this.lastEventWave >= d.wave - 1 || !this.rng.chance(0.3)) return false;
+    this.lastEventWave = d.wave;
+    const p = this.player;
+    const cards = (min: number): void => {
+      this.state = 'cards';
+      this.choices = rollChoices(this, 3, min);
+      this.ui.showCards(this, this.choices);
+    };
+    const kind = this.rng.pick(['autel', 'source', 'marchand', 'defi'] as const);
+    if (kind === 'autel') {
+      this.showEvent({
+        kicker: T('Rencontre', 'Encounter'),
+        title: T('Autel de la Fadeur', 'Altar of the Blandness'),
+        text: T("Une pierre grise, froide. Elle réclame de la vie, et promet une saveur rare.", 'A cold grey stone. It asks for life, and promises a rare flavor.'),
+        options: [
+          { label: T('Offrir', 'Offer'), kanji: '血', desc: T('Perdre 30 % des PV ; choisir parmi des épices épiques.', 'Lose 30% HP; choose among epic spices.'), act: () => {
+            p.hp = Math.max(1, Math.round(p.hp * 0.7));
+            this.ui.ouch();
+            cards(2);
+          } },
+          { label: T('Passer son chemin', 'Walk on'), kanji: '去', desc: T('Garder ses forces.', 'Keep your strength.'), act: () => this.resume() },
+        ],
+      });
+    } else if (kind === 'source') {
+      this.showEvent({
+        kicker: T('Rencontre', 'Encounter'),
+        title: T('Source claire', 'Clear Spring'),
+        text: T("Une eau qui a encore du goût. Boire, ou s'asseoir un instant ?", 'Water that still tastes of something. Drink, or sit for a moment?'),
+        options: [
+          { label: T('Boire', 'Drink'), kanji: '水', desc: T('Soigne 40 % des PV.', 'Heals 40% HP.'), act: () => {
+            this.heal(p.maxHp * 0.4);
+            this.resume();
+          } },
+          { label: T('Méditer', 'Meditate'), kanji: '静', desc: T('+8 PV max.', '+8 max HP.'), act: () => {
+            p.maxHp += 8;
+            p.hp += 8;
+            this.resume();
+          } },
+        ],
+      });
+    } else if (kind === 'marchand') {
+      this.showEvent({
+        kicker: T('Rencontre', 'Encounter'),
+        title: T('Marchand ambulant', 'Wandering Merchant'),
+        text: T('« Des relances contre mes trésors, petit piment ? »', '“Rerolls for my treasures, little pepper?”'),
+        options: [
+          { label: T('Une épice épique', 'An epic spice'), kanji: '宝', desc: T('Coûte 2 relances.', 'Costs 2 rerolls.'), disabled: this.rerolls < 2, act: () => {
+            this.rerolls -= 2;
+            cards(2);
+          } },
+          { label: T('Un repas', 'A meal'), kanji: '食', desc: T('Coûte 1 relance ; soigne 35 % des PV.', 'Costs 1 reroll; heals 35% HP.'), disabled: this.rerolls < 1, act: () => {
+            this.rerolls -= 1;
+            this.heal(p.maxHp * 0.35);
+            this.resume();
+          } },
+          { label: T('Plus tard', 'Not now'), kanji: '去', desc: T('Garder ses relances.', 'Keep your rerolls.'), act: () => this.resume() },
+        ],
+      });
+    } else {
+      this.showEvent({
+        kicker: T('Rencontre', 'Encounter'),
+        title: T("Défi d'élite", 'Elite Challenge'),
+        text: T('Des champions rôdent. Les affronter rapporte une épice légendaire.', 'Champions are prowling. Facing them earns a legendary spice.'),
+        options: [
+          { label: T('Accepter', 'Accept'), kanji: '戦', desc: T('La prochaine vague compte bien plus d’élites ; une légendaire à la clé.', 'The next wave brings many more elites; a legendary spice awaits.'), act: () => {
+            this.challenge = true;
+            this.eliteBonus = 0.35;
+            this.resume();
+          } },
+          { label: T('Refuser', 'Decline'), kanji: '去', desc: T('Une vague ordinaire.', 'An ordinary wave.'), act: () => this.resume() },
+        ],
+      });
+    }
+    return true;
+  }
+
+  /** Le gardien tombé, Cayenne choisit la terre suivante parmi deux qu'il n'a pas encore foulées. */
+  private chooseRoute(): void {
+    const d = this.director;
+    const next = d.act + 1;
+    const cycle = cycleOf(next);
+    if (cycleOf(d.act) !== cycle) this.visited = [];
+    const left = landIds().filter((id) => !this.visited.includes(id));
+    if (left.length <= 1) {
+      this.nextAct(left[0]);
+      return;
+    }
+    const pick = this.rng.shuffle([...left]).slice(0, 2);
+    const blessings = this.rng.shuffle(['rare', 'relance', 'graines'] as const);
+    this.showEvent({
+      kicker: T('Le gardien est délivré', 'The guardian is freed'),
+      title: T('Où aller ?', 'Where to?'),
+      text: T('Deux chemins s’ouvrent. Chacun a sa bénédiction.', 'Two paths open. Each holds a blessing.'),
+      options: pick.map((id, i) => {
+        const b = biomeFor(id, cycle);
+        const bl = blessings[i];
+        const bless =
+          bl === 'rare'
+            ? T('Bénédiction : la première épice de chaque choix est au moins rare.', 'Blessing: the first spice of every choice is at least rare.')
+            : bl === 'relance'
+              ? T('Bénédiction : +1 relance.', 'Blessing: +1 reroll.')
+              : T('Bénédiction : +15 graines en fin de partie.', 'Blessing: +15 seeds at the end of the run.');
+        return {
+          label: b.name,
+          kanji: b.kanji,
+          desc: `${LORE[id] ?? ''} ${bless}`,
+          act: () => {
+            this.actMinRarity = bl === 'rare' ? 1 : 0;
+            if (bl === 'relance') this.rerolls++;
+            if (bl === 'graines') this.seedBonus += 15;
+            this.nextAct(id);
+          },
+        };
+      }),
+    });
+  }
+
+  private nextAct(biomeId?: string): void {
     const d = this.director;
     d.act++;
     this.rerolls++;
     this.heal(this.player.maxHp * 0.3);
     d.phase = 'idle';
+    this.state = 'play';
+    this.ui.screen('play');
+    if (biomeId) this.route[d.act] = biomeId;
+    const land = this.route[d.act] ? biomeFor(this.route[d.act], cycleOf(d.act)) : biomeForAct(d.act);
+    if (cycleOf(d.act) !== cycleOf(d.act - 1)) this.visited = [];
+    this.visited.push(land.id);
+    note('lands', land.id);
     const enter = (): void => {
       const p = this.player;
-      this.world.setBiome(biomeForAct(d.act), this.rng.int(1, 99999), p.x, p.y);
+      this.world.setBiome(land, this.rng.int(1, 99999), p.x, p.y);
       this.zones = [];
       this.pickups = [];
       this.parts = [];
@@ -1241,10 +1459,15 @@ export class Game {
       if (inp.hit('Escape') || inp.padStart()) this.talkSkip();
       else if (inp.hit('Enter') || inp.dashPressed()) this.talkAdvance();
     } else {
-      if (this.ui.settingsOpen && inp.hit('Escape')) this.ui.closeSettings();
+      if (this.ui.settingsOpen && inp.hit('Escape')) this.ui.closeOverlay();
       else if (inp.hit('Escape', 'KeyP') || ((this.state === 'play' || this.state === 'pause') && inp.padStart())) this.togglePause();
       if ((this.state === 'title' || this.state === 'over') && !this.ui.settingsOpen && (inp.hit('Enter', 'Space') || inp.padStart())) this.ui.start();
       this.ui.navigate();
+    }
+    if (this.state === 'event') {
+      if (inp.hit('Digit1', 'Numpad1')) this.chooseEvent(0);
+      else if (inp.hit('Digit2', 'Numpad2')) this.chooseEvent(1);
+      else if (inp.hit('Digit3', 'Numpad3')) this.chooseEvent(2);
     }
     if (this.state === 'cards') {
       if (inp.hit('Digit1', 'Numpad1')) this.pick(0);
@@ -1307,7 +1530,7 @@ export class Game {
     this.audio.hush = this.state === 'title';
     // L'ambiance de la terre : en jeu, et retenue dans les menus et les dialogues.
     const st = this.state;
-    const amb = st === 'play' || st === 'cards' || st === 'pause' || st === 'talk';
+    const amb = st === 'play' || st === 'cards' || st === 'pause' || st === 'talk' || st === 'event';
     this.audio.ambience(amb ? this.world.biome.id : null, st !== 'play');
     if (st === 'play') this.audio.ambientTick(rdt);
     this.vfx.tick(rdt);
@@ -1466,7 +1689,7 @@ export class Game {
       p.dashCd -= dt;
       if (p.dashCd <= 0) {
         p.dashCharges++;
-        p.dashCd = DASH_CD;
+        p.dashCd = DASH_CD * p.dashCdMult;
         // La ruée est prête : un souffle clair aux pieds de Cayenne le signale.
         if (this.state === 'play') this.wave(p.x, p.y, 2, 10, 'rgba(200,255,226,0.75)', 0.2);
       }
@@ -1503,7 +1726,7 @@ export class Game {
       p.dodged = false;
       this.dust(p.x, p.y, 7, -p.dashX * 46, -p.dashY * 30);
       this.wave(p.x, p.y, 3, 15, 'rgba(255,255,255,0.5)', 0.22);
-      if (p.dashCharges === p.dashMax) p.dashCd = DASH_CD;
+      if (p.dashCharges === p.dashMax) p.dashCd = DASH_CD * p.dashCdMult;
       p.dashCharges--;
       p.inv = Math.max(p.inv, 0.26);
       p.swingT = 0;
@@ -1554,6 +1777,15 @@ export class Game {
           this.audio.sfx('boom');
           this.shake(4);
           this.areaDamage(p.x, p.y, rad, this.playerDamage() * 1.2 * wave, 200, '#a8ffb8');
+          // Accord Orage Vert : l'onde foudroie aussi les ennemis alentour.
+          if (this.lvl('orage')) {
+            const near = this.enemies.filter((e) => this.open(e) && Math.hypot(e.x - p.x, e.y - p.y) < rad * 1.8).slice(0, 5);
+            for (const e of near) {
+              this.vfx.bolt(p.x, p.y - 8, e.x, e.y - 6 - e.z, '#a8ffb8');
+              this.damageEnemy(e, this.playerDamage() * 1.1, { color: '#ffe14a', quiet: true });
+            }
+            if (near.length) this.audio.sfx('zap');
+          }
         }
       }
     } else {
@@ -1619,7 +1851,7 @@ export class Game {
       this.attack();
     } else if (held && p.atkT <= 0 && !p.swing) {
       const was = charge;
-      p.charge = Math.min(1, charge + dt / p.melee.charged.time);
+      p.charge = Math.min(1, charge + (dt * (1 + 0.43 * this.lvl('galanga'))) / p.melee.charged.time);
       if (was < 1 && p.charge >= 1) {
         // Charge pleine : la lame chante.
         this.audio.sfx('ready');
@@ -1745,6 +1977,17 @@ export class Game {
       this.ring(p.x, p.y - 6, 8, rad, '#ffd23f', 0.36);
       this.burst(p.x, p.y - 6, '#ffd23f', 16, 120);
       this.areaDamage(p.x, p.y, rad, this.playerDamage() * 1.5 * nova, 160, '#ffe9a8');
+      // Accord Feu d'Artifice : chaque ennemi pris dans l'éclat explose à son tour.
+      if (this.lvl('artifice')) {
+        const hitN = this.enemies.filter((e) => this.open(e) && Math.hypot(e.x - p.x, e.y - p.y) < rad).slice(0, 6);
+        hitN.forEach((e, i) =>
+          this.after(0.08 + i * 0.05, () => {
+            if (e.dead) return;
+            this.explodeFx(e.x, e.y - 6, 16, '#ffb050');
+            this.areaDamage(e.x, e.y, 30, this.playerDamage() * 1.2, 140, '#ffe9a8');
+          }),
+        );
+      }
     }
   }
 
@@ -1790,8 +2033,14 @@ export class Game {
     const a = p.aim;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-    const dmg = this.playerDamage() * W.dmg[1] * 2.4;
+    const ember = this.lvl('fenugrec');
+    const dmg = this.playerDamage() * W.dmg[1] * 2.4 * (1 + 0.4 * ember);
     const kind = W.finisher;
+    if (ember) {
+      // Fenugrec : une onde de braises part de Cayenne au moment du coup.
+      this.areaDamage(p.x, p.y, 46 + 8 * ember, this.playerDamage() * 0.8 * ember, 180, '#ffb050');
+      this.vfx.groundRing(p.x, p.y, 24 + 4 * ember, '#ff8a3a', 0.4);
+    }
     p.combo = 2;
     p.comboT = 0;
     p.atkT = W.rate[1] * 1.15 / p.atkSpeed;
@@ -2166,7 +2415,7 @@ export class Game {
       return;
     }
     p.ammo--;
-    p.gunCd = p.ranged.rate * (p.surgeT > 0 ? 0.8 : 1);
+    p.gunCd = p.ranged.rate * p.fireMult * (p.surgeT > 0 ? 0.8 : 1);
     p.reloadT = p.ranged.delay * p.reloadMult;
     this.shoot(p.aim);
     if (p.ammo <= 0) {
@@ -2186,10 +2435,11 @@ export class Game {
     if (p.fullT <= 0 || p.perfectTried || p.dead) return;
     p.perfectTried = true;
     const k = 1 - p.fullT / p.fullDur;
-    if (k >= PERFECT[0] && k <= PERFECT[1]) {
+    const [z0, z1] = this.perfectZone();
+    if (k >= z0 && k <= z1) {
       p.fullT = 0;
       p.ammo = p.ammoMax;
-      p.surgeT = 4;
+      p.surgeT = 4 + 2 * this.lvl('nigelle');
       this.charge(ULT.reload);
       this.text(p.x, p.y - 32, T('Rechargement parfait', 'Perfect reload'), '#ffd23f', 9);
       this.audio.sfx('ready');
@@ -2203,18 +2453,29 @@ export class Game {
     }
   }
 
+  /** Zone dorée de la barre de rechargement (la Nigelle l'élargit de moitié par niveau). */
+  perfectZone(): [number, number] {
+    const mid = (PERFECT[0] + PERFECT[1]) / 2;
+    const half = ((PERFECT[1] - PERFECT[0]) / 2) * (1 + 0.5 * this.lvl('nigelle'));
+    return [Math.max(0.05, mid - half), Math.min(0.97, mid + half)];
+  }
+
   /** Tir secondaire de l'arme de tir (E, Y, clic molette), sur une recharge de quelques secondes :
    * lance de braise qui transperce tout (akimbo), plomb incendiaire qui explose (tromblons),
    * éventail de kunaï. */
-  private altFire(): void {
+  private altFire(scale = 1, echoed = false): void {
     const p = this.player;
-    if (p.dead || p.dashing) return;
-    if (p.altCd > 0) {
+    if (p.dead || (p.dashing && !echoed)) return;
+    if (p.altCd > 0 && !echoed) {
       this.audio.sfx('empty');
       return;
     }
     const R = p.ranged;
-    p.altCd = R.alt.cd;
+    if (!echoed) {
+      p.altCd = R.alt.cd * (1 - 0.25 * this.lvl('poivrelong'));
+      // Tamarin : le tir secondaire repart une seconde fois, un peu plus faible.
+      if (this.lvl('tamarin')) this.after(0.28, () => this.state === 'play' && this.altFire(0.6, true));
+    }
     this.faceAim();
     const a = p.aim;
     const ca = Math.cos(a);
@@ -2223,7 +2484,7 @@ export class Game {
     p.gunKick = HeroRig.KICK;
     this.setView(ca, sa);
     const { x: ox, y: oy } = this.hero.muzzle(p);
-    const dmg = this.playerDamage() * (p.surgeT > 0 ? 1.3 : 1);
+    const dmg = this.playerDamage() * (p.surgeT > 0 ? 1.3 : 1) * scale;
     if (R.kind === 'shot') {
       // Lance de braise : un trait de feu qui traverse tout sur 230 px.
       const len = 230;
@@ -2292,7 +2553,7 @@ export class Game {
       this.audio.sfx('throw');
       this.input.rumble(0.2, 0.3, 80);
     }
-    this.text(p.x, p.y - 22, R.alt.name, '#ffc070', 7);
+    if (!echoed) this.text(p.x, p.y - 22, R.alt.name, '#ffc070', 7);
   }
 
   /** Un coup de l'arme de tir portée dans la direction `aim` (jeu, cinématiques, écran titre) :
@@ -2370,12 +2631,15 @@ export class Game {
       if (p.seedT <= 0) {
         const t = this.nearest(p.x, p.y, 180);
         if (t) {
-          p.seedT = 2.4 - 0.4 * seeds;
-          const a = Math.atan2(t.y - p.y, t.x - p.x) + this.rng.range(-0.7, 0.7);
-          this.bullets.push({
-            x: p.x, y: p.y - 12, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, r: 3, dmg: this.playerDamage() * 0.7,
-            life: 2.2, age: 0, friendly: true, pierce: 0, kind: 'seed', shot: { color: '#a8f560' }, hit: new Set(),
-          });
+          const star = this.lvl('constellation');
+          p.seedT = (2.4 - 0.4 * seeds) * (star ? 0.5 : 1);
+          for (let k = 0; k < (star ? 2 : 1); k++) {
+            const a = Math.atan2(t.y - p.y, t.x - p.x) + this.rng.range(-0.7, 0.7);
+            this.bullets.push({
+              x: p.x, y: p.y - 12, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, r: 3, dmg: this.playerDamage() * 0.7,
+              life: 2.2, age: 0, friendly: true, pierce: 0, kind: 'seed', shot: { color: '#a8f560' }, hit: new Set(),
+            });
+          }
           this.audio.sfx('shoot');
         }
       }
@@ -2436,7 +2700,7 @@ export class Game {
       h.y += h.vy * dt;
       if (d < 9) {
         h.t = 0;
-        this.heal(12 + 4 * this.lvl('shiso'));
+        this.heal((12 + 4 * this.lvl('shiso')) * this.player.heartMult);
         this.sparks(p.x, p.y - 10, -Math.PI / 2, 1.3, 7, 110, '#ff8aa8');
         this.vfx.sparkle(p.x, p.y - 10, '#ff8aa8', 6);
         this.wave(p.x, p.y, 3, 17, 'rgba(125,255,154,0.85)', 0.32);
@@ -2509,7 +2773,22 @@ export class Game {
       this.sfxAt(armored ? 'parry' : crit ? 'crit' : 'hit', e.x);
       if (o.melee) this.fx(crit ? 'spark' : 'cut', e.x, e.y - 7 - e.z, { fps: 22, glow: true, scale: crit ? 1 : 0.8 });
     }
+    // Accord Fil Parfait : un critique recharge un peu la ruée et le tir secondaire.
+    if (crit && this.lvl('filparfait')) {
+      if (p.dashCharges < p.dashMax) p.dashCd = Math.max(0.05, p.dashCd - 0.2);
+      p.altCd = Math.max(0, p.altCd - 0.4);
+    }
     if (o.melee) {
+      // Accord Choc Thermique : brûlé et gelé à la fois, l'ennemi éclate.
+      if (this.lvl('thermique') && e.burn > 0 && e.chill > 0 && !e.dead) {
+        e.chill = 0;
+        const ex = e.x;
+        const ey = e.y;
+        this.after(0.05, () => {
+          this.explodeFx(ex, ey - 6, 14, '#9adfff');
+          this.areaDamage(ex, ey, 28, amount * 0.8, 120, '#c8f0ff');
+        });
+      }
       const fire = this.lvl('fantome');
       if (fire) {
         e.burn = 3;
@@ -2589,6 +2868,11 @@ export class Game {
     if (e.dead) return;
     e.dead = true;
     this.kills++;
+    if (!silent) {
+      note('foes', e.def.id);
+      if (e.boss) this.guardiansBeaten++;
+      if (this.player.killHeal && this.state === 'play') this.heal(this.player.killHeal, true);
+    }
     if (!silent) {
       this.charge(e.elite || e.boss ? ULT.elite : ULT.kill);
       this.adrenaline();
@@ -2734,6 +3018,7 @@ export class Game {
 
   heal(n: number, quiet = false): void {
     const p = this.player;
+    n *= p.healMult;
     const before = p.hp;
     p.hp = Math.min(p.maxHp, p.hp + n);
     const got = Math.round(p.hp - before);
@@ -2751,7 +3036,7 @@ export class Game {
 
   spawnEnemy(id: string, x: number, y: number, delay = 0): Enemy {
     const def: EnemyDef = ENEMIES[id] ?? BOSSES[id];
-    const e = this.makeEnemy(id, x, y, !def.boss && this.rng.chance(0.08 * this.director.level('elite')));
+    const e = this.makeEnemy(id, x, y, !def.boss && this.rng.chance(0.08 * this.director.level('elite') + this.eliteBonus));
     e.spawnT = 0.75 + delay;
     this.enemies.push(e);
     this.portals.push({ x, y, t: 0, dur: e.spawnT, r: e.r + (def.boss ? 10 : 4), boss: !!def.boss });
@@ -2771,7 +3056,7 @@ export class Game {
   private makeEnemy(id: string, x: number, y: number, elite: boolean): Enemy {
     const def: EnemyDef = ENEMIES[id] ?? BOSSES[id];
     const d = this.director;
-    const hp = def.hp * d.hpMul() * (elite ? 2.6 : 1);
+    const hp = def.hp * d.hpMul() * (elite ? 2.6 : 1) * (def.boss ? 1 : this.enemyHpMult);
     // Variante de sprite : une par cycle de biomes ; les élites portent la suivante.
     const v = d.tier() + (elite ? 1 : 0);
     const e: Enemy = {
@@ -2786,6 +3071,7 @@ export class Game {
   }
 
   enemyBullet(x: number, y: number, a: number, speed: number, dmg: number, shot: Shot, life = 4, o: Partial<Bullet> = {}): void {
+    speed *= this.enemyShotSpeed;
     if (this.bullets.length > 640) return;
     this.bullets.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 3, dmg, life, age: 0, friendly: false, pierce: 0, kind: 'orb', shot, hit: null, ...o });
   }
@@ -3187,7 +3473,7 @@ export class Game {
   }
 
   private updateTexts(dt: number): void {
-    if (this.state === 'pause' || this.state === 'cards') return;
+    if (this.state === 'pause' || this.state === 'cards' || this.state === 'event') return;
     for (const t of this.texts) {
       t.life -= dt;
       t.y -= dt * 22 * (t.life / t.max);

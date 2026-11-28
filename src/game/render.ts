@@ -4,7 +4,7 @@
 import { drawSprite, makeCanvas, OUTLINE, rgba, silhouette, type Sprite } from '../core/pixel';
 import { hash2, TAU } from '../core/rng';
 import type { Enemy } from './enemies';
-import { HIT_FPS, PERFECT, type Bullet, type Game, type Slash } from './game';
+import { HIT_FPS, type Bullet, type Game, type Slash } from './game';
 import { Kind, type Decor } from './world';
 
 interface Mote {
@@ -675,7 +675,7 @@ export function renderGame(g: Game): void {
   }
 
   if (r.hd) drawHd(g);
-  g.vfx.look(r, b.id, b.fog, g.clock, r.quality, g.state === 'play' || g.state === 'cards');
+  g.vfx.look(r, b.id, b.fog, g.clock, r.quality, g.state === 'play' || g.state === 'cards' || g.state === 'event');
   r.compose();
 
   // ── Passe haute résolution ──
@@ -833,7 +833,8 @@ export function renderGame(g: Game): void {
     d.fillStyle = '#7a6a9a';
     d.fillRect(bx, by, Math.round(w * k), h);
     d.fillStyle = p.perfectTried ? '#5a5070' : '#ffd23f';
-    d.fillRect(Math.round(bx + w * PERFECT[0]), by, Math.round(w * (PERFECT[1] - PERFECT[0])), h);
+    const [z0, z1] = g.perfectZone();
+    d.fillRect(Math.round(bx + w * z0), by, Math.round(w * (z1 - z0)), h);
     d.fillStyle = '#ffffff';
     d.fillRect(Math.round(bx + w * k - sc / 2), by - sc, sc, h + 2 * sc);
   }

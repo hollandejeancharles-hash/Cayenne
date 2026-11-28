@@ -8,6 +8,7 @@ import { Input } from './core/input';
 import { Renderer } from './core/renderer';
 import { Game } from './game/game';
 import { MELEE, RANGED } from './game/arsenal';
+import { UPGRADE_BY_ID } from './game/upgrades';
 import { biomeForAct } from './game/world';
 import { UI } from './ui/ui';
 
@@ -75,9 +76,10 @@ async function boot(): Promise<Game> {
 
 // Accès console pour le débogage et les tests automatisés.
 void boot().then((game) => {
-  const w = window as unknown as { __cayenne: Game; __biomeForAct: typeof biomeForAct; __RANGED: typeof RANGED; __MELEE: typeof MELEE };
+  const w = window as unknown as { __cayenne: Game; __biomeForAct: typeof biomeForAct; __RANGED: typeof RANGED; __MELEE: typeof MELEE; __UPGRADES: typeof UPGRADE_BY_ID };
   w.__cayenne = game;
   w.__biomeForAct = biomeForAct;
   w.__RANGED = RANGED;
   w.__MELEE = MELEE;
+  w.__UPGRADES = UPGRADE_BY_ID;
 });

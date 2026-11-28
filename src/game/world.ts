@@ -162,8 +162,20 @@ const ECHO = ['', T(' · Écho', ' · Echo'), T(' · Abîme', ' · Abyss'), T(' 
 
 /** Biome de l'acte n : les huit de base, puis des échos recolorés à l'infini. */
 export function biomeForAct(act: number): Biome {
-  const base = BASE_BIOMES[(act - 1) % BASE_BIOMES.length];
-  const cycle = Math.floor((act - 1) / BASE_BIOMES.length);
+  return echoOf(BASE_BIOMES[(act - 1) % BASE_BIOMES.length], Math.floor((act - 1) / BASE_BIOMES.length));
+}
+
+/** Les huit terres, par identifiant. */
+export function landIds(): string[] {
+  return BASE_BIOMES.map((b) => b.id);
+}
+
+/** Une terre choisie par son identifiant, au cycle donné (0 : premier passage). */
+export function biomeFor(id: string, cycle: number): Biome {
+  return echoOf(BASE_BIOMES.find((b) => b.id === id) ?? BASE_BIOMES[0], cycle);
+}
+
+function echoOf(base: Biome, cycle: number): Biome {
   if (cycle === 0) return base;
   const deg = cycle * 43;
   const sh = (c: string) => hueShift(c, deg);

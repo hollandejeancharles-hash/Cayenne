@@ -5,6 +5,7 @@ import { T } from '../core/i18n';
 import type { IconName } from './art';
 import { MELEE, RANGED } from './arsenal';
 import type { Game } from './game';
+import { isUnlocked } from './meta';
 
 type Tri = [string, string, string];
 
@@ -15,7 +16,8 @@ export interface UpgradeDef {
   /** Nom du pouvoir. */
   title: string;
   kanji: string;
-  rarity: 0 | 1 | 2 | 3;
+  /** 0 commune, 1 rare, 2 épique, 3 légendaire, 4 maudite (un défaut avec), 5 accord. */
+  rarity: 0 | 1 | 2 | 3 | 4 | 5;
   max: number;
   icon: IconName;
   cols: Tri; // sombre, médian, clair
@@ -25,6 +27,10 @@ export interface UpgradeDef {
   apply?: (g: Game, lvl: number) => void;
   /** Carte « Arme » : l'arme qu'elle met en main (elle ne compte pas parmi les épices). */
   weapon?: { slot: 'melee' | 'ranged'; id: string };
+  /** Accord : les deux épices à réunir pour qu'il paraisse. */
+  needs?: [string, string];
+  /** Épice à faire pousser au Jardin (graines) avant qu'elle n'entre dans le tirage. */
+  cost?: number;
 }
 
 export const RARITIES = [
@@ -32,6 +38,8 @@ export const RARITIES = [
   { name: 'Rare', key: 'rare' },
   { name: T('Épique', 'Epic'), key: 'epic' },
   { name: T('Légendaire', 'Legendary'), key: 'legend' },
+  { name: T('Maudite', 'Cursed'), key: 'cursed' },
+  { name: T('Accord', 'Pairing'), key: 'accord' },
 ] as const;
 
 const RED: Tri = ['#a51d3d', '#e8334a', '#ff8a8a'];
@@ -229,6 +237,102 @@ export const UPGRADES: UpgradeDef[] = [
       g.heal(25);
     },
   },
+  // ── Le kit de Cayenne : coup chargé, tir secondaire, rechargement (à faire pousser au Jardin) ──
+  {
+    id: 'galanga', name: T('Galanga', 'Galangal'), title: T('Lame vive', 'Quick Draw'), kanji: '抜', rarity: 1, max: 2, icon: 'root', cols: GOLD, cost: 30,
+    desc: () => T('Le coup chargé se charge 30 % plus vite.', 'Charged attacks charge 30% faster.'),
+  },
+  {
+    id: 'fenugrec', name: T('Fenugrec', 'Fenugreek'), title: T('Onde de braise', 'Ember Wave'), kanji: '燼', rarity: 1, max: 2, icon: 'seeds', cols: ORANGE, cost: 30,
+    desc: () => T('Coups chargés : +40 % de dégâts, et une onde de braises autour de Cayenne.', 'Charged attacks: +40% damage, plus a wave of embers around Cayenne.'),
+  },
+  {
+    id: 'poivrelong', name: T('Poivre Long', 'Long Pepper'), title: T('Rafale', 'Barrage'), kanji: '連', rarity: 1, max: 2, icon: 'stick', cols: DARK, cost: 30,
+    desc: () => T('Tir secondaire : recharge 25 % plus courte.', 'Alt-fire: 25% shorter cooldown.'),
+  },
+  {
+    id: 'nigelle', name: T('Nigelle', 'Nigella'), title: T('Main sûre', 'Steady Hand'), kanji: '確', rarity: 1, max: 2, icon: 'seeds', cols: VIOLET, cost: 30,
+    desc: () => T('Rechargement parfait : zone dorée 50 % plus large, Surcharge +2 s.', 'Perfect reload: golden zone 50% wider, Surge +2s.'),
+  },
+  {
+    id: 'tamarin', name: T('Tamarin', 'Tamarind'), title: T('Écho de feu', 'Fire Echo'), kanji: '響', rarity: 2, max: 1, icon: 'drop', cols: BROWN, cost: 50,
+    desc: () => T('Le tir secondaire part deux fois (le second à 60 %).', 'Alt-fire goes off twice (the second at 60%).'),
+  },
+  // ── Épices maudites : un grand pouvoir, payé d'un défaut ──
+  {
+    id: 'diable', name: T('Piment du Diable', "Devil's Pepper"), title: T('Pacte', 'Pact'), kanji: '鬼', rarity: 4, max: 1, icon: 'pepper', cols: BLOOD,
+    desc: () => T('+40 % de dégâts. Mais les soins reçus sont divisés par deux.', '+40% damage. But all healing you receive is halved.'),
+    apply: (g) => {
+      g.player.dmgMult *= 1.4;
+      g.player.healMult *= 0.5;
+    },
+  },
+  {
+    id: 'ombre', name: T('Poivre des Ombres', 'Shadow Pepper'), title: T('Fil du rasoir', "Razor's Edge"), kanji: '影', rarity: 4, max: 1, icon: 'seeds', cols: BLOOD,
+    desc: () => T('+25 % de chances de critique. Mais −30 PV max.', '+25% critical chance. But −30 max HP.'),
+    apply: (g) => {
+      const p = g.player;
+      p.crit += 0.25;
+      p.maxHp = Math.max(30, p.maxHp - 30);
+      p.hp = Math.min(p.hp, p.maxHp);
+    },
+  },
+  {
+    id: 'cumin', name: T('Cumin Brûlé', 'Burnt Cumin'), title: T('Brasier intérieur', 'Inner Blaze'), kanji: '焚', rarity: 4, max: 1, icon: 'seeds', cols: BLOOD,
+    desc: () => T("L'Ultime se charge 60 % plus vite. Mais la ruée se recharge 40 % plus lentement.", 'Your Ultimate charges 60% faster. But dashes recharge 40% slower.'),
+    apply: (g) => {
+      g.player.ultMult *= 1.6;
+      g.player.dashCdMult *= 1.4;
+    },
+  },
+  {
+    id: 'amere', name: T('Racine Amère', 'Bitter Root'), title: T('Frénésie', 'Frenzy'), kanji: '狂', rarity: 4, max: 1, icon: 'root', cols: BLOOD,
+    desc: () => T('+30 % de cadence, à la lame comme au tir. Mais les projectiles ennemis vont 15 % plus vite.', '+30% attack and fire rate. But enemy projectiles fly 15% faster.'),
+    apply: (g) => {
+      g.player.atkSpeed += 0.3;
+      g.player.fireMult *= 0.77;
+      g.enemyShotSpeed *= 1.15;
+    },
+  },
+  {
+    id: 'cendre', name: T('Fleur de Cendre', 'Ash Blossom'), title: T('Festin', 'Feast'), kanji: '餐', rarity: 4, max: 1, icon: 'flower', cols: BLOOD,
+    desc: () => T('Chaque ennemi vaincu rend 2 PV. Mais −25 PV max.', 'Every enemy slain heals 2 HP. But −25 max HP.'),
+    apply: (g) => {
+      const p = g.player;
+      p.killHeal += 2;
+      p.maxHp = Math.max(30, p.maxHp - 25);
+      p.hp = Math.min(p.hp, p.maxHp);
+    },
+  },
+  {
+    id: 'vorace', name: T('Graine Vorace', 'Hungry Seed'), title: T('Avidité', 'Greed'), kanji: '貪', rarity: 4, max: 1, icon: 'seeds', cols: BLOOD,
+    desc: () => T('Graines rapportées de la partie ×1,5. Mais les ennemis ont 20 % de PV en plus.', 'Seeds earned this run ×1.5. But enemies have 20% more HP.'),
+    apply: (g) => {
+      g.seedMult *= 1.5;
+      g.enemyHpMult *= 1.2;
+    },
+  },
+  // ── Accords : deux épices réunies s'éveillent l'une l'autre ──
+  {
+    id: 'orage', name: T('Orage Vert', 'Green Storm'), title: T('Sichuan + Wasabi', 'Sichuan + Wasabi'), kanji: '嵐', rarity: 5, max: 1, icon: 'root', cols: GREEN, needs: ['sichuan', 'wasabi'], cost: 40,
+    desc: () => T("L'onde verte de fin de ruée foudroie aussi jusqu'à cinq ennemis.", 'The green wave at the end of a dash also strikes up to five enemies with lightning.'),
+  },
+  {
+    id: 'thermique', name: T('Choc Thermique', 'Thermal Shock'), title: T('Fantôme + Glaciale', 'Ghost + Frost'), kanji: '裂', rarity: 5, max: 1, icon: 'pepper', cols: ICE, needs: ['fantome', 'givre'], cost: 40,
+    desc: () => T('Frapper un ennemi brûlé et gelé à la fois le fait éclater : +80 % de dégâts et une petite explosion.', 'Striking an enemy that is both burning and chilled shatters it: +80% damage and a small blast.'),
+  },
+  {
+    id: 'constellation', name: T('Constellation', 'Constellation'), title: T('Badiane + Cardamome', 'Star Anise + Cardamom'), kanji: '座', rarity: 5, max: 1, icon: 'star', cols: GOLD, needs: ['badiane', 'cardamome'], cost: 40,
+    desc: () => T('Les graines chercheuses partent deux fois plus souvent, par deux.', 'Seeking seeds fly twice as often, two at a time.'),
+  },
+  {
+    id: 'filparfait', name: T('Fil Parfait', 'Perfect Edge'), title: T('Safran + Poivre Noir', 'Saffron + Black Pepper'), kanji: '鋒', rarity: 5, max: 1, icon: 'flower', cols: RED, needs: ['safran', 'poivre'], cost: 40,
+    desc: () => T('Chaque coup critique recharge la ruée de 0,2 s et le tir secondaire de 0,4 s.', 'Every critical hit takes 0.2s off your dash and 0.4s off your alt-fire.'),
+  },
+  {
+    id: 'artifice', name: T("Feu d'Artifice", 'Fireworks'), title: T('Curcuma + Muscade', 'Turmeric + Nutmeg'), kanji: '華', rarity: 5, max: 1, icon: 'seeds', cols: ORANGE, needs: ['curcuma', 'muscade'], cost: 40,
+    desc: () => T("L'éclat doré du troisième coup fait exploser chaque ennemi qu'il touche.", 'The golden burst of your third strike makes every enemy it hits explode.'),
+  },
 ];
 
 // ── L'Ultime ──
@@ -273,17 +377,36 @@ export const UPGRADE_BY_ID: Record<string, UpgradeDef> = Object.fromEntries([...
 export function rollChoices(g: Game, n: number, minRarity = 0, weapon = false): UpgradeDef[] {
   const out = rollSpices(g, n, minRarity);
   const arms = arsenal(g);
+  let last = false;
   if (arms.length && (weapon || (g.director.wave >= 3 && g.rng.chance(0.22)))) {
     const card = g.rng.pick(arms);
     if (out.length < n) out.push(card);
     else out[n - 1] = card;
+    last = true;
+  }
+  // Un accord paraît (en premier) dès que ses deux épices sont réunies, souvent mais pas toujours.
+  const have = (id: string) => (g.player.powers[id] ?? 0) > 0;
+  const accords = UPGRADES.filter((u) => u.rarity === 5 && open(u) && !have(u.id) && u.needs!.every(have));
+  if (accords.length && (weapon || g.rng.chance(0.45))) out[0] = g.rng.pick(accords);
+  // Une épice maudite se glisse parfois, à partir de la troisième vague.
+  const cursed = UPGRADES.filter((u) => u.rarity === 4 && !have(u.id));
+  if (cursed.length && g.director.wave >= 3 && g.rng.chance(0.2)) {
+    const card = g.rng.pick(cursed);
+    const at = last ? Math.max(1, n - 2) : n - 1;
+    if (out.length > at) out[at] = card;
+    else out.push(card);
   }
   return out;
 }
 
+/** Une épice est dans le tirage si elle ne demande rien, ou si elle a poussé au Jardin. */
+function open(u: UpgradeDef): boolean {
+  return !u.cost || isUnlocked(u.id);
+}
+
 function rollSpices(g: Game, n: number, minRarity: number): UpgradeDef[] {
   const lvl = (u: UpgradeDef) => g.player.powers[u.id] ?? 0;
-  const avail = UPGRADES.filter((u) => lvl(u) < u.max);
+  const avail = UPGRADES.filter((u) => u.rarity <= 3 && open(u) && lvl(u) < u.max);
   const w = g.director.wave;
   const weights = [Math.max(30, 62 - w * 1.6), 26 + w * 0.5, 9 + w * 0.7, 2.5 + w * 0.35];
   const total = weights.reduce((a, b) => a + b, 0);

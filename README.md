@@ -88,6 +88,22 @@ coup après coup). Environ trois fois un coup normal ; il perce l'armure, tranch
 projectiles sur son passage, grosses orbes et mines comprises, et nourrit l'Ultime. Un coup reçu
 ou une ruée annule la charge.
 
+**Choix en cours de partie.** Certaines cartes sont des **épices maudites** : un grand pouvoir
+payé d'un défaut (Piment du Diable : +40 % de dégâts mais soins divisés par deux ; Graine Vorace :
+graines ×1,5 mais ennemis plus solides…). Quand deux épices précises sont réunies, un **accord**
+peut paraître (Orage Vert, Choc Thermique, Constellation, Fil Parfait, Feu d'Artifice). Entre
+deux vagues, parfois, une **rencontre** : autel de la Fadeur (des PV contre une épice épique),
+source claire, marchand ambulant (des relances contre un trésor), défi d'élite (une vague de
+champions contre une légendaire). Après chaque gardien, on **choisit la terre suivante** parmi
+deux, chacune avec sa bénédiction.
+
+**Le Jardin, d'une partie à l'autre.** Chaque partie, même perdue, rapporte des **graines**
+(vagues tenues, gardiens délivrés, ennemis vaincus). Au Jardin (écran titre) elles font pousser
+des **racines** (bonus permanents : PV, dégâts, relances, Ultime de départ, cœurs plus
+généreux), débloquent des **armes de départ** et **sèment de nouvelles épices** dans le tirage
+(celles du coup chargé, du tir secondaire et du rechargement, et les accords). Le **carnet**
+garde les épices goûtées, les créatures vaincues et les terres foulées.
+
 **Adrénaline.** Tous les trois ennemis abattus sans être touché, un niveau de plus, cinq au
 plus (I dégâts, II cadence, III charge de l'Ultime, IV vitesse, V dégâts et critiques) ; tout
 est perdu au premier coup reçu. Le portrait du HUD suit Cayenne : il grimace sous un coup, tient

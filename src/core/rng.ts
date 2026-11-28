@@ -28,6 +28,15 @@ export class Rng {
   pick<T>(arr: readonly T[]): T {
     return arr[Math.floor(this.f() * arr.length)];
   }
+  /** Mélange le tableau sur place (Fisher-Yates) et le renvoie. */
+  shuffle<T>(arr: T[]): T[] {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = this.int(0, i);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
   chance(p: number): boolean {
     return this.f() < p;
   }
