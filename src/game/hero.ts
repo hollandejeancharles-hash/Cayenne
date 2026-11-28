@@ -34,8 +34,7 @@ const GUN = heroIdx.gun;
 
 interface ViewDef {
   /** Dessins debout, dessins de course et dessins de chute utilisés pour cette vue.
-   * Le ¾ dos reprend le dos tant que la planche n'a pas ses propres dessins (`BACK34`) ; le profil
-   * debout est fabriqué à partir du ¾ face, dont il garde la chute. */
+   * Le profil debout est fabriqué à partir du ¾ face, dont il garde la chute. */
   stand: string;
   run: string;
   fall: string;
@@ -62,10 +61,10 @@ interface ViewDef {
    * la zone où le pommeau repasse devant (vues de face), et de combien il remonte quand Cayenne
    * est debout (`still`, pour le profil dont le dessin ne le porte pas). */
   sheath: { x: number; y: number; a: number; front: boolean; peek?: number[]; still?: number };
+  /** De combien le buste est plus bas en course que debout, quand l'écart se voit : épaules,
+   * mains et fourreau descendent d'autant (sinon une manche passerait devant le visage). */
+  drop?: number;
 }
-
-/** Dessins du ¾ dos : les siens quand la planche les contient, sinon ceux du dos. */
-const BACK34 = 'back34/idle' in FRAMES ? 'back34' : 'back';
 
 const VIEWS: Record<View, ViewDef> = {
   front: {
@@ -84,9 +83,9 @@ const VIEWS: Record<View, ViewDef> = {
     sheath: { x: -4.5, y: -12, a: 1.95, front: false, still: -2.5 },
   },
   back34: {
-    stand: BACK34, run: BACK34, fall: BACK34, hand: 1, idle: -0.38, runAngle: 0.9, away: true, aim: -0.6,
-    shoulders: [[-4.5, -14.5], [5, -14.5]], guns: [[4.5, -14.5], [8.5, -9.5]], far: [true, true], mirror: -1,
-    sheath: { x: 0.5, y: -12, a: 2.2, front: true },
+    stand: 'back34', run: 'back34', fall: 'back34', hand: 1, idle: -0.38, runAngle: 0.9, away: true, aim: -0.6,
+    shoulders: [[-4, -14], [5, -15]], guns: [[7, -13.5], [9.5, -9.5]], far: [true, false], mirror: -1,
+    sheath: { x: -2, y: -11.5, a: 2.2, front: true }, drop: 3,
   },
   back: {
     stand: 'back', run: 'back', fall: 'back', hand: 1, idle: -0.38, runAngle: 0.9, away: true, aim: -Math.PI / 2,
@@ -274,7 +273,7 @@ export class HeroRig {
             ? st('kick')
             : st('gun', Math.floor(h.anim * 3.2) % 4);
       // En course, bras et armes suivent le buste, qui monte et descend avec la foulée.
-      const lift = running ? Math.round(frame.top - STRIDE[v.run]) : 0;
+      const lift = running ? Math.round(frame.top - STRIDE[v.run]) + (v.drop ?? 0) : 0;
       for (const hand of hands) hand[1] += lift;
       return { frame, oy: 0, drawn: true, arms: true, hands, sword: null, guns: angles, sheath: running || !!v.bare, lift };
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fabrique la planche de sprites de Cayenne à partir des trois planches d'origine.
+"""Fabrique la planche de sprites de Cayenne à partir de ses quatre planches de dessins.
 
 Les dessins d'origine imitent le pixel art mais n'ont pas de grille régulière (un « pixel »
 y fait 8 à 20 px d'écran) et changent d'échelle d'une planche à l'autre. La fabrication travaille
@@ -16,9 +16,12 @@ donc en deux temps :
 L'épée, les pistolets et le fourreau sont redessinés d'après les mêmes planches, puis tournés sur
 32 angles.
 
+Le trois quarts dos a été dessiné après coup, sur sa propre planche (une rangée sans grille : deux
+poses, puis quatre images de course). Il prend la palette des trois premières planches.
+
 Usage : python3 -I scripts/hero-sprites.py <course profil> <course face/dos/trois-quarts> <poses>
-        [<poses trois quarts dos> <course trois quarts dos>]   (vue ajoutée après coup, voir figures())
-        [--debug dossier]   (planche de contrôle agrandie, avec ancres et mains)
+        <trois quarts dos> [--debug dossier]   (planche de contrôle agrandie, avec ancres et mains)
+        Les quatre planches sont dans art/cayenne/.
 Sortie : src/assets/hero/cayenne.png et cayenne.json
 Dépendances : numpy, Pillow ; opencv-python-headless pour les images intermédiaires de course
 (sans lui, les courses de face, de dos et de trois quarts gardent leurs quatre images).
@@ -61,7 +64,7 @@ def load(paths):
 
 
 def figures(path, n):
-    """Planche sans grille (dessin ajouté après coup) : `n` personnages côte à côte sur fond
+    """Planche sans grille : `n` personnages côte à côte sur fond
     transparent. Chacun est isolé par les colonnes vides qui le séparent de ses voisins, puis posé
     dans une case de même largeur sans changer de hauteur : le sol reste commun à la rangée.
     L'échelle se mesure sur la largeur des chevelures, comme pour les planches d'origine."""
@@ -73,7 +76,7 @@ def figures(path, n):
             start = x
         elif not u and start is not None:
             # Un petit vide ne sépare pas deux personnages : c'est un pan d'écharpe qui flotte.
-            if runs and start - runs[-1][1] < im.shape[1] * 0.012:
+            if runs and start - runs[-1][1] < im.shape[1] * 0.004:
                 runs[-1][1] = x
             else:
                 runs.append([start, x])
@@ -398,7 +401,7 @@ def hide_fists(base, every=False):
         m = int(1.3 * lp)
         found = [
             c for c in blobs(skin, int(1.0 * lp * lp))
-            if c[2] > base.hair_bottom + 1.2 * lp and c[0] < 15 * lp * lp and not eyes[max(0, c[4] - m) : c[6] + m, max(0, c[3] - m) : c[5] + m].any()
+            if c[2] > base.hair_bottom + 1.2 * lp and c[0] < 15 * lp * lp and eyes[max(0, c[4] - m) : c[6] + m, max(0, c[3] - m) : c[5] + m].sum() <= 0.2 * lp * lp
         ]
     for c in found:
         a[c[7]] = (*SLEEVE, 255)
@@ -460,6 +463,23 @@ def profile(body, run, hands, narrow=0.85, forward=0.6, drop=0.4):
     a[ty[ok], tx[ok]] = run.a[ys[ok], xs[ok]]
     out = body.copy(a, [[body.cx + x * lp, body.floor + y * lp] for x, y in hands])
     out.hair_bottom = run.hair_bottom + dy
+    return out
+
+
+def compact(base, f):
+    """Ramasse le corps sous le menton (facteur `f`, pieds fixes) et descend la tête d'autant, sans
+    la déformer. Les courses d'origine sont dessinées plus trapues que les poses debout ; une vue
+    ajoutée dont la course garde la taille debout paraîtrait plus grande que ses voisines."""
+    cut = chin_line(base)
+    dy = int(round((base.floor - cut) * (1 - f)))
+    body = base.a.copy()
+    body[:cut] = 0
+    a = affine(body, about(base.cx, base.floor, scale(1, f)))
+    head = base.a[:cut]
+    solid = head[..., 3] > 128
+    a[dy : cut + dy][solid] = head[solid]
+    out = base.copy(a, [[h[0], base.floor - (base.floor - h[1]) * f if h[1] >= cut else h[1] + dy] for h in base.hands])
+    out.hair_bottom = base.hair_bottom + dy
     return out
 
 
@@ -710,7 +730,7 @@ def main():
     if "--debug" in sys.argv:
         debug = Path(sys.argv[sys.argv.index("--debug") + 1])
         args.remove(str(debug))
-    if len(args) not in (3, 5):
+    if len(args) != 4:
         sys.exit(__doc__)
     sheets = load(args[:3])
     pal, weights = build_palette(sheets)
@@ -733,17 +753,21 @@ def main():
     k_run = sheets["multi"]["k"] / sheets["pose"]["k"]  # les deux planches n'ont pas la même échelle
     frames["back/run"] = inbetween([fix_back_scarf(b, (back_torso[0] / k_run, back_torso[1] / k_run)) for b in bases("multi", 1, 4)])
     frames["front34/run"] = inbetween(bases("multi", 2, 4))
-    # Trois quarts dos : vue ajoutée après coup, sur ses propres planches. La palette reste celle
-    # des planches d'origine : la nouvelle vue en prend exactement les couleurs. Sans ces planches,
-    # le jeu montre le dos à la place.
-    extra = ["back34"] if len(args) == 5 else []
-    if extra:
-        sheets["pose34"], sheets["run34"] = figures(args[3], 2), figures(args[4], 4)
-        frames["back34/run"] = inbetween(bases("run34", 0, 4))
+    # Trois quarts dos : une rangée de six dessins, ajoutée après que la palette a été fixée (la
+    # nouvelle vue prend donc exactement les couleurs des autres). Sa course est dessinée à la
+    # taille des poses debout : on la ramasse comme le sont les courses d'origine.
+    row = figures(args[3], 6)
+    sheets["pose34"] = {"k": row["k"], "cells": [row["cells"][0][:2]]}
+    sheets["run34"] = {"k": row["k"], "cells": [row["cells"][0][2:]]}
+    run34 = [compact(b, 0.83) for b in bases("run34", 0, 4)]
+    frames["back34/run"] = inbetween(run34)
 
     # Course, pistolets en main : mêmes dessins sans les poings, que le jeu tend vers la cible.
-    for view in ["side", "front", "back", "front34"] + extra:
+    for view in ("side", "front", "back", "front34"):
         frames[f"{view}/grun"] = [hide_fists(b, every=True) for b in frames[f"{view}/run"]]
+    # De trois quarts dos, un poing passe derrière le corps une image sur deux : on le retire avant
+    # d'interpoler, sinon l'image intermédiaire en garde la moitié.
+    frames["back34/grun"] = inbetween([hide_fists(b, every=True) for b in run34])
 
     def poses(view, lateral, stand, act, guns, fallen):
         """Toutes les poses debout d'une vue. `stand` : le dessin au repos ; `act`, `guns` : le corps
@@ -754,7 +778,7 @@ def main():
         breath = lambda b0: [flutter(b0.settle(d), i * math.pi / 2) for i, d in enumerate((0, 0.5, 1.0, 0.5))]
         frames[f"{view}/idle"] = breath(stand)
         frames[f"{view}/gun"] = breath(guns)
-        if not view.startswith("back"):
+        if view != "back":
             frames[f"{view}/blink"] = [blink(f) for f in frames[f"{view}/idle"]]
         if lateral:
             # De côté, le corps se penche : élan vers l'arrière, fente vers l'avant, retour.
@@ -822,14 +846,16 @@ def main():
             rest = [[-1.0, -8.5], [8.0, -10.5]]
             side = profile(act, head, rest)
             poses("side", True, side, side, profile(guns, head, rest), None)
-    if extra:
-        # Trois quarts dos : les poings y sont dessinés vides, il n'y a pas d'arme à retirer.
-        b, g = (Base(c, sheets["pose34"]["k"]) for c in sheets["pose34"]["cells"][0])
-        torso = torso_bounds(g)
-        poses("back34", True, hide_fists(b), strip_arms(b, torso), strip_arms(g, torso), b)
+    # Trois quarts dos : comme sur la planche des poses, l'épée puis les pistolets en main.
+    b, g = (Base(c, sheets["pose34"]["k"]) for c in sheets["pose34"]["cells"][0])
+    b = cut_weapon(b, 1, 5.5, 3.0)
+    g = cut_weapon(cut_weapon(g, -1, 5.0, 2.6, 3.4), 1, 5.0, 2.6, 3.4)
+    torso = torso_bounds(g)
+    b.hands, g.hands = b.find_hands(), g.find_hands()
+    poses("back34", True, hide_fists(b), strip_arms(b, torso), strip_arms(g, torso), b)
 
     # Ruée : la plus grande foulée de chaque course, étirée vers l'avant (avec et sans poings).
-    for view, pick in [("side", (3, 7)), ("front34", (0, 2)), ("front", (0, 2)), ("back", (0, 2))] + [(v, (0, 2)) for v in extra]:
+    for view, pick in (("side", (3, 7)), ("front34", (0, 2)), ("back34", (0, 2)), ("front", (0, 2)), ("back", (0, 2))):
         if view != "side" and len(frames[f"{view}/run"]) == 8:
             pick = (0, 4)  # les mêmes dessins, une fois la course doublée
         if view in ("side", "front34", "back34"):
