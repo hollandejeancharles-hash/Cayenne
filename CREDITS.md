@@ -61,10 +61,9 @@ complète.
 
 Le thème de l'écran titre, **« Quest for the Crystal Peak »**, est de Mothzr
 (`src/assets/music/title.ogg`, converti du WAV d'origine) ; il accompagne aussi le prologue.
-Les autres musiques viennent du pack Ninja Adventure (voir plus haut) en attendant la bande
-originale : chaque moment du jeu a déjà son nom de piste (`foret`, `marais`, `ruines`,
-`jardin`, `cendre`, `cristal`, `neige`, `neant`, `gardien`, `prologue`, `defaite`, `epices`,
-`echo`), et il suffit de déposer le fichier correspondant dans `src/assets/music/`.
+Les autres musiques viennent du pack Ninja Adventure (voir plus haut), en attendant la musique
+d'ambiance (`ambiance.ogg`) et celle des gardiens (`gardien.ogg`), à déposer dans
+`src/assets/music/`.
 
 ## Cinématique d'ouverture
 

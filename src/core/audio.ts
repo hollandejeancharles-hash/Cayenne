@@ -22,9 +22,11 @@ const SAMPLES: Partial<Record<Sfx, [string[], number]>> = {
   coin: [['coin'], 0.45], break: [['hit7'], 0.45], chest: [['gold'], 0.6], cut: [['impact'], 0.25],
 };
 
-/** Bande originale : une piste par terre, plus les gardiens, le prologue, la défaite, le choix
- * des épices et l'interlude. Tant qu'une piste manque dans src/assets/music/, celle du pack
- * Ninja Adventure indiquée ici la remplace (déposer « foret.ogg » suffit à l'entendre en jeu). */
+/** Bande originale, sobre : le thème de l'écran titre, une seule musique d'ambiance pour toutes
+ * les terres (« ambiance »), et, si elle existe, une musique de gardien. Une terre peut quand même
+ * recevoir son propre morceau plus tard (« foret.ogg »…) : il passe alors avant l'ambiance.
+ * Tant que l'ambiance manque, chaque terre garde la musique du pack Ninja Adventure. */
+const LANDS = new Set(['foret', 'marais', 'ruines', 'jardin', 'cendre', 'cristal', 'neige', 'neant']);
 const FALLBACK: Record<string, string> = {
   foret: 'fight', marais: 'cave', ruines: 'ruins', jardin: 'temple', cendre: 'castle', cristal: 'cave', neige: 'temple', neant: 'castle',
   gardien: 'boss', prologue: 'title', echo: 'title',
@@ -32,7 +34,9 @@ const FALLBACK: Record<string, string> = {
 
 /** La piste demandée si le jeu l'a, sinon celle qui la remplace en attendant. */
 export function trackFor(name: string): string {
-  return MUSIC_URLS[name] ? name : FALLBACK[name] ?? name;
+  if (MUSIC_URLS[name]) return name;
+  if (LANDS.has(name) && MUSIC_URLS.ambiance) return 'ambiance';
+  return FALLBACK[name] ?? name;
 }
 
 /** Bruitages d'interface, qu'on entend aussi sur l'écran d'accueil. */

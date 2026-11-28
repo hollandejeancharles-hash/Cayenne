@@ -246,19 +246,13 @@ dans `scripts/hero-sprites.py`, son icône dans `src/game/art.ts` ; sa carte se 
 
 ## Musique
 
-Le thème de l'écran titre, « Quest for the Crystal Peak », est de Mothzr. La bande originale
-se range par pistes nommées dans `src/assets/music/` ; tant qu'une piste manque, le jeu joue
-celle du pack Ninja Adventure qui la remplace (`src/core/audio.ts`, `FALLBACK`) :
-
-| Piste | Moment | En attendant |
-| ----- | ------ | ------------ |
-| `title` | écran titre | — (thème de Mothzr) |
-| `prologue` | prologue et générique | `title` |
-| `foret`, `marais`, `ruines`, `jardin`, `cendre`, `cristal`, `neige`, `neant` | les huit terres | musiques du pack |
-| `gardien` | combats de gardiens | `boss` |
-| `epices` | choix des épices | la musique de la terre, assourdie |
-| `defaite` | écran de défaite | silence |
-| `echo` | interlude de l'Écho | `title` |
+Le thème de l'écran titre, « Quest for the Crystal Peak », est de Mothzr ; il accompagne aussi le
+prologue. La bande originale reste sobre : une seule **musique d'ambiance** pour toutes les terres
+(`src/assets/music/ambiance.ogg`) et, si elle existe, une musique de **gardien** (`gardien.ogg`).
+Tant qu'elles manquent, le jeu joue celles du pack Ninja Adventure (`src/core/audio.ts`,
+`trackFor`). Une terre peut recevoir plus tard son propre morceau (`foret.ogg`, `marais.ogg`…), qui
+passe alors avant l'ambiance ; de même `epices.ogg` (choix des épices), `defaite.ogg` (écran de
+défaite) et `echo.ogg` (interlude). Prompts Suno : [`docs/bande-originale.md`](docs/bande-originale.md).
 
 Les fichiers sont en Ogg Vorbis (`ffmpeg -i piste.wav -c:a libvorbis -q:a 5 piste.ogg`) ; ils
 tournent en boucle.
