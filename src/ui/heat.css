@@ -1,0 +1,75 @@
+/* Échelle de Scoville : l'onglet « Piquant » du Jardin, le bouton de l'écran titre, la petite
+   pastille du HUD et la ligne de l'écran de fin. Tout reste sobre : un liseré rouge piment pour ce
+   qui pique, rien qui ne gêne la lecture du combat. */
+
+/* Jardin : en tête (total), puis un piment par ligne avec ses boutons − et +. */
+.g-row.h-head.on,
+.g-row.h-row.on {
+  background: rgba(40, 8, 20, 0.7);
+  box-shadow: 0 0 0 1px var(--piment);
+}
+.h-row.on .g-kanji,
+.h-head.on .g-kanji {
+  color: #ff5a6e;
+}
+.h-deg {
+  color: var(--gold);
+}
+.h-pips {
+  font-style: normal;
+  color: #ff5a6e;
+}
+.h-row:not(.on) .g-body em {
+  opacity: 0.75;
+}
+.h-steps {
+  display: flex;
+  gap: 0.5em;
+}
+.h-step {
+  min-width: 2.8em;
+  padding-inline: 0.6em;
+}
+
+/* Écran titre : le piquant choisi, qui mène au Jardin. */
+.heat-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  border: 0;
+  padding: 0.3em 0.9em 0.35em;
+  font-size: 0.9em;
+  letter-spacing: 0.1em;
+  color: #ffb9c2;
+  background: rgba(40, 8, 20, 0.82);
+  box-shadow: 0 0 0 1px var(--piment-deep);
+  text-shadow: var(--outline);
+}
+.heat-btn:hover {
+  color: var(--paper);
+  box-shadow: 0 0 0 1px var(--piment);
+}
+.heat-btn .jp,
+.heat-chip .jp,
+.over-heat .jp {
+  color: var(--piment);
+}
+
+/* HUD : une pastille discrète sous le compteur d'ennemis vaincus. */
+.heat-chip {
+  padding: 0.12em 0.55em;
+  font-size: 0.78em;
+  letter-spacing: 0.06em;
+  color: #ffb9c2;
+  background: rgba(40, 8, 20, 0.82);
+  box-shadow: 0 0 0 1px var(--piment-deep);
+  white-space: nowrap;
+}
+
+/* Écran de fin : le piquant de la partie, sous le bilan. */
+.over-heat {
+  margin-top: -0.3em;
+  font-size: 0.95em;
+  letter-spacing: 0.08em;
+  color: #ffb9c2;
+  text-shadow: var(--outline);
+}

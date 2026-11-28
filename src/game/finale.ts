@@ -8,6 +8,7 @@ import { TAU } from '../core/rng';
 import { BOSSES } from './bosses';
 import type { Enemy } from './enemies';
 import type { Game } from './game';
+import { beatHeat } from './meta';
 import { ending, heartIntro, SPICE_COLOR } from './story';
 import { biomeForAct, HEART_ACT } from './world';
 
@@ -63,6 +64,8 @@ export class Finale {
   time = 0;
   record: Wins = { n: 0, best: 0 };
   newBest = false;
+  /** La victoire bat le plus fort piquant vaincu jusque-là (échelle de Scoville). */
+  hotter = false;
 
   reset(): void {
     this.freed = [];
@@ -70,6 +73,7 @@ export class Finale {
     this.won = false;
     this.time = 0;
     this.newBest = false;
+    this.hotter = false;
   }
 
   /** Le Cœur de la Fadeur attend-il Cayenne, au lieu de l'acte suivant ? */
@@ -146,6 +150,7 @@ export class Finale {
     const before = loadWins().best;
     this.record = saveWin(this.time);
     this.newBest = before > 0 && this.time < before;
+    this.hotter = beatHeat(g.heat.deg);
     const p = g.player;
     // Plus rien ne peut l'atteindre : ce qui volait encore se dissipe.
     for (const b of g.bullets) if (!b.friendly) b.life = 0;

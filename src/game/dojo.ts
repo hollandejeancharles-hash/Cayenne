@@ -138,7 +138,8 @@ export function startDojo(g: Game, then: () => void): void {
 
 /** Prépare le terrain : une partie neuve dans la Forêt de Jade, sans vagues. */
 function stage(g: Game, then: () => void, first: boolean): Dojo {
-  g.newRun();
+  // Partie d'entraînement : l'échelle de Scoville n'y pique pas.
+  g.newRun(true);
   g.director.phase = 'idle';
   g.ui.bannerOff();
   const d = new Dojo(g, then, first);

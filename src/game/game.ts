@@ -13,7 +13,7 @@ import { Art } from './art';
 import { MELEE, RANGED, ULT, type MeleeDef, type RangedDef } from './arsenal';
 import { Attract } from './attract';
 import type { Fam } from './patterns';
-import { BOSSES } from './bosses';
+import { BOSSES, phase as guardianPhase } from './bosses';
 import { Director, roman } from './director';
 import type { Dojo } from './dojo';
 import { Finale } from './finale';
@@ -24,6 +24,7 @@ import { echo, LORE, opening, pickTalk, type Cine, type Line, type Scene } from 
 import { guardianUrl } from './portrait';
 import { rollChoices, type UpgradeDef } from './upgrades';
 import { applyRoots, harvest, isUnlocked, meta, note, saveMeta } from './meta';
+import { applyHeat, noHeat } from './scoville';
 import { Vfx } from './vfx';
 import { biomeFor, biomeForAct, cycleOf, Kind, landIds, LEAVES, World, type Decor } from './world';
 
@@ -378,6 +379,8 @@ export class Game {
   /** Défi d'élite accepté : la prochaine vague compte plus d'élites, et rapporte une légendaire. */
   eliteBonus = 0;
   challenge = false;
+  /** Piquant de la partie : les piments de l'échelle de Scoville choisis au Jardin (voir scoville.ts). */
+  heat = noHeat();
   /** Bénédiction de la terre en cours : la première carte de chaque choix est au moins rare. */
   actMinRarity = 0;
   /** Terre de chaque acte (choisie par le joueur), terres foulées dans ce cycle. */
@@ -585,7 +588,8 @@ export class Game {
     this.boss = null;
   }
 
-  newRun(): void {
+  /** Nouvelle partie ; `training` : celle de l'entraînement, où l'échelle de Scoville ne s'applique pas. */
+  newRun(training = false): void {
     this.rng = new Rng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
     this.resetPlayer();
     this.clearField();
@@ -627,6 +631,7 @@ export class Game {
     if (lo.ranged in RANGED && (lo.ranged === 'akimbo' || isUnlocked(lo.ranged))) p0.ranged = RANGED[lo.ranged as RangedDef['id']];
     this.equip();
     applyRoots(this);
+    applyHeat(this, !training);
     this.state = 'play';
     this.ui.screen('play');
     this.ui.powers(this);
@@ -2877,7 +2882,7 @@ export class Game {
     }
     // Les gardiens ont trois phases (à deux tiers et à un tiers de leur vie) : à chaque palier,
     // l'écran se dégage, une onde le repousse, et ses motifs se densifient.
-    const phase = e.boss && e.hp > 0 ? (e.hp < e.maxHp / 3 ? 3 : e.hp < (e.maxHp * 2) / 3 ? 2 : 1) : 0;
+    const phase = e.boss && e.hp > 0 ? guardianPhase(e) : 0;
     if (phase > this.bossPhase) {
       this.bossPhase = phase;
       this.audio.setBossPhase(phase as 2 | 3);
@@ -3045,7 +3050,7 @@ export class Game {
       this.audio.sfx('shield');
       return;
     }
-    const dmg = Math.max(1, Math.round(amount * (1 - p.armor)));
+    const dmg = Math.max(1, Math.round(amount * (1 - p.armor) * this.heat.hurt));
     p.hp -= dmg;
     if (p.adr > 0) {
       this.text(p.x, p.y - 40, T('Adrénaline perdue', 'Adrenaline lost'), '#a0a8c0', 7);
@@ -3109,7 +3114,7 @@ export class Game {
 
   spawnEnemy(id: string, x: number, y: number, delay = 0): Enemy {
     const def: EnemyDef = ENEMIES[id] ?? BOSSES[id];
-    const e = this.makeEnemy(id, x, y, !def.boss && this.rng.chance(0.08 * this.director.level('elite') + this.eliteBonus));
+    const e = this.makeEnemy(id, x, y, !def.boss && this.rng.chance(0.08 * this.director.level('elite') + this.eliteBonus + this.heat.elite));
     e.spawnT = 0.75 + delay;
     this.enemies.push(e);
     this.portals.push({ x, y, t: 0, dur: e.spawnT, r: e.r + (def.boss ? 10 : 4), boss: !!def.boss });
@@ -3131,12 +3136,12 @@ export class Game {
     const def: EnemyDef = ENEMIES[id] ?? BOSSES[id];
     const d = this.director;
     // Moins d'ennemis à la fois, chacun un peu plus solide.
-    const hp = def.hp * d.hpMul() * (elite ? 2.6 : 1) * (def.boss ? 1 : 1.15 * this.enemyHpMult);
+    const hp = def.hp * d.hpMul() * (elite ? 2.6 : 1) * (def.boss ? this.heat.bossHp : 1.15 * this.enemyHpMult);
     // Variante de sprite : une par cycle de biomes ; les élites portent la suivante.
     const v = d.tier() + (elite ? 1 : 0);
     const e: Enemy = {
       id: this.nextId++, def, x, y, vx: 0, vy: 0, kx: 0, ky: 0, r: def.r * (elite ? 1.2 : 1), hp, maxHp: hp,
-      dmg: def.dmg * d.dmgMul() * (elite ? 1.2 : 1), speed: def.speed * d.speedMul(), state: 'idle', t: this.rng.range(0.2, 0.6),
+      dmg: def.dmg * d.dmgMul() * (elite ? 1.2 : 1), speed: def.speed * d.speedMul() * (def.boss ? 1 : this.heat.speed), state: 'idle', t: this.rng.range(0.2, 0.6),
       cd: this.rng.range(1, 2.4), n: 0, m: 0, ax: 1, ay: 0, tx: x, ty: y, face: x < this.player.x ? 1 : -1, dir: 0, anim: this.rng.range(0, 3), pose: 0,
       z: 0, flash: 0, hurtT: -1, stun: -1, hitA: NaN, spin: 0, pt: 0, squash: 0, alpha: 1, spawnT: 0, burn: 0, burnDps: 0, burnTick: 0, chill: 0, elite, boss: !!def.boss,
       scale: (def.scale ?? 1) * (elite ? 1.25 : 1), tier: d.tier(), dead: false, contact: !!def.contact, hidden: false, armor: 1, orbitCd: 0, atk: 0,
@@ -3177,7 +3182,8 @@ export class Game {
   maxAttackers(): number {
     if (this.boss && !this.boss.dead) return 1;
     const w = this.director.wave;
-    return w < 4 ? 2 : w < 11 ? 3 : 4;
+    // Le piquant (Naga Viper) peut en ajouter, hors combat de gardien.
+    return (w < 4 ? 2 : w < 11 ? 3 : 4) + this.heat.attackers;
   }
 
   /** Dans le champ de la caméra, avec une marge. */

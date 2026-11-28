@@ -124,6 +124,18 @@ généreux), débloquent des **armes de départ** et **sèment de nouvelles épi
 (celles du coup chargé, du tir secondaire et du rechargement, et les accords). Le **carnet**
 garde les épices goûtées, les créatures vaincues et les terres foulées.
 
+**L'échelle de Scoville.** Une fois la Fadeur vaincue, l'onglet **Piquant** s'ouvre au Jardin
+(et un raccourci sous les boutons de l'écran titre) : dix vrais piments, du Jalapeño au Carolina
+Reaper, à activer avant une partie, chacun à un ou plusieurs rangs. Chaque rang vaut des
+**degrés de piquant** (38 au plus) : ennemis plus rapides (Jalapeño), Ultime plus lent à charger
+(Serrano), soins réduits (Tabasco), dégâts reçus plus forts (Rocoto), tirs ennemis plus rapides
+(Piri-piri), ennemis plus solides (Scotch Bonnet), élites plus fréquentes (Bhut Jolokia), un
+attaquant simultané de plus (Naga Viper), un ennemi de plus sur le terrain (Trinidad Scorpion),
+gardiens plus coriaces dont la phase II vient plus tôt (Carolina Reaper). Chaque degré rapporte
+**10 % de graines en plus**. Le total s'affiche au titre, dans le HUD et sur l'écran de fin ; le
+plus fort piquant avec lequel la Fadeur a été vaincue est gardé (titre et carnet). Rien ne pique
+pendant l'entraînement.
+
 **Adrénaline.** Tous les trois ennemis abattus sans être touché, un niveau de plus, cinq au
 plus (I dégâts, II cadence, III charge de l'Ultime, IV vitesse, V dégâts et critiques) ; tout
 est perdu au premier coup reçu. Le portrait du HUD suit Cayenne : il grimace sous un coup, tient
@@ -290,7 +302,7 @@ src/game/      hero.ts (Cayenne : sprites du corps et armes en main), arsenal.ts
                attract.ts (écran d'accueil), patterns.ts (motifs de tir des ennemis),
                portrait.ts (portraits et illustrations),
                story.ts (prologue, générique, dialogues, épilogue), finale.ts (Cœur de la Fadeur,
-               victoire, bilan), enemies.ts (bestiaire et comportements), bosses.ts (gardiens),
+               victoire, bilan), scoville.ts (piments de l'échelle de Scoville), enemies.ts (bestiaire et comportements), bosses.ts (gardiens),
                world.ts (biomes, chunks, lieux remarquables), terrain.ts (sol : chemins,
                bassins, textures), director.ts (vagues,
                mutations), upgrades.ts (cartes), game.ts (combat et cinématiques),

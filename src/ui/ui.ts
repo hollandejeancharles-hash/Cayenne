@@ -13,6 +13,8 @@ import { LAST_WORDS } from '../game/story';
 import { MELEE, RANGED } from '../game/arsenal';
 import type { GameEvent } from '../game/game';
 import { buyRoot, meta, rank, ROOTS, setLoadout, unlock, WEAPON_COST } from '../game/meta';
+import { heatUnlocked } from '../game/scoville';
+import { heatBestNote, heatBook, heatOver, heatTab, heatTitle } from './heat';
 import { RARITIES, UPGRADE_BY_ID, UPGRADES, type UpgradeDef } from '../game/upgrades';
 
 export interface BannerOpts {
@@ -80,6 +82,7 @@ const TEMPLATE = `
       </div>
       <div class="side">
         <div class="kills plate"><b id="kills">0</b> ${T('vaincus', 'slain')}</div>
+        <div class="heat-chip" id="heat-chip" hidden></div>
         <div class="sys">
           <button id="btn-mute" type="button" class="sq" aria-label="${T('Couper ou rétablir le son', 'Mute or unmute sound')}" title="${T('Son (M)', 'Sound (M)')}">♪</button>
           <button id="btn-pause" type="button" class="sq" aria-label="Pause" title="${T('Pause (Échap)', 'Pause (Esc)')}">II</button>
@@ -126,6 +129,7 @@ const TEMPLATE = `
         <button id="btn-garden" type="button" class="btn">${T('Jardin', 'Garden')} <span class="jp">種</span></button>
       </div>
       <div class="record" id="record" hidden></div>
+      <button id="btn-heat" type="button" class="heat-btn" hidden></button>
       <div class="title-land" id="title-land" aria-hidden="true"></div>
     </div>
   </section>
@@ -178,6 +182,7 @@ const TEMPLATE = `
         <button type="button" class="btn ctl-tab garden-tab" data-gtab="arms" aria-selected="false">${T('Arsenal', 'Arsenal')}</button>
         <button type="button" class="btn ctl-tab garden-tab" data-gtab="spices" aria-selected="false">${T('Semis', 'Seedlings')}</button>
         <button type="button" class="btn ctl-tab garden-tab" data-gtab="book" aria-selected="false">${T('Carnet', 'Journal')}</button>
+        <button type="button" class="btn ctl-tab garden-tab" data-gtab="heat" aria-selected="false" hidden>${T('Piquant', 'Heat')} <span class="jp">辛</span></button>
       </div>
       <div class="garden-list" id="garden-list"></div>
       <button id="btn-garden-back" type="button" class="btn primary">${T('Retour', 'Back')}</button>
@@ -269,6 +274,7 @@ const TEMPLATE = `
         <div><b id="over-spices">0</b><span>${T('épices réunies', 'spices gathered')}</span></div>
         <div><b id="over-seeds">0</b><span>${T('graines récoltées', 'seeds harvested')}</span></div>
       </div>
+      <p class="over-heat" id="over-heat" hidden></p>
       <div class="powers static" id="over-powers"></div>
       <div class="row">
         <button id="btn-retry" type="button" class="btn primary">${T('Rejouer', 'Play again')}</button>
@@ -398,11 +404,12 @@ export class UI {
     click('btn-settings', () => this.openSettings('title'));
     click('btn-controls', () => this.openControls('title'));
     click('btn-garden', () => this.openGarden());
+    click('btn-heat', () => this.openGarden('heat'));
     click('btn-garden-back', () => this.closeGarden());
     for (const b of this.root.querySelectorAll<HTMLElement>('.garden-tab')) b.addEventListener('click', () => this.buildGarden(b.dataset.gtab as GardenTab));
     click('btn-pause-controls', () => this.openControls('pause'));
     click('btn-controls-back', () => this.closeControls());
-    for (const b of this.root.querySelectorAll<HTMLElement>('.ctl-tab')) b.addEventListener('click', () => this.showTab(b.dataset.tab!));
+    for (const b of this.root.querySelectorAll<HTMLElement>('.ctl-tab[data-tab]')) b.addEventListener('click', () => this.showTab(b.dataset.tab!));
     click('btn-pause-settings', () => this.openSettings('pause'));
     click('btn-settings-back', () => this.closeSettings());
     click('btn-settings-reset', () => {
@@ -495,9 +502,13 @@ export class UI {
       rec.hidden = false;
       const flower = document.createElement('span');
       flower.className = 'won';
-      flower.innerHTML = `${rec.textContent ? ' · ' : ''}<span class="jp" aria-hidden="true">花</span> ${T(`Fadeur vaincue ×${won.n}`, `Blandness defeated ×${won.n}`)}${won.best > 0 ? ` · ${clock(won.best)}` : ''}`;
+      flower.innerHTML = `${rec.textContent ? ' · ' : ''}<span class="jp" aria-hidden="true">花</span> ${T(`Fadeur vaincue ×${won.n}`, `Blandness defeated ×${won.n}`)}${won.best > 0 ? ` · ${clock(won.best)}` : ''}${heatBestNote()}`;
       rec.append(flower);
     }
+    // L'échelle de Scoville, ouverte par la victoire : le piquant choisi, et le chemin du Jardin.
+    const heat = this.$('btn-heat');
+    heat.hidden = !heatUnlocked();
+    heat.innerHTML = heatTitle();
     this.$('btn-start').focus({ preventScroll: true });
   }
 
@@ -698,6 +709,7 @@ export class UI {
     const el = this.$('over-powers');
     el.innerHTML = '';
     for (const [id, lvl] of owned) el.appendChild(this.powerChip(UPGRADE_BY_ID[id], lvl));
+    this.overHeat(g);
     this.$('btn-retry').focus({ preventScroll: true });
   }
 
@@ -719,7 +731,15 @@ export class UI {
     el.innerHTML = '';
     for (const [id, lvl] of owned) el.appendChild(this.powerChip(UPGRADE_BY_ID[id], lvl));
     this.$('over-seeds').textContent = `+${g.lastHarvest}`;
+    this.overHeat(g);
     this.$('btn-echo').focus({ preventScroll: true });
+  }
+
+  /** Le piquant de la partie sous le bilan (rien sans piment). */
+  private overHeat(g: Game): void {
+    const el = this.$('over-heat');
+    el.innerHTML = heatOver(g);
+    el.hidden = !el.innerHTML;
   }
 
   // ── Cinématique : narration, cartons de générique, logo ───────────────────
@@ -1018,9 +1038,14 @@ export class UI {
   gardenOpen = false;
   private gardenTab: GardenTab = 'roots';
 
-  openGarden(): void {
+  openGarden(tab?: GardenTab): void {
     if (this.game.state !== 'title') return;
     this.audio.init();
+    // L'onglet du piquant n'existe qu'après la première victoire sur la Fadeur.
+    const heat = heatUnlocked();
+    this.root.querySelector<HTMLElement>('.garden-tab[data-gtab="heat"]')!.hidden = !heat;
+    if (tab) this.gardenTab = tab;
+    if (this.gardenTab === 'heat' && !heat) this.gardenTab = 'roots';
     this.screen('garden');
     this.gardenOpen = true;
     this.buildGarden(this.gardenTab);
@@ -1030,6 +1055,8 @@ export class UI {
   closeGarden(): void {
     this.gardenOpen = false;
     this.screen('title');
+    // Le piquant a pu changer : le bouton de l'écran titre suit.
+    this.$('btn-heat').innerHTML = heatTitle();
     this.$('btn-garden').focus({ preventScroll: true });
   }
 
@@ -1092,6 +1119,8 @@ export class UI {
           ? { label: T('Dans le tirage', 'In the pool'), on: true, disabled: true, act: () => {} }
           : { label: seeds(u.cost!), disabled: m.seeds < u.cost!, act: () => unlock(u.id, u.cost!) });
       }
+    } else if (tab === 'heat') {
+      heatTab(list, () => this.audio.sfx('pick'));
     } else {
       const known = UPGRADES.filter((u) => m.spices.includes(u.id)).length;
       row('辛', T('Épices goûtées', 'Spices tasted'), `${known} / ${UPGRADES.length}`);
@@ -1102,6 +1131,7 @@ export class UI {
       row('妖', T('Créatures vaincues', 'Creatures defeated'), String(m.foes.length));
       row('地', T('Terres foulées', 'Lands walked'), String(m.lands.length) + ' / 8');
       row('種', T('Graines récoltées en tout', 'Seeds harvested in all'), `${m.total} · ${T('parties', 'runs')} ${m.runs}`);
+      if (heatUnlocked()) row('辛', T('Plus fort piquant vaincu', 'Hottest heat beaten'), heatBook());
     }
   }
 
@@ -1125,7 +1155,7 @@ export class UI {
   }
 
   private showTab(tab: string): void {
-    for (const b of this.root.querySelectorAll<HTMLElement>('.ctl-tab')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+    for (const b of this.root.querySelectorAll<HTMLElement>('.ctl-tab[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
     for (const p of this.root.querySelectorAll<HTMLElement>('.ctl-list')) p.hidden = p.dataset.panel !== tab;
   }
 
@@ -1491,6 +1521,11 @@ export class UI {
         : '';
     });
     this.set('kills', 't', String(g.kills), (el, v) => (el.textContent = v));
+    this.set('heat-chip', 't', g.heat.deg ? String(g.heat.deg) : '', (el, v) => {
+      el.hidden = !v;
+      el.innerHTML = v ? `<span class="jp">辛</span> ${v}°` : '';
+      el.title = v ? T(`Piquant ${v}°`, `Heat ${v}°`) : '';
+    });
 
     const boss = g.boss && !g.boss.dead ? g.boss : null;
     this.set('boss', 'on', boss ? boss.def.name : '', (el, v) => {
@@ -1507,4 +1542,4 @@ export class UI {
   }
 }
 
-type GardenTab = 'roots' | 'arms' | 'spices' | 'book';
+type GardenTab = 'roots' | 'arms' | 'spices' | 'book' | 'heat';
