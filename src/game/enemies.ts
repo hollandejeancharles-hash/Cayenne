@@ -58,6 +58,8 @@ export interface Enemy {
   pose: number;
   z: number;
   flash: number;
+  /** Gardien : temps restant de son animation « touché » (négatif : depuis combien de temps elle est finie). */
+  hurtT: number;
   squash: number;
   alpha: number;
   /** > 0 : en train de se matérialiser. */

@@ -4,7 +4,7 @@
 import { drawSprite, makeCanvas, OUTLINE, rgba, silhouette, type Sprite } from '../core/pixel';
 import { hash2, TAU } from '../core/rng';
 import type { Enemy } from './enemies';
-import type { Game, Slash } from './game';
+import { HIT_FPS, type Game, type Slash } from './game';
 import { Kind, type Decor } from './world';
 
 interface Mote {
@@ -795,9 +795,16 @@ function drawEnemy(g: Game, e: Enemy): void {
   let f: Sprite;
   if (e.boss) {
     const name = A.has('bosses', `${e.skin}/${e.strip}`) ? e.strip : 'Idle';
-    const st = A.strip('bosses', `${e.skin}/${name}`, e.hue);
-    const i = Math.floor(e.ft * e.fps);
-    f = st.frames[e.loop || name !== e.strip ? i % st.frames.length : Math.min(st.frames.length - 1, i)];
+    if (e.hurtT > 0 && (name === 'Idle' || name === 'Walk') && A.has('bosses', `${e.skin}/Hit`)) {
+      // Touché au repos ou en marche : son animation « touché » (une attaque, elle, va au bout).
+      const hit = A.strip('bosses', `${e.skin}/Hit`, e.hue);
+      const n = hit.frames.length;
+      f = hit.frames[Math.max(0, Math.min(n - 1, n - 1 - Math.floor(e.hurtT * HIT_FPS)))];
+    } else {
+      const st = A.strip('bosses', `${e.skin}/${name}`, e.hue);
+      const i = Math.floor(e.ft * e.fps);
+      f = st.frames[e.loop || name !== e.strip ? i % st.frames.length : Math.min(st.frames.length - 1, i)];
+    }
   } else {
     const w = A.walker(e.skin, e.hue);
     const moving = Math.abs(e.vx) + Math.abs(e.vy) > 6;

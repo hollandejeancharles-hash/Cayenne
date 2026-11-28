@@ -245,6 +245,9 @@ type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk';
 
 const BASE_DMG = 12;
 const BASE_SPEED = 92;
+/** Cadence de l'animation « touché » des gardiens. */
+export const HIT_FPS = 14;
+
 /** Décors dont le feuillage réagit à la lame. */
 const LEAFY = /^(tree|grove|big_|bush|bamboo)/;
 const DASH_CD = 0.75;
@@ -1696,6 +1699,11 @@ export class Game {
     if (frost && e.chill > 0) dmg *= 1 + 0.1 * frost;
     e.hp -= dmg;
     if (!o.quiet) e.flash = e.boss ? 0.05 : 0.1;
+    // Un gardien au repos ou en marche accuse le coup avec sa propre animation (le jeu ne la
+    // relance pas tant que la précédente n'est pas finie depuis un instant : pas de raideur).
+    if (e.boss && !o.quiet && e.hurtT < -0.35 && this.assets.has('bosses', e.skin + '/Hit')) {
+      e.hurtT = this.assets.strip('bosses', e.skin + '/Hit').frames.length / HIT_FPS;
+    }
     if (o.kb && o.a !== undefined && e.def.kb > 0 && e.armor >= 1) {
       e.kx += Math.cos(o.a) * o.kb * e.def.kb;
       e.ky += Math.sin(o.a) * o.kb * e.def.kb;
@@ -1941,7 +1949,7 @@ export class Game {
       id: this.nextId++, def, x, y, vx: 0, vy: 0, kx: 0, ky: 0, r: def.r * (elite ? 1.2 : 1), hp, maxHp: hp,
       dmg: def.dmg * d.dmgMul() * (elite ? 1.2 : 1), speed: def.speed * d.speedMul(), state: 'idle', t: this.rng.range(0.2, 0.6),
       cd: this.rng.range(1, 2.4), n: 0, m: 0, ax: 1, ay: 0, tx: x, ty: y, face: x < this.player.x ? 1 : -1, dir: 0, anim: this.rng.range(0, 3), pose: 0,
-      z: 0, flash: 0, squash: 0, alpha: 1, spawnT: 0, burn: 0, burnDps: 0, burnTick: 0, chill: 0, elite, boss: !!def.boss,
+      z: 0, flash: 0, hurtT: -1, squash: 0, alpha: 1, spawnT: 0, burn: 0, burnDps: 0, burnTick: 0, chill: 0, elite, boss: !!def.boss,
       scale: (def.scale ?? 1) * (elite ? 1.25 : 1), tier: d.tier(), dead: false, contact: !!def.contact, hidden: false, armor: 1, orbitCd: 0,
       tele: null, blink: false, skin: def.sprites[v % def.sprites.length], hue: Math.floor(v / def.sprites.length) * 70, strip: 'Idle', ft: 0, fps: 8, loop: true,
     };
@@ -1989,6 +1997,7 @@ export class Game {
       e.anim += dt;
       e.ft += dt;
       e.flash -= dt;
+      e.hurtT -= dt;
       e.pose -= dt;
       e.orbitCd -= dt;
       e.tele = null;
