@@ -1,9 +1,11 @@
 // Gardiens : un par biome, avec leurs animations d'attaque (bandes du pack Ninja Adventure).
-// Chacun alterne quelques motifs lisibles et s'emballe sous 50 % de vie.
+// Chacun alterne quelques motifs lisibles, en trois phases (à deux tiers puis à un tiers de sa
+// vie) : chaque phase ajoute un motif et densifie les autres.
 
 import { TAU } from '../core/rng';
 import { aim, fan, look, ringShot, slam, steer, stop, type AI, type Enemy, type EnemyDef, type Shot } from './enemies';
 import type { Game } from './game';
+import { mines, ring, shock, shot, spiral, toward, wall } from './patterns';
 
 function play(e: Enemy, strip: string, fps = 8, loop = true): void {
   if (e.strip !== strip) {
@@ -14,7 +16,9 @@ function play(e: Enemy, strip: string, fps = 8, loop = true): void {
   e.loop = loop;
 }
 
-const fury = (e: Enemy): boolean => e.hp < e.maxHp * 0.5;
+/** Phase du combat : 1, puis 2 sous deux tiers de la vie, 3 sous un tiers. */
+const phase = (e: Enemy): number => (e.hp < e.maxHp / 3 ? 3 : e.hp < (e.maxHp * 2) / 3 ? 2 : 1);
+const fury = (e: Enemy): boolean => phase(e) >= 2;
 
 function go(e: Enemy, state: string, t: number): void {
   e.state = state;
@@ -70,8 +74,10 @@ const king: AI = (e, g, dt) => {
       g.shake(6);
       g.audio.sfx('boom');
       const count = Math.min(20, 9 + g.director.act * 2);
+      shock(g, e.x, e.y, phase(e) === 1 ? 95 : 120, 150, e.dmg * 0.6, phase(e) === 1 ? 1 : 0);
       ringShot(e, g, count, 62, e.n % 2 ? 0 : Math.PI / count);
-      if (fury(e)) ringShot(e, g, count, 40, Math.PI / count);
+      if (fury(e)) ringShot(e, g, count, 40, Math.PI / count, 4, e.dmg * 0.7, e.n % 2 ? 0.6 : -0.6);
+      if (phase(e) === 3) mines(g, e, 5, 26, 0.7, 130);
       if (e.n % 3 === 0) minions(e, g, 'slime', 2, 14);
       play(e, 'Idle', 7);
       go(e, 'idle', fury(e) ? 0.4 : 0.85);
@@ -106,6 +112,7 @@ const frog: AI = (e, g, dt) => {
         g.shake(4);
         g.audio.sfx('boom');
         ringShot(e, g, 8, 56, e.m * 0.4, 2.4);
+        if (phase(e) === 3) wall(g, e, toward(g, e), 11, 3, 58, { life: 3.6 });
         go(e, 'idle', fury(e) ? 0.3 : 0.6);
       }
       break;
@@ -137,7 +144,7 @@ const frog: AI = (e, g, dt) => {
       e.cd -= dt;
       if (e.cd <= 0) {
         e.cd = 0.3;
-        ringShot(e, g, 18, 54, e.t * 3, 3.6);
+        ringShot(e, g, 18, 54, e.t * 3, 3.6, e.dmg * 0.7, fury(e) ? (e.m % 2 ? 0.5 : -0.5) : 0);
         g.ring(e.x, e.y - 8, 10, 60, '#a8ffb8', 0.4);
         g.audio.sfx('zap');
       }
@@ -183,6 +190,8 @@ const shogun: AI = (e, g, dt) => {
         const pd = Math.hypot(pdx, pdy);
         if (pd < 60 && (pd < 14 || (pdx * e.ax + pdy * e.ay) / pd > 0.4)) g.hurtPlayer(e.dmg, e.x, e.y);
         fan(e, g, fury(e) ? 7 : 5, Math.atan2(e.ay, e.ax), 0.24, 110, e.dmg * 0.7, 2.2, 10);
+        // La lame projette un croissant : un mur d'orbes avec une brèche.
+        if (fury(e)) wall(g, e, Math.atan2(e.ay, e.ax), 9, 2, 64, { life: 3 });
       }
       break;
     case 'attack':
@@ -206,6 +215,15 @@ const shogun: AI = (e, g, dt) => {
       e.vy = e.ay * 330;
       e.contact = true;
       e.t -= dt;
+      // En dernière phase, sa ruée sème des orbes qui s'écartent de sa trajectoire.
+      if (phase(e) === 3) {
+        e.pt -= dt;
+        if (e.pt <= 0) {
+          e.pt = 0.05;
+          const a = Math.atan2(e.ay, e.ax) + (e.spin++ % 2 ? Math.PI / 2 : -Math.PI / 2);
+          shot(g, e.x, e.y - 8, a, 8, e.dmg * 0.6, { acc: 90, max: 80, life: 2.2 });
+        }
+      }
       if (e.t <= 0) {
         e.n++;
         if (fury(e) && e.n < 3) {
@@ -257,6 +275,7 @@ const tanuki: AI = (e, g, dt) => {
         g.audio.sfx('boom');
         g.fx('rock', e.x, e.y - 4, { fps: 20 });
         ringShot(e, g, fury(e) ? 16 : 12, 66, e.m);
+        shock(g, e.x, e.y, 125, 160, e.dmg * 0.6, phase(e) === 1 ? 1 : 0);
         go(e, 'idle', 0.8);
       }
       break;
@@ -265,8 +284,16 @@ const tanuki: AI = (e, g, dt) => {
       stop(e, dt);
       e.t -= dt * g.haste;
       e.tele = { kind: 'charge', r: 12, p: 1 - Math.max(0, e.t) / 1 };
+      if (phase(e) === 3) {
+        e.pt -= dt;
+        if (e.pt <= 0) {
+          e.pt = 0.11;
+          spiral(g, e, 4, 0.27, 62, { life: 3.4 });
+        }
+      }
       if (e.t <= 0) {
         rain(e, g, fury(e) ? 9 : 6, 16, 60);
+        if (fury(e)) ring(g, e, 12, 50, g.rng.angle(), { curve: e.m % 2 ? 0.7 : -0.7, life: 3.6 });
         g.audio.sfx('spawn');
         go(e, 'idle', 1.2);
       }
@@ -325,7 +352,8 @@ const brasier: AI = (e, g, dt) => {
       if (e.cd <= 0) {
         e.cd = fury(e) ? 0.07 : 0.1;
         e.n += 0.4;
-        for (let k = 0; k < (fury(e) ? 3 : 2); k++) g.enemyBullet(e.x, e.y - 14, e.n + (k * TAU) / (fury(e) ? 3 : 2), 70, e.dmg * 0.7, e.def.shot, 4.2);
+        const arms = phase(e) + 1;
+        for (let k = 0; k < arms; k++) shot(g, e.x, e.y - 14, e.n + (k * TAU) / arms, 70, e.dmg * 0.7, { life: 4.2, curve: phase(e) === 3 ? 0.5 : 0 });
       }
       if (e.t <= 0) go(e, 'idle', 1.1);
       break;
@@ -335,6 +363,7 @@ const brasier: AI = (e, g, dt) => {
         e.cd = 0.5;
         e.n++;
         ringShot(e, g, 14, 76, e.n % 2 ? 0 : Math.PI / 14, 3.6);
+        if (phase(e) === 3 && e.n % 2) wall(g, e, toward(g, e), 11, 2, 60, { life: 3.6 });
         g.audio.sfx('shoot');
       }
       if (e.t <= 0) go(e, 'idle', 1);
@@ -377,7 +406,15 @@ const cyclop: AI = (e, g, dt) => {
       e.blink = e.t < 0.3;
       e.tele = { kind: 'line', r: 230, p: 1 - Math.max(0, e.t) / 1 };
       if (e.t <= 0) {
-        g.beam(e.x, e.y - 14, Math.atan2(e.ay, e.ax), 230, 0.45, e.dmg, 9);
+        const a0 = Math.atan2(e.ay, e.ax);
+        if (phase(e) === 1) g.beam(e.x, e.y - 14, a0, 230, 0.45, e.dmg, 9);
+        else {
+          // Le rayon balaie : il part d'un côté de Cayenne et passe sur lui ; en dernière phase,
+          // deux autres l'encadrent.
+          const dir = e.n % 2 ? 1 : -1;
+          g.beam(e.x, e.y - 14, a0 - dir * 0.7, 230, 1.1, e.dmg, 9, { spin: dir * 1.3 });
+          if (phase(e) === 3) for (const off of [-1.6, 1.6]) g.beam(e.x, e.y - 14, a0 + off - dir * 0.7, 200, 1.1, e.dmg, 7, { spin: dir * 1.3, warn: 0.35 });
+        }
         g.audio.sfx('zap');
         g.shake(4);
         e.n++;
@@ -394,7 +431,7 @@ const cyclop: AI = (e, g, dt) => {
       e.tele = { kind: 'circle', r: 54, p: 1 - Math.max(0, e.t) / 0.8 };
       e.squash = -0.1 * (1 - e.t / 0.8);
       if (e.t <= 0) {
-        slam(e, g, 54, fury(e) ? 16 : 12);
+        slam(e, g, 54, fury(e) ? 16 : 12, phase(e));
         e.squash = 0.2;
         go(e, 'idle', 0.9);
       }
@@ -441,6 +478,7 @@ const esprit: AI = (e, g, dt) => {
         e.alpha = 1;
         e.hidden = false;
         fan(e, g, fury(e) ? 9 : 7, Math.atan2(dy, dx), 0.2, 112, e.dmg * 0.8, 3, 12);
+        if (phase(e) === 3) mines(g, e, 4, 22, 0.6, 125);
         g.audio.sfx('shoot');
         e.n++;
         if (e.n < (fury(e) ? 3 : 2)) go(e, 'vanish', 0.4);
@@ -457,7 +495,8 @@ const esprit: AI = (e, g, dt) => {
       if (e.cd <= 0) {
         e.cd = 0.12;
         e.n += 0.21;
-        for (let k = 0; k < 3; k++) g.enemyBullet(e.x, e.y - 14, e.n + (k * TAU) / 3, 58, e.dmg * 0.6, { color: '#d0f4ff' }, 4.6);
+        const arms = phase(e) + 2;
+        for (let k = 0; k < arms; k++) shot(g, e.x, e.y - 14, e.n + (k * TAU) / arms, 58, e.dmg * 0.6, { fam: k % 2 ? 'bolt' : 'orb', life: 4.6, curve: fury(e) ? 0.4 : 0 });
       }
       if (e.t <= 0) {
         e.n = 0;
@@ -500,6 +539,7 @@ const tengu: AI = (e, g, dt) => {
       if (Math.ceil(e.t / 0.3) < before && e.t < 1.05) {
         ringShot(e, g, 12, 72, e.t * 2.4, 3.8);
         fan(e, g, fury(e) ? 7 : 5, Math.atan2(dy, dx), 0.17, 124, e.dmg * 0.8, 3, 16);
+        if (phase(e) === 3) wall(g, e, toward(g, e), 10, 2, 66, { life: 3.4 });
         g.audio.sfx('shoot');
       }
       if (e.t <= 0) go(e, 'idle', 0.9);
@@ -524,8 +564,8 @@ const tengu: AI = (e, g, dt) => {
       if (e.cd <= 0) {
         e.cd = 0.08;
         const a = Math.atan2(e.ay, e.ax);
-        g.enemyBullet(e.x, e.y - 12, a + Math.PI / 2, 46, e.dmg * 0.6, e.def.shot, 2.6);
-        g.enemyBullet(e.x, e.y - 12, a - Math.PI / 2, 46, e.dmg * 0.6, e.def.shot, 2.6);
+        shot(g, e.x, e.y - 12, a + Math.PI / 2, 20, e.dmg * 0.6, { fam: 'bolt', acc: 120, max: 110, life: 2.6 });
+        shot(g, e.x, e.y - 12, a - Math.PI / 2, 20, e.dmg * 0.6, { fam: 'bolt', acc: 120, max: 110, life: 2.6 });
       }
       if (e.t <= 0) {
         e.n++;
@@ -576,7 +616,7 @@ const ancient: AI = (e, g, dt) => {
         for (let i = 0; i < n; i++) {
           const a = g.rng.angle();
           const r = i === 0 ? 0 : g.rng.range(20, 50);
-          g.lob(e.x, e.y - 30, g.player.x + Math.cos(a) * r, g.player.y + Math.sin(a) * r, 1 + i * 0.14, 20, e.dmg * 0.9, e.def.shot);
+          g.lob(e.x, e.y - 30, g.player.x + Math.cos(a) * r, g.player.y + Math.sin(a) * r, 1 + i * 0.14, 20, e.dmg * 0.9, e.def.shot, { burst: fury(e) ? 6 : 4 });
         }
         g.audio.sfx('shoot');
         go(e, 'idle', 1);
@@ -592,6 +632,8 @@ const ancient: AI = (e, g, dt) => {
         for (const off of lines) {
           for (let i = 1; i <= 7; i++) g.hazard(e.x + Math.cos(base + off) * i * 23, e.y + Math.sin(base + off) * i * 23, 13, 0.25 + i * 0.09, e.dmg * 0.8, '#8ad84a', { fx: 'plant' });
         }
+        if (fury(e)) shock(g, e.x, e.y, 110, 150, e.dmg * 0.6, phase(e) === 2 ? 1 : 0);
+        if (phase(e) === 3) ring(g, e, 14, 48, g.rng.angle(), { curve: 0.6, life: 4 });
         go(e, 'idle', 1.1);
       }
       break;

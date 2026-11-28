@@ -104,4 +104,4 @@ export const RANGED: Record<RangedDef['id'], RangedDef> = {
 };
 
 /** Charge d'Ultime (sur 100) : par coup d'épée qui porte, par ennemi vaincu, par esquive parfaite. */
-export const ULT = { melee: 0.45, kill: 0.4, elite: 2, dodge: 6, hurt: 2, duration: 3.2 };
+export const ULT = { melee: 0.45, kill: 0.4, elite: 2, dodge: 4, hurt: 2, duration: 3.2 };

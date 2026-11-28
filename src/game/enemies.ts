@@ -1,8 +1,11 @@
 // Bestiaire : 39 créatures (sprites du pack Ninja Adventure) animées par une vingtaine de
-// comportements. Chaque attaque est annoncée au sol avant de frapper.
+// comportements. Chaque attaque est annoncée au sol avant de frapper, et chaque espèce a sa
+// signature de tir, dans l'esprit des « bullet hell » (voir patterns.ts) : anneaux, éventails,
+// rafales, murs à brèche, spirales, mines, ondes de choc au sol.
 
 import { TAU } from '../core/rng';
 import type { Game } from './game';
+import { arc, count, mines, ring, shock, shot, spiral, stream, toward, wall } from './patterns';
 
 export interface Telegraph {
   kind: 'cone' | 'circle' | 'line' | 'charge';
@@ -64,6 +67,9 @@ export interface Enemy {
   stun: number;
   /** Direction du dernier coup reçu (NaN : aucun coup orienté). */
   hitA: number;
+  /** Angle courant des spirales et des anneaux tournants (motifs de tir), et minuterie d'un motif. */
+  spin: number;
+  pt: number;
   squash: number;
   alpha: number;
   /** > 0 : en train de se matérialiser. */
@@ -156,12 +162,17 @@ export function look(e: Enemy, dx: number, dy: number): void {
   if (Math.abs(dx) > 0.2) e.face = dx > 0 ? 1 : -1;
 }
 
+/** Éventail de `n` projectiles espacés de `spread` : des traits s'ils sont rapides, des orbes sinon. */
 export function fan(e: Enemy, g: Game, n: number, base: number, spread: number, speed: number, dmg = e.dmg, life = 4, y = 7): void {
-  for (let i = 0; i < n; i++) g.enemyBullet(e.x, e.y - y * e.scale, base + (i - (n - 1) / 2) * spread, speed, dmg, e.def.shot, life);
+  const k = count(g, n);
+  const fam = speed >= 115 ? 'bolt' : 'orb';
+  for (let i = 0; i < k; i++) shot(g, e.x, e.y - y * e.scale, base + (i - (k - 1) / 2) * spread * (n / k), speed, dmg, { fam, life });
 }
 
-export function ringShot(e: Enemy, g: Game, n: number, speed: number, offset = 0, life = 4, dmg = e.dmg * 0.7): void {
-  for (let i = 0; i < n; i++) g.enemyBullet(e.x, e.y - 5 * e.scale, offset + (i / n) * TAU, speed, dmg, e.def.shot, life);
+/** Anneau d'orbes autour de l'ennemi. */
+export function ringShot(e: Enemy, g: Game, n: number, speed: number, offset = 0, life = 4, dmg = e.dmg * 0.7, curve = 0): void {
+  const k = count(g, n);
+  for (let i = 0; i < k; i++) shot(g, e.x, e.y - 5 * e.scale, offset + (i / k) * TAU, speed, dmg, { fam: 'orb', life, curve });
 }
 
 /** Maintient une distance : fuit de près, approche de loin, tourne autour sinon. */
@@ -199,15 +210,23 @@ const hopper: AI = (e, g, dt) => {
       go(e, 'idle', g.rng.range(0.3, 0.65));
       e.z = 0;
       e.squash = 0.32;
+      // Une réception sur trois projette un petit anneau d'orbes lentes.
+      if (++e.m % 3 === 0) ring(g, e, 4 + Math.min(4, e.tier * 2), 42, g.rng.angle(), { life: 2.4 });
     }
   }
 };
 
 /** Fonce en nuée, en zigzag. */
 const swarmer: AI = (e, g, dt) => {
-  const [dx, dy] = aim(e, g);
+  const [dx, dy, d] = aim(e, g);
   const w = Math.sin(e.anim * 7 + e.id) * 0.55;
   steer(e, dx - dy * w, dy + dx * w, e.speed, dt, 7);
+  // De loin, chacun crache de temps en temps une orbe lente vers Cayenne.
+  e.cd -= dt * g.haste;
+  if (e.cd <= 0) {
+    e.cd = g.rng.range(4, 6.5);
+    if (d > 40 && d < 150) shot(g, e.x, e.y - 4, toward(g, e), 55, e.dmg * 0.7, { life: 3 });
+  }
 };
 
 /** Volette puis plonge en piqué. */
@@ -226,6 +245,8 @@ const swoop: AI = (e, g, dt) => {
     if (e.t <= 0) {
       e.state = 'chase';
       e.cd = g.rng.range(1.8, 3.2);
+      if (P(e, 'mines', 0) > 0) mines(g, e, P(e, 'mines', 0), 14, 0.55, 125);
+      else arc(g, e, 3, toward(g, e), 0.5, 120, { fam: 'bolt', life: 2 });
     }
   } else {
     const w = Math.sin(e.anim * 5 + e.id) * 0.7;
@@ -251,7 +272,12 @@ const orbit: AI = (e, g, dt) => {
   if (e.cd <= 0 && d < R * 1.7) {
     e.cd = P(e, 'cd', 2.6) * g.rng.range(0.8, 1.2);
     e.pose = 0.3;
-    fan(e, g, P(e, 'n', 3), Math.atan2(dy, dx), P(e, 'spread', 0.2), P(e, 'pspeed', 100));
+    if (P(e, 'pat', 0) === 1) ring(g, e, 6, 44, g.rng.angle(), { curve: e.n * 0.9, life: 3.6 });
+    else if (P(e, 'pat', 0) === 2) {
+      // Rafale : trois traits en ligne, puis une seconde, décalée.
+      stream(g, e, 3, toward(g, e), P(e, 'pspeed', 110), 20, { fam: 'bolt', life: 2.4 });
+      g.after(0.22, () => !e.dead && stream(g, e, 3, toward(g, e) + 0.18 * e.n, P(e, 'pspeed', 110), 20, { fam: 'bolt', life: 2.4 }));
+    } else fan(e, g, P(e, 'n', 3), Math.atan2(dy, dx), P(e, 'spread', 0.2), P(e, 'pspeed', 100));
     g.audio.sfx('shoot');
   }
 };
@@ -274,6 +300,13 @@ const striker: AI = (e, g, dt) => {
       const pdy = g.player.y - e.y;
       const pd = Math.hypot(pdx, pdy);
       if (pd < reach + 5 && (pd < 8 || (pdx * e.ax + pdy * e.ay) / pd > 0.5)) g.hurtPlayer(e.dmg, e.x, e.y);
+      // Le geste projette sa signature : un éventail d'orbes, un mur à brèche (rōnin), ou une
+      // onde de choc au sol (moine).
+      const a = Math.atan2(e.ay, e.ax);
+      const pat = P(e, 'pat', 0);
+      if (pat === 1) wall(g, e, a, 7, 2, 62, { life: 2.6 });
+      else if (pat === 2) shock(g, e.x, e.y, 120, 96, e.dmg * 0.6);
+      else arc(g, e, 5, a, 1.3, 68, { life: 2.2 });
     }
   } else if (e.state === 'strike') {
     e.vx = e.ax * P(e, 'lunge', 150);
@@ -325,6 +358,13 @@ const dasher: AI = (e, g, dt) => {
     e.contact = true;
     e.pose = 0.1;
     e.t -= dt;
+    // Sillage : des orbes semées le long du trait, qui s'en écartent de part et d'autre.
+    e.pt -= dt;
+    if (e.pt <= 0) {
+      e.pt = 0.07 / Math.min(1.5, g.density);
+      const a = Math.atan2(e.ay, e.ax) + (e.m++ % 2 ? Math.PI / 2 : -Math.PI / 2);
+      shot(g, e.x, e.y - 4, a, 8, e.dmg * 0.6, { acc: 80, max: 70, life: 2.2 });
+    }
     if (e.t <= 0) go(e, 'recover', 0.65);
   } else if (e.state === 'recover') {
     stop(e, dt);
@@ -378,7 +418,11 @@ const charger: AI = (e, g, dt) => {
         g.shake(3);
         g.burst(e.x, e.y - 6, '#fff1b8', 8, 70);
         g.text(e.x, e.y - 22 * e.scale, '★', '#ffe14a', 9);
-      } else if (e.t <= 0) go(e, 'recover', 0.8);
+        chargeEnd(e, g);
+      } else if (e.t <= 0) {
+        go(e, 'recover', 0.8);
+        chargeEnd(e, g);
+      }
       break;
     case 'recover':
       stop(e, dt);
@@ -394,6 +438,17 @@ const charger: AI = (e, g, dt) => {
       }
   }
 };
+
+/** Fin d'une charge : les grosses bêtes soulèvent une onde de choc (le tyran y ajoute un anneau
+ * d'orbes), les crânes volants crachent une gerbe de traits. */
+function chargeEnd(e: Enemy, g: Game): void {
+  if (e.def.fly) {
+    arc(g, e, 3, toward(g, e), 0.45, 125, { fam: 'bolt', life: 2 });
+    return;
+  }
+  shock(g, e.x, e.y, 115, 70 + 22 * e.scale, e.dmg * 0.6, e.scale < 1.4 ? 0.9 : 0);
+  if (e.scale >= 1.4) ring(g, e, 10, 56, g.rng.angle(), { life: 3 });
+}
 
 /** Garde ses distances et tire ; `snipe` annonce un tir tendu par une ligne. */
 const shooter: AI = (e, g, dt) => {
@@ -421,7 +476,20 @@ const shooter: AI = (e, g, dt) => {
     if (e.t <= 0) {
       const base = snipe ? Math.atan2(e.ay, e.ax) : Math.atan2(dy, dx);
       const n = P(e, 'n', 1) + (P(e, 'grow', 0) > 0 ? Math.min(2, e.tier) * 2 : 0);
-      fan(e, g, n, base, P(e, 'spread', 0.24), P(e, 'pspeed', 85) * Math.min(1.4, g.haste));
+      const sp = P(e, 'pspeed', 85) * Math.min(1.4, g.haste);
+      switch (P(e, 'pat', 0)) {
+        case 1: // mur avec une brèche (bambou)
+          wall(g, e, base, 7 + Math.min(3, e.tier), 2, sp * 0.65, { life: 3.2 });
+          break;
+        case 2: // anneau qui tourne (tanuki)
+          ring(g, e, 8, sp * 0.55, g.rng.angle(), { curve: (e.m % 2 ? 1 : -1) * 0.9, life: 3.4 });
+          break;
+        case 3: // grosse orbe qui éclate en anneau (sorcier)
+          shot(g, e.x, e.y - 8, base, 42, e.dmg * 0.9, { fam: 'big', split: 1.1, splitN: 8 + n, life: 2 });
+          break;
+        default:
+          fan(e, g, n, base, P(e, 'spread', 0.24), sp);
+      }
       e.pose = 0.25;
       g.audio.sfx('shoot');
       e.m--;
@@ -456,7 +524,7 @@ const mortar: AI = (e, g, dt) => {
       for (let i = 0; i < n; i++) {
         const a = g.rng.angle();
         const off = i === 0 ? 0 : g.rng.range(20, 44);
-        g.lob(e.x, e.y - 8, g.player.x + Math.cos(a) * off, g.player.y + Math.sin(a) * off, 1 + i * 0.12, 20, e.dmg, e.def.shot);
+        g.lob(e.x, e.y - 8, g.player.x + Math.cos(a) * off, g.player.y + Math.sin(a) * off, 1 + i * 0.12, 20, e.dmg, e.def.shot, P(e, 'shock', 0) > 0 ? { shock: 64 } : { burst: 6 });
       }
       e.pose = 0.3;
       g.audio.sfx('shoot');
@@ -479,7 +547,10 @@ const ringer: AI = (e, g, dt) => {
     e.squash = 0.25 * Math.sin((1 - e.t / 0.55) * Math.PI * 3);
     e.blink = e.t < 0.2;
     if (e.t <= 0) {
-      ringShot(e, g, Math.min(14, 8 + e.tier * 2), 44, e.anim, 2.1, e.dmg);
+      // Une fleur : deux anneaux de spores qui s'enroulent en sens contraires.
+      const n = Math.min(14, 8 + e.tier * 2);
+      ringShot(e, g, n, 44, e.anim, 2.6, e.dmg * 0.8, 0.7);
+      g.after(0.28, () => !e.dead && ringShot(e, g, n, 44, e.anim + Math.PI / n, 2.6, e.dmg * 0.8, -0.7));
       g.burst(e.x, e.y - 8, e.def.shot.color, 10, 40);
       g.audio.sfx('shoot');
       e.state = 'walk';
@@ -504,6 +575,7 @@ const kamikaze: AI = (e, g, dt) => {
     if (e.t <= 0) {
       if (Math.hypot(g.player.x - e.x, g.player.y - e.y) < 34) g.hurtPlayer(e.dmg, e.x, e.y);
       g.explodeFx(e.x, e.y - 4, 30, e.def.light ?? '#ff7a3c');
+      ring(g, e, 8, 82, g.rng.angle(), { life: 1.6 });
       g.killEnemy(e, true);
     }
     return;
@@ -522,7 +594,7 @@ const slammer: AI = (e, g, dt) => {
     e.tele = { kind: 'circle', r: radius, p: 1 - Math.max(0, e.t) / 0.85 };
     e.squash = -0.12 * (1 - e.t / 0.85);
     if (e.t <= 0) {
-      slam(e, g, radius, P(e, 'rocks', 0));
+      slam(e, g, radius, P(e, 'rocks', 0), P(e, 'waves', 1));
       e.squash = 0.25;
       e.pose = 0.3;
       go(e, 'recover', 1);
@@ -537,13 +609,15 @@ const slammer: AI = (e, g, dt) => {
   }
 };
 
-export function slam(e: Enemy, g: Game, radius: number, rocks: number): void {
+export function slam(e: Enemy, g: Game, radius: number, rocks: number, waves = 1): void {
   if (Math.hypot(g.player.x - e.x, g.player.y - e.y) < radius + 4) g.hurtPlayer(e.dmg, e.x, e.y);
   g.shake(e.boss ? 9 : 5);
   g.ring(e.x, e.y, 8, radius, '#c8d0e8', 0.3);
   g.fx('rock', e.x, e.y - 4, { fps: 22 });
   g.audio.sfx('boom');
-  for (let i = 0; i < rocks; i++) g.enemyBullet(e.x, e.y - 4, (i / rocks) * TAU + e.n * 0.26, 70, e.dmg * 0.6, { color: '#c8a070', spr: 'p_rock' }, 3.2);
+  // Le sol se soulève : une onde de choc à franchir d'une ruée, puis d'autres, avec une brèche.
+  for (let i = 0; i < waves; i++) g.after(i * 0.38, () => shock(g, e.x, e.y, 110, radius + 90, e.dmg * 0.6, i > 0 ? 1 : 0));
+  if (rocks) ring(g, e, rocks, 70, e.n * 0.26, { life: 3.2 });
 }
 
 /** Disparaît, resurgit près de Cayenne et tire en éventail. */
@@ -578,7 +652,8 @@ const teleporter: AI = (e, g, dt) => {
         e.alpha = 1;
         e.hidden = false;
         look(e, dx, dy);
-        fan(e, g, P(e, 'n', 3), Math.atan2(dy, dx), 0.26, 84);
+        if (P(e, 'n', 3) > 3) fan(e, g, P(e, 'n', 3), Math.atan2(dy, dx), 0.26, 84);
+        mines(g, e, P(e, 'mines', 4), 16, 0.6, 120);
         e.pose = 0.3;
         g.audio.sfx('shoot');
         go(e, 'idle', g.rng.range(1.6, 2.4));
@@ -607,7 +682,8 @@ const burrower: AI = (e, g, dt) => {
         g.fx('rock', e.x, e.y - 2, { fps: 24 });
         g.shake(3);
         g.audio.sfx('boom');
-        for (let i = 0; i < 6; i++) g.enemyBullet(e.x, e.y - 3, (i / 6) * TAU + e.anim, 64, e.dmg * 0.6, { color: '#c8a070', spr: 'p_rock' }, 1.6);
+        ring(g, e, 6, 64, e.anim, { life: 1.8 });
+        shock(g, e.x, e.y, 110, 80, e.dmg * 0.5, 1);
         go(e, 'up', 2.4);
       }
       break;
@@ -655,6 +731,8 @@ const leaper: AI = (e, g, dt) => {
         e.squash = 0.35;
         e.vx = e.vy = 0;
         g.shake(3);
+        // Une toile : des orbes qui s'éloignent en s'enroulant.
+        ring(g, e, 8, 40, g.rng.angle(), { curve: 0.8, life: 3 });
         go(e, 'recover', 0.8);
       }
       break;
@@ -692,6 +770,7 @@ const healer: AI = (e, g, dt) => {
       healed = true;
     }
     g.ring(e.x, e.y - 6, 6, 80, '#7dff9a', 0.5);
+    ring(g, e, 6, 36, g.rng.angle(), { life: 3 }, 7 * g.director.dmgMul());
     if (healed) g.audio.sfx('heal');
   }
 };
@@ -717,10 +796,13 @@ const breather: AI = (e, g, dt) => {
       if (e.cd <= 0) {
         e.cd = 0.07;
         const sweep = (1 - e.t / 0.9 - 0.5) * 0.9 * e.n;
-        g.enemyBullet(e.x + e.ax * 6, e.y - 7 + e.ay * 6, Math.atan2(e.ay, e.ax) + sweep, 124, e.dmg * 0.6, e.def.shot, 0.7);
+        shot(g, e.x + e.ax * 6, e.y - 7 + e.ay * 6, Math.atan2(e.ay, e.ax) + sweep, 124, e.dmg * 0.6, { life: 0.8 });
         g.audio.sfx('shoot');
       }
-      if (e.t <= 0) go(e, 'recover', 0.9);
+      if (e.t <= 0) {
+        ring(g, e, 10, 50, g.rng.angle(), { life: 3 });
+        go(e, 'recover', 0.9);
+      }
       break;
     }
     case 'recover':
@@ -754,6 +836,7 @@ const sheller: AI = (e, g, dt) => {
       e.armor = 1;
       e.squash = -0.25;
       fan(e, g, 5, Math.atan2(dy, dx), 0.3, 80);
+      for (let i = 1; i <= 5; i++) g.after(i * 0.1, () => !e.dead && spiral(g, e, 3, 0.32, 58, { life: 3 }));
       e.pose = 0.3;
       g.audio.sfx('shoot');
       go(e, 'walk', g.rng.range(2.4, 3.4));
@@ -779,6 +862,7 @@ const summoner: AI = (e, g, dt) => {
         }
       }
       g.audio.sfx('spawn');
+      wall(g, e, toward(g, e), 8, 2, 52, { life: 3.4 });
       e.state = 'kite';
       e.cd = 5.5;
     }
@@ -801,7 +885,7 @@ export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(
     def({ id: 'larva', name: 'Larve', sprites: ['Larva', 'Larva2'], ai: swarmer, hp: 9, dmg: 6, speed: 60, r: 4, cost: 0.5, kb: 1.3, contact: true }),
     def({ id: 'bat', name: 'Chauve-souris', sprites: ['BlueBat', 'YellowsBat'], ai: swoop, hp: 13, dmg: 7, speed: 48, r: 5, cost: 1, kb: 1.3, fly: true, contact: true }),
     def({ id: 'mushroom', name: 'Champi', sprites: ['Mushroom', 'Mushroom2'], ai: ringer, hp: 38, dmg: 8, speed: 24, r: 6, cost: 2.5, kb: 0.6, shot: { color: '#ff8ac0' } }),
-    def({ id: 'bamboo', name: 'Bambou vivant', sprites: ['Bamboo', 'BambooYellow'], ai: shooter, hp: 30, dmg: 9, speed: 30, r: 6, cost: 2.5, kb: 0.7, shot: { color: '#a8d84a', spr: 'p_plant', rot: true }, p: { n: 3, spread: 0.3, range: 110, cd: 2.8, pspeed: 96 } }),
+    def({ id: 'bamboo', name: 'Bambou vivant', sprites: ['Bamboo', 'BambooYellow'], ai: shooter, hp: 30, dmg: 9, speed: 30, r: 6, cost: 2.5, kb: 0.7, shot: { color: '#a8d84a', spr: 'p_plant', rot: true }, p: { n: 3, spread: 0.3, range: 110, cd: 2.8, pspeed: 96, pat: 1 } }),
     // Marais des Kappa
     def({ id: 'kappa', name: 'Kappa', sprites: ['KappaGreen', 'KappaRed'], ai: striker, hp: 34, dmg: 11, speed: 46, r: 6, cost: 2, kb: 0.8 }),
     def({ id: 'snake', name: 'Serpent', sprites: ['Snake', 'Snake2', 'Snake3', 'Snake4'], ai: dasher, hp: 20, dmg: 10, speed: 54, r: 5, cost: 1.5, kb: 1 }),
@@ -813,17 +897,17 @@ export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(
     def({ id: 'spirit', name: 'Esprit', sprites: ['Spirit', 'Spirit2'], ai: teleporter, hp: 22, dmg: 10, speed: 40, r: 6, cost: 2.5, kb: 1, fly: true, light: '#b0e0ff', shot: { color: '#b0e0ff', spr: 'p_ball' } }),
     def({ id: 'lantern', name: 'Lanterne hantée', sprites: ['LanternRed', 'LanternGreen'], ai: healer, hp: 26, dmg: 0, speed: 38, r: 6, cost: 3, kb: 1, light: '#ffb060' }),
     def({ id: 'ninja', name: 'Ninja', sprites: ['NinjaDark', 'NinjaRed', 'NinjaGray'], ai: shooter, hp: 22, dmg: 9, speed: 58, r: 5, cost: 2.5, kb: 1.1, shot: { color: '#d8d8ec', spr: 'p_shuriken', spin: true }, p: { n: 3, spread: 0.2, range: 88, cd: 2, windup: 0.35, pspeed: 150 } }),
-    def({ id: 'samurai', name: 'Rōnin', sprites: ['Samurai', 'SamuraiRed', 'SamuraiBlue'], ai: striker, hp: 48, dmg: 14, speed: 50, r: 6, cost: 3.5, kb: 0.6, p: { combo: 2, windup: 0.42, reach: 32 } }),
+    def({ id: 'samurai', name: 'Rōnin', sprites: ['Samurai', 'SamuraiRed', 'SamuraiBlue'], ai: striker, hp: 48, dmg: 14, speed: 50, r: 6, cost: 3.5, kb: 0.6, p: { combo: 2, windup: 0.42, reach: 32, pat: 1 } }),
     // Jardin des Cerisiers
-    def({ id: 'racoon', name: 'Tanuki', sprites: ['Racoon', 'GoldRacoon'], ai: shooter, hp: 26, dmg: 9, speed: 46, r: 6, cost: 2, kb: 1, shot: { color: '#8ad84a', spr: 'p_plant', rot: true }, p: { n: 2, spread: 0.36, range: 92, cd: 2.2, pspeed: 104 } }),
-    def({ id: 'butterfly', name: 'Papillon', sprites: ['Butterfly', 'ButterflyBlue'], ai: orbit, hp: 12, dmg: 7, speed: 54, r: 5, cost: 1.5, kb: 1.4, fly: true, shot: { color: '#ffd76a' }, p: { n: 2, spread: 0.5, pspeed: 60, cd: 2.2, orbit: 64 } }),
-    def({ id: 'monk', name: 'Moine', sprites: ['Monk', 'Monk2'], ai: striker, hp: 40, dmg: 12, speed: 46, r: 6, cost: 2.5, kb: 0.7, p: { windup: 0.45, reach: 28 } }),
-    def({ id: 'owl', name: 'Hibou', sprites: ['Owl', 'Owl2'], ai: orbit, hp: 22, dmg: 9, speed: 56, r: 6, cost: 2.5, kb: 1.2, fly: true, shot: { color: '#e8d0a0', spr: 'p_kunai', rot: true }, p: { n: 3, spread: 0.18, pspeed: 130, cd: 2.8, orbit: 80 } }),
-    def({ id: 'tengu', name: 'Petit tengu', sprites: ['Tengu', 'Tengu2'], ai: swoop, hp: 28, dmg: 11, speed: 54, r: 6, cost: 3, kb: 1, fly: true, contact: true }),
+    def({ id: 'racoon', name: 'Tanuki', sprites: ['Racoon', 'GoldRacoon'], ai: shooter, hp: 26, dmg: 9, speed: 46, r: 6, cost: 2, kb: 1, shot: { color: '#8ad84a', spr: 'p_plant', rot: true }, p: { n: 2, spread: 0.36, range: 92, cd: 2.2, pspeed: 104, pat: 2 } }),
+    def({ id: 'butterfly', name: 'Papillon', sprites: ['Butterfly', 'ButterflyBlue'], ai: orbit, hp: 12, dmg: 7, speed: 54, r: 5, cost: 1.5, kb: 1.4, fly: true, shot: { color: '#ffd76a' }, p: { n: 2, spread: 0.5, pspeed: 60, cd: 2.4, orbit: 64, pat: 1 } }),
+    def({ id: 'monk', name: 'Moine', sprites: ['Monk', 'Monk2'], ai: striker, hp: 40, dmg: 12, speed: 46, r: 6, cost: 2.5, kb: 0.7, p: { windup: 0.45, reach: 28, pat: 2 } }),
+    def({ id: 'owl', name: 'Hibou', sprites: ['Owl', 'Owl2'], ai: orbit, hp: 22, dmg: 9, speed: 56, r: 6, cost: 2.5, kb: 1.2, fly: true, shot: { color: '#e8d0a0', spr: 'p_kunai', rot: true }, p: { n: 3, spread: 0.18, pspeed: 130, cd: 2.8, orbit: 80, pat: 2 } }),
+    def({ id: 'tengu', name: 'Petit tengu', sprites: ['Tengu', 'Tengu2'], ai: swoop, hp: 28, dmg: 11, speed: 54, r: 6, cost: 3, kb: 1, fly: true, contact: true, p: { mines: 3 } }),
     // Désert de Cendre
     def({ id: 'flam', name: 'Feu follet', sprites: ['Flam', 'Flam2'], ai: kamikaze, hp: 11, dmg: 16, speed: 90, r: 5, cost: 1.5, kb: 1.2, fly: true, light: '#ff9a4a' }),
     def({ id: 'lizard', name: 'Lézard', sprites: ['Lizard', 'Lizard2'], ai: dasher, hp: 24, dmg: 11, speed: 58, r: 5, cost: 2, kb: 1 }),
-    def({ id: 'bomber', name: 'Artificier', sprites: ['NinjaBomb'], ai: mortar, hp: 24, dmg: 13, speed: 42, r: 6, cost: 3, kb: 1, shot: { color: '#3a3448', spr: 'p_bomb' }, p: { n: 2, cd: 3.2 } }),
+    def({ id: 'bomber', name: 'Artificier', sprites: ['NinjaBomb'], ai: mortar, hp: 24, dmg: 13, speed: 42, r: 6, cost: 3, kb: 1, shot: { color: '#3a3448', spr: 'p_bomb' }, p: { n: 2, cd: 3.2, shock: 1 } }),
     def({ id: 'beast', name: 'Bête cornue', sprites: ['Beast', 'Beast2'], ai: charger, hp: 60, dmg: 16, speed: 36, r: 8, cost: 4, kb: 0.4, scale: 1.2 }),
     def({ id: 'dragon', name: 'Dragonnet', sprites: ['Dragon', 'DragonYellow'], ai: breather, hp: 52, dmg: 12, speed: 38, r: 7, cost: 5, kb: 0.5, scale: 1.2, light: '#ff9a4a', shot: { color: '#ff7a2a', spr: 'p_fire' } }),
     // Cavernes de Cristal
@@ -838,9 +922,9 @@ export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(
     def({ id: 'trex', name: 'Tyran', sprites: ['GreyTrex', 'TRex'], ai: charger, hp: 130, dmg: 20, speed: 40, r: 9, cost: 7, kb: 0.1, scale: 1.5, p: { windup: 0.7, charge: 270 } }),
     // Néant Épicé
     def({ id: 'skull', name: 'Crâne maudit', sprites: ['Skull', 'SkullBlue'], ai: charger, hp: 20, dmg: 12, speed: 44, r: 6, cost: 2, kb: 1, fly: true, p: { windup: 0.55, charge: 230 } }),
-    def({ id: 'sorcerer', name: 'Sorcier', sprites: ['SorcererBlack', 'SorcererOrange', 'NinjaMageBlack'], ai: shooter, hp: 28, dmg: 13, speed: 38, r: 6, cost: 3.5, kb: 1, shot: { color: '#c06bff', spr: 'p_bigball' }, p: { n: 1, grow: 1, spread: 0.28, range: 110, cd: 2.6, pspeed: 78 } }),
+    def({ id: 'sorcerer', name: 'Sorcier', sprites: ['SorcererBlack', 'SorcererOrange', 'NinjaMageBlack'], ai: shooter, hp: 28, dmg: 13, speed: 38, r: 6, cost: 3.5, kb: 1, shot: { color: '#c06bff', spr: 'p_bigball' }, p: { n: 1, grow: 1, spread: 0.28, range: 110, cd: 2.8, pspeed: 78, pat: 3 } }),
     def({ id: 'vampire', name: 'Vampire', sprites: ['Vampire'], ai: teleporter, hp: 44, dmg: 13, speed: 50, r: 6, cost: 4, kb: 0.8, shot: { color: '#ff3b5c', spr: 'p_ball' }, p: { n: 5 } }),
     def({ id: 'shaman', name: 'Chaman', sprites: ['Shaman'], ai: summoner, hp: 30, dmg: 0, speed: 42, r: 6, cost: 4, kb: 1, minion: 'skull' }),
-    def({ id: 'demon', name: 'Oni', sprites: ['DemonRed', 'DemonGreen'], ai: slammer, hp: 90, dmg: 18, speed: 40, r: 8, cost: 5.5, kb: 0.3, scale: 1.3, p: { radius: 40, rocks: 6 } }),
+    def({ id: 'demon', name: 'Oni', sprites: ['DemonRed', 'DemonGreen'], ai: slammer, hp: 90, dmg: 18, speed: 40, r: 8, cost: 5.5, kb: 0.3, scale: 1.3, p: { radius: 40, rocks: 6, waves: 2 } }),
   ].map((d) => [d.id, d]),
 );

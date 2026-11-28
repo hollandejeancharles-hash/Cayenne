@@ -1,8 +1,9 @@
 // Entrées unifiées : clavier (positions physiques, donc ZQSD comme WASD), souris, tactile, manette.
 //
-// Manette (disposition standard) : stick gauche bouger, stick droit viser, X / RT frapper,
-// Y / B / LT akimbo, A / RB ruée, LB Ultime, Start pause. Dans les menus : croix ou stick gauche
-// pour choisir, A pour valider, B pour revenir, Y pour relancer les cartes. Vibrations : `rumble`.
+// Manette (disposition standard) : stick gauche bouger, stick droit viser, R2 (RT) tirer,
+// X / L2 (LT) frapper, A / R1 (RB) ruée, L1 (LB) Ultime, Y tirer aussi, Start pause. Dans les
+// menus : croix ou stick gauche pour choisir, A pour valider, B pour revenir, Y pour relancer les
+// cartes. Vibrations : `rumble`.
 
 /** Boutons de la disposition standard. */
 export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, SELECT: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 } as const;
@@ -222,10 +223,10 @@ export class Input {
       this.padAimX = dz(p.axes[2] ?? 0);
       this.padAimY = dz(p.axes[3] ?? 0);
       const b = (i: number) => !!p.buttons[i]?.pressed;
-      this.padAttack = b(2) || b(7);
+      this.padAttack = b(PAD.X) || b(PAD.LT) || (p.buttons[PAD.LT]?.value ?? 0) > 0.5;
       if (this.padAttack && !this.padAttackPrev) this.padTap = true;
       this.padAttackPrev = this.padAttack;
-      this.padSpecial = b(3) || b(1) || b(6);
+      this.padSpecial = b(PAD.RT) || (p.buttons[PAD.RT]?.value ?? 0) > 0.35 || b(PAD.Y);
       const dash = b(0) || b(5);
       if (dash && !this.padDashPrev) this.padDash = true;
       this.padDashPrev = dash;

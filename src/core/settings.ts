@@ -15,11 +15,13 @@ export interface Settings {
   rumble: number;
   /** Chiffres de dégâts au-dessus des ennemis. */
   numbers: boolean;
+  /** Densité des projectiles ennemis : 0,7 douce, 1 normale, 1,3 intense. */
+  density: number;
 }
 
 const KEY = 'cayenne.settings.v1';
 
-export const DEFAULTS: Settings = { music: 0.8, sfx: 0.9, shake: 1, hitstop: true, aim: true, rumble: 1, numbers: true };
+export const DEFAULTS: Settings = { music: 0.8, sfx: 0.9, shake: 1, hitstop: true, aim: true, rumble: 1, numbers: true, density: 1 };
 
 export function loadSettings(): Settings {
   try {

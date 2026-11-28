@@ -11,8 +11,9 @@ import type { UI } from '../ui/ui';
 import { Art } from './art';
 import { MELEE, RANGED, ULT, type MeleeDef, type RangedDef } from './arsenal';
 import { Attract } from './attract';
+import type { Fam } from './patterns';
 import { BOSSES } from './bosses';
-import { Director } from './director';
+import { Director, roman } from './director';
 import { ENEMIES, look, type Enemy, type EnemyDef, type Shot, type Telegraph } from './enemies';
 import { HeroRig, type HeroState } from './hero';
 import { renderGame } from './render';
@@ -76,6 +77,9 @@ export interface Player extends HeroState {
   ultT: number;
   ultFire: number;
   ultNova: number;
+  /** Adrénaline : niveau (0 à 5), gagné en abattant des ennemis sans être touché ; perdu au premier coup. */
+  adr: number;
+  adrKills: number;
   dead: boolean;
 }
 
@@ -93,6 +97,32 @@ export interface Bullet {
   kind: 'orb' | 'ember' | 'seed' | 'nail' | 'shot' | 'pellet' | 'kunai';
   shot: Shot;
   hit: Set<number> | null;
+  /** Projectile ennemi d'une famille (motifs) : son allure et ses mouvements propres. */
+  fam?: Fam;
+  acc?: number;
+  min?: number;
+  max?: number;
+  curve?: number;
+  hold?: number;
+  launch?: number;
+  split?: number;
+  splitN?: number;
+  home?: number;
+}
+
+/** Onde de choc au sol : un anneau qui s'élargit ; on le franchit d'une ruée. */
+export interface Shock {
+  x: number;
+  y: number;
+  r: number;
+  speed: number;
+  max: number;
+  w: number;
+  dmg: number;
+  hit: boolean;
+  /** Brèche : largeur (rad) et direction. */
+  gap: number;
+  gapA: number;
 }
 
 export interface Particle {
@@ -178,6 +208,9 @@ export interface Hazard {
   linger: number;
   fx?: string;
   tick: number;
+  /** À l'impact : un anneau de `burst` orbes, ou une onde de choc de rayon `shock`. */
+  burst?: number;
+  shock?: number;
 }
 
 /** Projectile en cloche (purement visuel : l'impact est une zone). */
@@ -201,6 +234,9 @@ export interface Beam {
   w: number;
   dmg: number;
   hit: boolean;
+  /** Rayon qui balaie (rad/s), et temps d'annonce avant qu'il ne brûle. */
+  spin: number;
+  warn: number;
 }
 
 /** Effet animé issu d'une bande de sprites. */
@@ -296,6 +332,7 @@ export class Game {
   hazards: Hazard[] = [];
   lobs: Lob[] = [];
   beams: Beam[] = [];
+  shocks: Shock[] = [];
   fxs: Fx[] = [];
   pickups: Pickup[] = [];
   ghosts: Ghost[] = [];
@@ -317,6 +354,8 @@ export class Game {
   muzzle = { x: 0, y: 0, t: 0 };
   boss: Enemy | null = null;
   private bossFury = false;
+  /** Phase du gardien en scène (1 à 3). */
+  bossPhase = 1;
   /** Le gardien en scène est entré en fureur (mi-combat). */
   get fury(): boolean {
     return this.bossFury;
@@ -412,7 +451,7 @@ export class Game {
       dashMax: 1, dashCharges: 1, dashCd: 0, dashT: 0,
       atkT: 0, combo: 0, comboT: 0, swingT: 0, ammo: AMMO, ammoMax: AMMO, gunCd: 0, reloadT: 0, reloadMult: 1,
       inv: 0, powers: {}, shieldUp: false, shieldT: 0, seedT: 1, boltT: 2, orbitA: 0, ghostT: 0, stepT: 0, trailT: 0, dashHit: false, dodgeT: 0, dodged: false, riposteT: 0,
-      melee: MELEE.katana, ranged: RANGED.akimbo, ult: 0, ultT: 0, ultFire: 0, ultNova: 0, dead: false,
+      melee: MELEE.katana, ranged: RANGED.akimbo, ult: 0, ultT: 0, ultFire: 0, ultNova: 0, adr: 0, adrKills: 0, dead: false,
     };
     this.equip();
   }
@@ -439,7 +478,7 @@ export class Game {
   charge(n: number): void {
     const p = this.player;
     if (p.ultT > 0 || p.ult >= 100 || this.state !== 'play') return;
-    p.ult = Math.min(100, p.ult + n * (1 + 0.25 * this.lvl('espelette')));
+    p.ult = Math.min(100, p.ult + n * (1 + 0.25 * this.lvl('espelette')) * (p.adr >= 3 ? 1.3 : 1));
     if (p.ult >= 100) {
       this.text(p.x, p.y - 34, 'Ultime prêt', '#ffc857', 9);
       this.ring(p.x, p.y - 8, 4, 30, '#ffc857', 0.4);
@@ -461,6 +500,7 @@ export class Game {
     this.hazards = [];
     this.lobs = [];
     this.beams = [];
+    this.shocks = [];
     this.fxs = [];
     this.pickups = [];
     this.ghosts = [];
@@ -1310,6 +1350,8 @@ export class Game {
     let m = p.dmgMult;
     const rage = this.lvl('habanero');
     if (rage) m *= 1 + (1 - p.hp / p.maxHp) * 0.8 * rage;
+    // Adrénaline I : +10 % de dégâts ; V : encore +15 %.
+    if (p.adr >= 1) m *= p.adr >= 5 ? 1.25 : 1.1;
     return BASE_DMG * m;
   }
 
@@ -1467,7 +1509,7 @@ export class Game {
         }
       }
     } else {
-      const sp = BASE_SPEED * p.speedMult * (p.swingT > 0 ? 0.5 : p.gunT > 0 ? p.ranged.move : 1);
+      const sp = BASE_SPEED * p.speedMult * (p.adr >= 4 ? 1.1 : 1) * (p.swingT > 0 ? 0.5 : p.gunT > 0 ? p.ranged.move : 1);
       const k = Math.min(1, 18 * dt);
       p.vx += (mx * sp - p.vx) * k;
       p.vy += (my * sp - p.vy) * k;
@@ -1563,7 +1605,7 @@ export class Game {
     const third = p.combo === 2;
     const W = p.melee;
     const j = third ? 1 : 0;
-    p.atkT = W.rate[j] / p.atkSpeed;
+    p.atkT = W.rate[j] / (p.atkSpeed * (p.adr >= 2 ? 1.1 : 1));
     p.swingT = W.slow[j];
     const range = W.range[j] * p.rangeMult;
     const half = W.half[j];
@@ -1751,6 +1793,21 @@ export class Game {
         this.ring(x, y, 4, range, '#7dffd8', 0.22);
       }
     }
+  }
+
+  /** Adrénaline : tous les trois ennemis abattus sans être touché, un niveau de plus (cinq au
+   * plus). I dégâts, II cadence, III charge de l'Ultime, IV vitesse, V dégâts et critiques. */
+  private adrenaline(): void {
+    const p = this.player;
+    if (this.state !== 'play' || p.adr >= 5) return;
+    if (++p.adrKills < 3) return;
+    p.adrKills = 0;
+    p.adr++;
+    const what = ['', '+10 % dégâts', '+10 % cadence', 'Ultime plus rapide', '+10 % vitesse', 'dégâts et critiques'][p.adr];
+    this.text(p.x, p.y - 36, `Adrénaline ${roman(p.adr)} · ${what}`, '#7dffd8', 7);
+    this.ring(p.x, p.y - 8, 4, 22 + p.adr * 4, '#7dffd8', 0.3);
+    this.audio.sfx('reload');
+    this.input.rumble(0.05, 0.3, 60);
   }
 
   /** Mille Piments : l'image se fige sur Cayenne (carton illustré), puis pendant quelques
@@ -2069,7 +2126,7 @@ export class Game {
     let dmg = amount * e.armor;
     let crit = false;
     if (o.melee || o.canCrit) {
-      crit = (o.melee && p.riposteT > 0) || this.rng.chance(p.crit);
+      crit = (o.melee && p.riposteT > 0) || this.rng.chance(p.crit + (p.adr >= 5 ? 0.1 : 0));
       if (crit) {
         dmg *= p.critMult;
         this.critHits++;
@@ -2124,15 +2181,22 @@ export class Game {
         this.ring(e.x, e.y - 6, 3, 22, '#ff3b5c', 0.25);
       }
     }
-    if (e.boss && !this.bossFury && e.hp > 0 && e.hp < e.maxHp * 0.5) {
-      // Mi-combat : le gardien entre en fureur, l'écran se dégage un instant.
+    // Les gardiens ont trois phases (à deux tiers et à un tiers de leur vie) : à chaque palier,
+    // l'écran se dégage, une onde le repousse, et ses motifs se densifient.
+    const phase = e.boss && e.hp > 0 ? (e.hp < e.maxHp / 3 ? 3 : e.hp < (e.maxHp * 2) / 3 ? 2 : 1) : 0;
+    if (phase > this.bossPhase) {
+      this.bossPhase = phase;
       this.bossFury = true;
       for (const b of this.bullets) if (!b.friendly) b.life = 0;
+      this.shocks = [];
+      this.beams = [];
       this.ring(e.x, e.y - 12, 10, 120, '#ff3b5c', 0.6);
+      this.wave(e.x, e.y, 10, 130, 'rgba(255,59,92,0.8)', 0.5);
       this.shake(8);
       this.stop(0.14);
       this.audio.sfx('boss');
-      this.text(e.x, top - 12, 'Fureur', '#ff5a6a', 12);
+      this.input.rumble(0.8, 0.6, 300);
+      this.text(e.x, top - 12, phase === 3 ? 'Phase III · Fureur' : 'Phase II', '#ff5a6a', 12);
     }
     if (e.hp <= 0) this.killEnemy(e);
   }
@@ -2179,7 +2243,10 @@ export class Game {
     if (e.dead) return;
     e.dead = true;
     this.kills++;
-    if (!silent) this.charge(e.elite || e.boss ? ULT.elite : ULT.kill);
+    if (!silent) {
+      this.charge(e.elite || e.boss ? ULT.elite : ULT.kill);
+      this.adrenaline();
+    }
     const cols = this.palette(e);
     // Il vole en éclats, qui retombent et rebondissent ; un souffle court le long du sol.
     // Abattu d'un coup orienté, ses éclats partent dans le sens du coup.
@@ -2201,7 +2268,7 @@ export class Game {
     if (vol && !silent && !e.boss) {
       const k = 2 + vol;
       const off = this.rng.angle();
-      for (let i = 0; i < k; i++) this.enemyBullet(e.x, e.y - 5, off + (i / k) * TAU, 58, e.dmg * 0.5, e.def.shot, 2.2);
+      for (let i = 0; i < k; i++) this.enemyBullet(e.x, e.y - 5, off + (i / k) * TAU, 58, e.dmg * 0.5, { color: '#ff8a3a' }, 2.2, { fam: 'orb' });
     }
     if (e.boss) {
       this.freed = e.def.id;
@@ -2274,6 +2341,13 @@ export class Game {
     }
     const dmg = Math.max(1, Math.round(amount * (1 - p.armor)));
     p.hp -= dmg;
+    if (p.adr > 0) {
+      this.text(p.x, p.y - 40, 'Adrénaline perdue', '#a0a8c0', 7);
+      p.adr = 0;
+    }
+    p.adrKills = 0;
+    // Le portrait du HUD grimace.
+    this.ui.ouch();
     p.inv = 0.8;
     p.hurtT = 0.8;
     p.swing = null;
@@ -2314,6 +2388,7 @@ export class Game {
     const got = Math.round(p.hp - before);
     if (got <= 0) return;
     if (!quiet || got >= 3) this.text(p.x + this.rng.range(-6, 6), p.y - 28, `+${got}`, '#7dff9a', quiet ? 6 : 9);
+    if (!quiet) this.ui.smile();
     if (!quiet) {
       this.audio.sfx('heal');
       this.ui.flash('heal');
@@ -2331,6 +2406,7 @@ export class Game {
     if (def.boss) {
       this.boss = e;
       this.bossFury = false;
+      this.bossPhase = 1;
       this.audio.music('boss');
       if (id === 'daitengu') {
         e.state = 'intro';
@@ -2350,31 +2426,48 @@ export class Game {
       id: this.nextId++, def, x, y, vx: 0, vy: 0, kx: 0, ky: 0, r: def.r * (elite ? 1.2 : 1), hp, maxHp: hp,
       dmg: def.dmg * d.dmgMul() * (elite ? 1.2 : 1), speed: def.speed * d.speedMul(), state: 'idle', t: this.rng.range(0.2, 0.6),
       cd: this.rng.range(1, 2.4), n: 0, m: 0, ax: 1, ay: 0, tx: x, ty: y, face: x < this.player.x ? 1 : -1, dir: 0, anim: this.rng.range(0, 3), pose: 0,
-      z: 0, flash: 0, hurtT: -1, stun: -1, hitA: NaN, squash: 0, alpha: 1, spawnT: 0, burn: 0, burnDps: 0, burnTick: 0, chill: 0, elite, boss: !!def.boss,
+      z: 0, flash: 0, hurtT: -1, stun: -1, hitA: NaN, spin: 0, pt: 0, squash: 0, alpha: 1, spawnT: 0, burn: 0, burnDps: 0, burnTick: 0, chill: 0, elite, boss: !!def.boss,
       scale: (def.scale ?? 1) * (elite ? 1.25 : 1), tier: d.tier(), dead: false, contact: !!def.contact, hidden: false, armor: 1, orbitCd: 0,
       tele: null, blink: false, skin: def.sprites[v % def.sprites.length], hue: Math.floor(v / def.sprites.length) * 70, strip: 'Idle', ft: 0, fps: 8, loop: true,
     };
     return e;
   }
 
-  enemyBullet(x: number, y: number, a: number, speed: number, dmg: number, shot: Shot, life = 4): void {
-    if (this.bullets.length > 460) return;
-    this.bullets.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 3, dmg, life, age: 0, friendly: false, pierce: 0, kind: 'orb', shot, hit: null });
+  enemyBullet(x: number, y: number, a: number, speed: number, dmg: number, shot: Shot, life = 4, o: Partial<Bullet> = {}): void {
+    if (this.bullets.length > 640) return;
+    this.bullets.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 3, dmg, life, age: 0, friendly: false, pierce: 0, kind: 'orb', shot, hit: null, ...o });
+  }
+
+  /** Densité des motifs ennemis : réglage du joueur, et un peu plus à chaque vague. */
+  get density(): number {
+    return this.settings.density * (1 + Math.min(0.5, Math.max(0, this.director.wave - 1) * 0.02));
+  }
+
+  /** Onde de choc au sol (voir patterns.ts). */
+  shockwave(x: number, y: number, speed: number, max: number, dmg: number, o: { gap?: number; gapA?: number; w?: number } = {}): void {
+    this.shocks.push({ x, y, r: 4, speed, max, w: o.w ?? 7, dmg, hit: false, gap: o.gap ?? 0, gapA: o.gapA ?? 0 });
+    this.input.rumble(0.25, 0.1, 90);
   }
 
   /** Zone d'impact annoncée au sol ; `linger` la laisse brûler ensuite. */
-  hazard(x: number, y: number, r: number, warn: number, dmg: number, color: string, o: { linger?: number; fx?: string } = {}): void {
-    this.hazards.push({ x, y, r, t: 0, warn, dmg, color, linger: o.linger ?? 0, fx: o.fx, tick: 0 });
+  hazard(x: number, y: number, r: number, warn: number, dmg: number, color: string, o: { linger?: number; fx?: string; burst?: number; shock?: number } = {}): void {
+    this.hazards.push({ x, y, r, t: 0, warn, dmg, color, linger: o.linger ?? 0, fx: o.fx, tick: 0, burst: o.burst, shock: o.shock });
+  }
+
+  /** Exécute `f` dans `t` secondes de jeu (motifs en plusieurs temps). */
+  after(t: number, f: () => void): void {
+    this.timers.push({ t, f });
   }
 
   /** Projectile en cloche vers un point : l'impact est une zone annoncée. */
-  lob(x0: number, y0: number, tx: number, ty: number, dur: number, r: number, dmg: number, shot: Shot): void {
+  lob(x0: number, y0: number, tx: number, ty: number, dur: number, r: number, dmg: number, shot: Shot, o: { burst?: number; shock?: number } = {}): void {
     this.lobs.push({ x0, y0, tx, ty, t: 0, dur, shot });
-    this.hazard(tx, ty, r, dur, dmg, '#ff5a7a');
+    this.hazard(tx, ty, r, dur, dmg, '#ff5a7a', o);
   }
 
-  beam(x: number, y: number, a: number, len: number, dur: number, dmg: number, w: number): void {
-    this.beams.push({ x, y, a, len, t: 0, dur, w, dmg, hit: false });
+  /** Rayon : `spin` le fait balayer (rad/s), `warn` l'annonce d'un trait fin avant qu'il ne brûle. */
+  beam(x: number, y: number, a: number, len: number, dur: number, dmg: number, w: number, o: { spin?: number; warn?: number } = {}): void {
+    this.beams.push({ x, y, a, len, t: 0, dur, w, dmg, hit: false, spin: o.spin ?? 0, warn: o.warn ?? 0 });
   }
 
   private updateEnemies(dt: number): void {
@@ -2494,6 +2587,38 @@ export class Game {
       const dt = b.friendly ? fdt : edt;
       b.age += dt;
       b.life -= dt;
+      if (b.fam) {
+        // Mine : immobile, elle clignote, puis fonce sur Cayenne.
+        if (b.hold !== undefined && b.hold > 0) {
+          b.hold -= dt;
+          b.vx = b.vy = 0;
+          if (b.hold <= 0) {
+            const a = Math.atan2(p.y - 7 - b.y, p.x - b.x);
+            b.vx = Math.cos(a) * (b.launch ?? 120);
+            b.vy = Math.sin(a) * (b.launch ?? 120);
+          }
+        } else if (b.curve || b.acc || b.home) {
+          let a = Math.atan2(b.vy, b.vx);
+          let sp = Math.hypot(b.vx, b.vy);
+          if (b.curve) a += b.curve * dt;
+          if (b.home) a += Math.max(-b.home * dt, Math.min(b.home * dt, angDiff(a, Math.atan2(p.y - 7 - b.y, p.x - b.x))));
+          if (b.acc) sp = Math.max(b.min ?? 12, Math.min(b.max ?? 260, sp + b.acc * dt));
+          b.vx = Math.cos(a) * sp;
+          b.vy = Math.sin(a) * sp;
+        }
+        // Grosse orbe : elle éclate en anneau d'orbes.
+        if (b.split !== undefined && b.split > 0) {
+          b.split -= dt;
+          if (b.split <= 0) {
+            const n = b.splitN ?? 8;
+            const off = this.rng.angle();
+            for (let i = 0; i < n; i++) this.enemyBullet(b.x, b.y, off + (i / n) * TAU, 62, b.dmg * 0.6, { color: '#ff8a3a' }, 3, { fam: 'orb' });
+            this.ring(b.x, b.y, 3, 16, '#c06bff', 0.2);
+            b.life = 0;
+            continue;
+          }
+        }
+      }
       if (b.kind === 'seed') {
         const t = this.nearest(b.x, b.y, 170);
         if (t) {
@@ -2584,6 +2709,13 @@ export class Game {
         }
         this.shake(2.5);
         this.audio.sfx('boom');
+        // Certaines bombes éclatent en orbes, d'autres soulèvent une onde de choc.
+        if (h.burst) {
+          const n = Math.max(3, Math.round(h.burst * this.density));
+          const off = this.rng.angle();
+          for (let i = 0; i < n; i++) this.enemyBullet(h.x, h.y - 3, off + (i / n) * TAU, 52, h.dmg * 0.5, { color: '#ff8a3a' }, 2.6, { fam: 'orb', r: 3 });
+        }
+        if (h.shock) this.shockwave(h.x, h.y, 105, h.shock, h.dmg * 0.6);
       } else if (h.t > h.warn && h.linger > 0) {
         h.tick -= dt;
         if (inside && h.tick <= 0) {
@@ -2595,8 +2727,30 @@ export class Game {
     this.hazards = this.hazards.filter((h) => h.t < h.warn + h.linger);
     for (const l of this.lobs) l.t += dt;
     this.lobs = this.lobs.filter((l) => l.t < l.dur);
+    for (const w of this.shocks) {
+      const was = w.r;
+      w.r += w.speed * dt;
+      if (w.hit) continue;
+      // Le sol est vu en biais : l'anneau est une ellipse (hauteur × 0,8).
+      const dx = p.x - w.x;
+      const dy = (p.y - w.y) / 0.8;
+      const d = Math.hypot(dx, dy);
+      const crossed = (was - w.w / 2 <= d + 2 && w.r + w.w / 2 >= d - 2) || Math.abs(d - w.r) < w.w / 2 + 2;
+      if (!crossed) continue;
+      if (w.gap > 0 && Math.abs(angDiff(w.gapA, Math.atan2(dy, dx))) < w.gap / 2) continue;
+      w.hit = true;
+      if (p.dashing || p.dodgeT > 0) this.dodged(w.x, w.y);
+      else this.hurtPlayer(w.dmg, w.x, w.y);
+    }
+    this.shocks = this.shocks.filter((w) => w.r < w.max);
     for (const b of this.beams) {
+      // L'annonce d'abord (un trait fin), puis le rayon brûle et balaie.
+      if (b.warn > 0) {
+        b.warn -= dt;
+        continue;
+      }
       b.t += dt;
+      b.a += b.spin * dt;
       if (!b.hit) {
         // Distance de Cayenne au segment du rayon
         const px = p.x - b.x;

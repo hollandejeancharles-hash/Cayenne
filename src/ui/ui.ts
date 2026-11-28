@@ -62,7 +62,8 @@ const TEMPLATE = `
             <div class="pips" id="dash-pips" title="Ruée"></div>
             <div class="spec" id="spec" title="Arme de tir"><i id="spec-fill"></i><span id="spec-name">Akimbo</span></div>
           </div>
-          <div class="ult" id="ult" title="Ultime : F · LB"><i id="ult-fill"></i><span class="ult-name">Ultime</span><kbd id="ult-key">F</kbd></div>
+          <div class="ult" id="ult" title="Ultime : F · L1"><i id="ult-fill"></i><span class="ult-name">Ultime</span><kbd id="ult-key">F</kbd></div>
+          <div class="adr" id="adr" title="Adrénaline : trois ennemis abattus sans être touché, un niveau de plus"><span>Adrénaline</span><i></i><i></i><i></i><i></i><i></i></div>
         </div>
       </div>
       <div class="wave">
@@ -112,21 +113,10 @@ const TEMPLATE = `
         <button id="btn-start" type="button" class="btn primary">Commencer</button>
         <button id="btn-story" type="button" class="btn">Histoire</button>
         <button id="btn-settings" type="button" class="btn">Réglages</button>
+        <button id="btn-controls" type="button" class="btn">Commandes</button>
       </div>
       <div class="record" id="record" hidden></div>
       <div class="title-land" id="title-land" aria-hidden="true"></div>
-      <dl class="controls" id="controls">
-        <div><dt>Déplacement</dt><dd><kbd>ZQSD</kbd> ou <kbd>WASD</kbd></dd></div>
-        <div><dt>Frappe</dt><dd><kbd>Clic gauche</kbd> · <kbd>J</kbd></dd></div>
-        <div><dt>Akimbo</dt><dd><kbd>Clic droit</kbd> · <kbd>K</kbd> maintenu</dd></div>
-        <div><dt>Ruée</dt><dd><kbd>Espace</kbd></dd></div>
-        <div><dt>Estocade</dt><dd>frapper pendant la ruée</dd></div>
-        <div><dt>Esquive parfaite</dt><dd>ruée au dernier moment : riposte</dd></div>
-        <div><dt>Ultime</dt><dd><kbd>F</kbd> jauge pleine</dd></div>
-        <div class="pad-line"><dt>Manette</dt><dd><kbd>X</kbd> frappe · <kbd>Y</kbd> tir · <kbd>A</kbd> ruée · <kbd>LB</kbd> Ultime · <kbd>Start</kbd> pause</dd></div>
-        <div><dt>Pause · Son</dt><dd><kbd>Échap</kbd> · <kbd>M</kbd></dd></div>
-      </dl>
-      <p class="controls-touch" id="controls-touch" hidden>Glissez à gauche pour bouger. Les boutons à droite frappent, tirent aux akimbo (maintenir) et déclenchent la ruée. Frappe maintenue pendant la ruée : estocade. Une ruée au moment où une attaque allait toucher ralentit le temps, et le coup suivant est une riposte. Cayenne vise seul.</p>
     </div>
   </section>
 
@@ -154,8 +144,55 @@ const TEMPLATE = `
       <div class="row">
         <button id="btn-resume" type="button" class="btn primary">Reprendre</button>
         <button id="btn-pause-settings" type="button" class="btn">Réglages</button>
+        <button id="btn-pause-controls" type="button" class="btn">Commandes</button>
         <button id="btn-quit" type="button" class="btn">Abandonner</button>
       </div>
+    </div>
+  </section>
+
+  <section class="screen" id="controls-screen" hidden>
+    <div class="panel controls-panel">
+      <h2>Commandes</h2>
+      <div class="ctl-tabs" role="tablist">
+        <button type="button" class="btn ctl-tab" data-tab="keys" aria-selected="true">Clavier · souris</button>
+        <button type="button" class="btn ctl-tab" data-tab="pad" aria-selected="false">Manette</button>
+        <button type="button" class="btn ctl-tab" data-tab="touch" aria-selected="false">Tactile</button>
+      </div>
+      <dl class="ctl-list" data-panel="keys" id="controls">
+        <div><dt>Se déplacer</dt><dd><kbd>ZQSD</kbd> ou <kbd>WASD</kbd>, flèches</dd></div>
+        <div><dt>Viser</dt><dd>souris</dd></div>
+        <div><dt>Frapper (trois coups)</dt><dd><kbd>Clic gauche</kbd> · <kbd>J</kbd></dd></div>
+        <div><dt>Tirer (maintenir)</dt><dd><kbd>Clic droit</kbd> · <kbd>K</kbd></dd></div>
+        <div><dt>Ruée</dt><dd><kbd>Espace</kbd> · <kbd>Maj</kbd> · <kbd>L</kbd></dd></div>
+        <div><dt>Ultime (jauge pleine)</dt><dd><kbd>F</kbd> · <kbd>I</kbd></dd></div>
+        <div><dt>Cartes</dt><dd><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> · <kbd>R</kbd> relance</dd></div>
+        <div><dt>Pause · son</dt><dd><kbd>Échap</kbd> · <kbd>M</kbd></dd></div>
+      </dl>
+      <dl class="ctl-list" data-panel="pad" hidden>
+        <div><dt>Se déplacer</dt><dd>stick gauche · croix</dd></div>
+        <div><dt>Viser</dt><dd>stick droit</dd></div>
+        <div><dt>Tirer (maintenir)</dt><dd><kbd>R2</kbd> · <kbd>Y</kbd></dd></div>
+        <div><dt>Frapper</dt><dd><kbd>X</kbd> · <kbd>L2</kbd></dd></div>
+        <div><dt>Ruée</dt><dd><kbd>A</kbd> · <kbd>R1</kbd></dd></div>
+        <div><dt>Ultime</dt><dd><kbd>L1</kbd></dd></div>
+        <div><dt>Menus</dt><dd>croix · <kbd>A</kbd> valider · <kbd>B</kbd> retour · <kbd>Y</kbd> relance</dd></div>
+        <div><dt>Pause · passer</dt><dd><kbd>Start</kbd></dd></div>
+      </dl>
+      <dl class="ctl-list" data-panel="touch" hidden>
+        <div><dt>Se déplacer</dt><dd>glisser à gauche de l'écran</dd></div>
+        <div><dt>Viser</dt><dd>automatique</dd></div>
+        <div><dt>Frapper · tirer</dt><dd>boutons Frappe · Akimbo (maintenir)</dd></div>
+        <div><dt>Ruée</dt><dd>bouton Ruée</dd></div>
+        <div><dt>Ultime</dt><dd>bouton Ultime, quand il apparaît</dd></div>
+      </dl>
+      <p class="controls-touch" id="controls-touch" hidden></p>
+      <ul class="ctl-rules">
+        <li><b>Estocade</b> : frapper pendant la ruée.</li>
+        <li><b>Esquive parfaite</b> : une ruée au moment où une balle, un rayon, un coup ou une onde de choc allait toucher ralentit le temps ; le coup suivant est une riposte.</li>
+        <li><b>Ondes de choc</b> : les anneaux rouges au sol se franchissent d'une ruée, ou par leur brèche.</li>
+        <li><b>Adrénaline</b> : tous les trois ennemis abattus sans être touché, un niveau de plus (cinq au plus) ; tout est perdu au premier coup reçu.</li>
+      </ul>
+      <div class="row"><button id="btn-controls-back" type="button" class="btn primary">Retour</button></div>
     </div>
   </section>
 
@@ -252,8 +289,12 @@ export class UI {
   private heroMood: Mood = 'calm';
   /** Écran sous les réglages (on y revient en les fermant). */
   private settingsFrom: 'title' | 'pause' | null = null;
+  private controlsFrom: 'title' | 'pause' | null = null;
   private cutTimer = 0;
   private toastTimer = 0;
+  /** Portrait du HUD : grimace après un coup, sourire après un soin (jusqu'à cette heure). */
+  private ouchUntil = 0;
+  private smileUntil = 0;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -301,6 +342,10 @@ export class UI {
     click('btn-mute', () => this.setMuted(audio.toggleMute()));
     click('btn-reroll', () => game.reroll());
     click('btn-settings', () => this.openSettings('title'));
+    click('btn-controls', () => this.openControls('title'));
+    click('btn-pause-controls', () => this.openControls('pause'));
+    click('btn-controls-back', () => this.closeControls());
+    for (const b of this.root.querySelectorAll<HTMLElement>('.ctl-tab')) b.addEventListener('click', () => this.showTab(b.dataset.tab!));
     click('btn-pause-settings', () => this.openSettings('pause'));
     click('btn-settings-back', () => this.closeSettings());
     click('btn-settings-reset', () => {
@@ -324,8 +369,7 @@ export class UI {
     this.cache.touch = '1';
     this.root.classList.add('touch');
     this.$('touch').hidden = this.game.state !== 'play';
-    this.$('controls').hidden = true;
-    this.$('controls-touch').hidden = false;
+    this.showTab('touch');
     this.$('cards-hint').hidden = true;
   }
 
@@ -355,10 +399,11 @@ export class UI {
   }
 
   /** Affiche l'écran demandé et masque les autres. */
-  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'settings'): void {
-    for (const id of ['title', 'cards', 'pause', 'over', 'cine', 'settings']) this.$(id).hidden = id !== name;
+  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'settings' | 'controls'): void {
+    for (const id of ['title', 'cards', 'pause', 'over', 'cine', 'settings', 'controls-screen']) this.$(id).hidden = id !== (name === 'controls' ? 'controls-screen' : name);
     if (name !== 'settings') this.settingsFrom = null;
-    this.$('hud').hidden = name === 'title' || name === 'cine';
+    if (name !== 'controls') this.controlsFrom = null;
+    this.$('hud').hidden = name === 'title' || name === 'cine' || ((name === 'settings' || name === 'controls') && this.game?.state === 'title');
     if (name === 'cine' || name === 'talk') this.$('banner').hidden = true;
     // Le dialogue garde sa boîte fermée tant qu'aucune réplique n'est posée.
     const talk = this.$('talk');
@@ -799,6 +844,19 @@ export class UI {
     this.cutTimer = window.setTimeout(() => (el.hidden = true), dur * 1000);
   }
 
+  /** Cayenne vient d'être touché : son portrait grimace un instant. */
+  ouch(): void {
+    this.ouchUntil = performance.now() + 900;
+    const el = this.$('portrait').parentElement!;
+    el.classList.remove('hit');
+    void el.offsetWidth;
+    el.classList.add('hit');
+  }
+
+  smile(): void {
+    this.smileUntil = performance.now() + 900;
+  }
+
   toast(text: string): void {
     const el = this.$('toast');
     el.textContent = text;
@@ -811,7 +869,31 @@ export class UI {
   }
 
   get settingsOpen(): boolean {
-    return this.settingsFrom !== null;
+    return this.settingsFrom !== null || this.controlsFrom !== null;
+  }
+
+  /** Écran des commandes : l'onglet de l'appareil utilisé s'ouvre d'abord. */
+  openControls(from: 'title' | 'pause'): void {
+    const tab = this.input.usingPad ? 'pad' : this.cache.touch ? 'touch' : 'keys';
+    this.screen('controls');
+    this.controlsFrom = from;
+    this.showTab(tab);
+    this.root.querySelector<HTMLElement>(`.ctl-tab[data-tab="${tab}"]`)?.focus({ preventScroll: true });
+  }
+
+  closeControls(): void {
+    const from = this.controlsFrom;
+    this.controlsFrom = null;
+    if (from === 'pause') this.showPause(this.game);
+    else {
+      this.screen('title');
+      this.$('btn-controls').focus({ preventScroll: true });
+    }
+  }
+
+  private showTab(tab: string): void {
+    for (const b of this.root.querySelectorAll<HTMLElement>('.ctl-tab')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+    for (const p of this.root.querySelectorAll<HTMLElement>('.ctl-list')) p.hidden = p.dataset.panel !== tab;
   }
 
   openSettings(from: 'title' | 'pause'): void {
@@ -889,12 +971,32 @@ export class UI {
     toggle('hitstop', 'Arrêts sur impact et ralentis', 'Complets', 'Réduits');
     toggle('aim', 'Aide à la visée', 'Activée', 'Désactivée');
     toggle('numbers', 'Chiffres de dégâts', 'Affichés', 'Masqués');
+    {
+      // Densité des projectiles : douce (tactile, découverte), normale, intense.
+      const steps: [number, string][] = [[0.7, 'Douce'], [1, 'Normale'], [1.3, 'Intense']];
+      const row = document.createElement('div');
+      row.className = 'set-row';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn toggle';
+      const paint = () => (b.textContent = (steps.find(([v]) => Math.abs(v - g.settings.density) < 0.01) ?? steps[1])[1]);
+      paint();
+      b.addEventListener('click', () => {
+        const i = steps.findIndex(([v]) => Math.abs(v - g.settings.density) < 0.01);
+        update({ density: steps[(i + 1) % steps.length][0] });
+        paint();
+        this.audio.sfx('hover');
+      });
+      row.innerHTML = '<span>Densité des projectiles</span>';
+      row.appendChild(b);
+      list.appendChild(row);
+    }
     this.$('set-pad').textContent = this.input.padConnected ? 'Manette détectée : croix ou stick pour choisir, A pour valider, B pour revenir.' : 'Aucune manette détectée : branchez-la et appuyez sur un bouton.';
   }
 
   /** L'écran de menu visible (le plus haut d'abord), s'il y en a un. */
   private menu(): HTMLElement | null {
-    for (const id of ['settings', 'cards', 'pause', 'over', 'title']) {
+    for (const id of ['settings', 'controls-screen', 'cards', 'pause', 'over', 'title']) {
       const el = this.$(id);
       if (!el.hidden) return el;
     }
@@ -935,7 +1037,8 @@ export class UI {
     }
     if (inp.padConfirm()) (cur ?? items[0]).click();
     if (inp.padBack()) {
-      if (this.settingsOpen) this.closeSettings();
+      if (this.controlsFrom) this.closeControls();
+      else if (this.settingsFrom) this.closeSettings();
       else if (g.state === 'pause') g.togglePause();
     }
     if (g.state === 'cards' && inp.padHit(PAD.Y)) g.reroll();
@@ -1041,6 +1144,12 @@ export class UI {
     this.set('hp-lag', 'w', (this.hpLag * 100).toFixed(1), (el, v) => (el.style.width = v + '%'));
     this.set('hp-text', 't', `${Math.ceil(p.hp)} / ${p.maxHp}`, (el, v) => (el.textContent = v));
     this.set('hp', 'low', frac < 0.3 ? '1' : '', (el, v) => el.classList.toggle('low', !!v));
+    // Le portrait suit l'état de Cayenne : il grimace sous un coup, tient bon (mais à bout) sous
+    // 30 % de PV, crie pendant l'Ultime, sourit quand il se soigne.
+    const now = performance.now();
+    const mood: Mood = p.hp <= 0 ? 'hurt' : now < this.ouchUntil ? 'hurt' : p.ultT > 0 ? 'shout' : now < this.smileUntil ? 'smile' : frac < 0.3 ? 'sad' : 'calm';
+    this.set('portrait', 'm', mood, (el, v) => ((el as HTMLImageElement).src = portraitUrl(v as Mood)));
+    this.set('portrait', 'low', frac < 0.3 ? '1' : '', (el, v) => el.parentElement!.classList.toggle('low', !!v));
     this.set('vfx', 'low', frac < 0.3 && g.state === 'play' ? '1' : '', (el, v) => el.classList.toggle('low', !!v));
     this.set('dash-pips', 'n', `${p.dashMax}:${p.dashCharges}`, (el) => {
       el.innerHTML = Array.from({ length: p.dashMax }, (_, i) => `<i class="${i < p.dashCharges ? 'on' : ''}"></i>`).join('');
@@ -1057,7 +1166,13 @@ export class UI {
       el.classList.toggle('active', v === 'active');
     });
     this.set('t-ult', 's', ult, (el, v) => el.classList.toggle('ready', v === 'ready'));
-    this.set('ult-key', 't', this.input.usingPad ? 'LB' : this.cache.touch ? '' : 'F', (el, v) => {
+    this.set('adr', 'n', `${p.adr}:${p.adrKills}`, (el) => {
+      el.classList.toggle('on', p.adr > 0);
+      el.querySelectorAll('i').forEach((pip, k) => {
+        pip.className = k < p.adr ? 'on' : k === p.adr ? 'k' + p.adrKills : '';
+      });
+    });
+    this.set('ult-key', 't', this.input.usingPad ? 'L1' : this.cache.touch ? '' : 'F', (el, v) => {
       el.textContent = v;
       el.hidden = !v;
     });

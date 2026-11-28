@@ -42,16 +42,34 @@ npm run dev        # serveur local avec rechargement à chaud
 | ----------------- | --------------------------- | ------------------ | ------------------ |
 | Se déplacer       | ZQSD ou WASD, flèches       | stick gauche, croix | stick à gauche    |
 | Viser             | souris                      | stick droit        | automatique        |
-| Frapper (combo ×3)| clic gauche, `J`            | `X`, `RT`          | bouton Frappe      |
-| Arme de tir (maintenir)| clic droit, `K`        | `Y`, `B`, `LT`     | bouton Akimbo      |
-| Ruée (invulnérable)| `Espace`, `Maj`            | `A`, `RB`          | bouton Ruée        |
+| Frapper (combo ×3)| clic gauche, `J`            | `X`, `L2`          | bouton Frappe      |
+| Arme de tir (maintenir)| clic droit, `K`        | `R2`, `Y`          | bouton Akimbo      |
+| Ruée (invulnérable)| `Espace`, `Maj`, `L`       | `A`, `R1`          | bouton Ruée        |
 | Estocade          | frapper pendant la ruée     | idem               | Frappe pendant Ruée |
 | Esquive parfaite  | ruée au moment où une attaque allait toucher | idem | idem       |
-| Ultime (jauge pleine) | `F`                     | `LB`               | bouton Ultime      |
+| Ultime (jauge pleine) | `F`, `I`                | `L1`               | bouton Ultime      |
 | Choisir une carte | clic, `1` `2` `3`, `R` relance | croix + `A`, `Y` relance | toucher la carte |
 | Pause · son       | `Échap` · `M`               | `Start`            | boutons du HUD     |
 | Menus             | souris, `Tab`, flèches      | croix ou stick, `A` valider, `B` retour | toucher |
 | Histoire, dialogues | `Entrée` avance, `Échap` passe | `A` avance, `Start` passe | toucher · « Passer » |
+
+Les commandes ont leur écran (accueil et pause), avec un onglet par appareil.
+
+**Attaques ennemies, façon « bullet hell ».** Chaque espèce a sa signature de tir
+(`src/game/patterns.ts`), en projectiles très lisibles, rangés en quatre familles : orbes
+orange (lentes), traits cyan (rapides), grosses orbes violettes (qui éclatent en anneau) et
+mines roses (elles s'arrêtent, clignotent, montrent leur cible puis foncent). Les motifs :
+anneaux, anneaux qui tournent, spirales, éventails, rafales, murs avec une brèche à trouver,
+sillages qui s'écartent d'une charge, et **ondes de choc** au sol — des anneaux rouges qu'on
+franchit d'une ruée (c'est une esquive parfaite) ou par leur brèche. Les gardiens se battent en
+**trois phases** (à deux tiers puis à un tiers de leur vie) ; chaque phase ajoute un motif
+(rayons qui balaient, murs, mines, spirales) et densifie les autres. La densité monte avec les
+vagues, et se règle : douce, normale ou intense.
+
+**Adrénaline.** Tous les trois ennemis abattus sans être touché, un niveau de plus, cinq au
+plus (I dégâts, II cadence, III charge de l'Ultime, IV vitesse, V dégâts et critiques) ; tout
+est perdu au premier coup reçu. Le portrait du HUD suit Cayenne : il grimace sous un coup, tient
+bon à bout de forces sous 30 % de PV (cadre qui bat en rouge), crie pendant l'Ultime.
 
 **Ultime — Mille Piments.** La jauge sous les PV se remplit en combattant (coups d'épée qui
 portent, ennemis vaincus, esquives parfaites surtout). Pleine, elle se déclenche : l'image se
@@ -76,7 +94,7 @@ remplace la lame ou l'arme de tir, les épices restent.
 
 **Réglages** (écran titre et pause) : volumes de la musique et des effets, secousses de
 l'écran, vibrations de la manette, arrêts sur impact complets ou réduits, aide à la visée,
-chiffres de dégâts. Ils sont gardés dans le navigateur. Une manette débranchée en pleine partie
+chiffres de dégâts, densité des projectiles. Ils sont gardés dans le navigateur. Une manette débranchée en pleine partie
 met le jeu en pause.
 
 Une ruée prise au moment où une balle, un rayon ou un coup allait toucher est une **esquive
@@ -165,7 +183,8 @@ npm run typecheck
   des Cerisiers, Désert de Cendre, Cavernes de Cristal, Pics Enneigés, Néant Épicé — chacun
   avec sa météo, sa musique et son bestiaire, puis des échos recolorés à l'infini.
 - **38 espèces d'ennemis** pilotées par 19 comportements (bondisseur, nuée, piqué, chargeur,
-  tireur d'élite, mortier, fouisseur, soigneur, invocateur…) et **9 gardiens** animés.
+  tireur d'élite, mortier, fouisseur, soigneur, invocateur…), chacune avec sa signature de tir,
+  et **9 gardiens** animés, en trois phases.
 - **Cartes procédurales** (`src/game/terrain.ts`) : des chemins sinueux bordés de lanternes
   relient des placettes ; chaque biome a ses bassins, creusés dans le sol (eau à nénuphars,
   glace à reflets, braises et failles aux veines lumineuses, cristal, cour dallée) et sa terre
@@ -193,7 +212,8 @@ npm run typecheck
 src/core/      moteur : aléatoire et bruit, outils pixel art, chargement des planches,
                rendu, entrées, audio
 src/game/      hero.ts (Cayenne : sprites du corps et armes en main), arsenal.ts (armes, Ultime),
-               attract.ts (écran d'accueil), portrait.ts (portraits et illustrations),
+               attract.ts (écran d'accueil), patterns.ts (motifs de tir des ennemis),
+               portrait.ts (portraits et illustrations),
                story.ts (prologue, générique, dialogues), enemies.ts (bestiaire et comportements), bosses.ts (gardiens),
                world.ts (biomes, chunks, lieux remarquables), terrain.ts (sol : chemins,
                bassins, textures), director.ts (vagues,

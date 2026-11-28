@@ -2142,3 +2142,128 @@ input[type='range']:focus-visible {
   12%, 80% { opacity: 1; transform: none; }
   100% { opacity: 0.55; }
 }
+
+/* Portrait du HUD : un éclair rouge quand Cayenne est touché, un cadre qui bat sous 30 % de PV. */
+.portrait::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(232, 51, 74, 0);
+}
+.portrait.hit::after {
+  animation: portrait-hit 0.5s steps(5) forwards;
+}
+@keyframes portrait-hit {
+  0% { background: rgba(255, 255, 255, 0.75); }
+  25% { background: rgba(232, 51, 74, 0.55); }
+  100% { background: rgba(232, 51, 74, 0); }
+}
+.portrait.low {
+  animation: portrait-low 0.8s steps(2) infinite;
+}
+@keyframes portrait-low {
+  50% { box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px var(--piment), 0 0 12px rgba(232, 51, 74, 0.8); }
+}
+
+/* ── Écran des commandes ─────────────────────────────────────────── */
+#controls-screen {
+  background: rgba(18, 11, 28, 0.9);
+  justify-content: safe center;
+}
+.controls-panel {
+  width: min(100%, 40em);
+}
+.ctl-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.7em;
+}
+.ctl-tab {
+  font-size: 0.85em;
+  padding: 0.5em 1em 0.55em;
+}
+.ctl-tab[aria-selected='true'] {
+  background: linear-gradient(#ff5a6e, var(--piment) 45%, #b81f3a);
+}
+.ctl-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.55em;
+  width: min(100%, 30em);
+  text-align: left;
+}
+.ctl-list[hidden] {
+  display: none;
+}
+.ctl-list div {
+  display: grid;
+  grid-template-columns: minmax(8em, 1fr) auto;
+  align-items: center;
+  gap: 1em;
+}
+.ctl-list dt {
+  font-size: 0.85em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mist);
+}
+.ctl-list dd {
+  text-align: right;
+}
+.ctl-rules {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+  width: min(100%, 32em);
+  text-align: left;
+  font-size: 0.85em;
+  line-height: 1.4;
+  color: var(--mist);
+}
+.ctl-rules b {
+  color: var(--gold);
+  font-weight: 700;
+}
+
+/* ── Adrénaline : cinq losanges sous la jauge d'Ultime ────────────── */
+.adr {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  margin-top: 0.35em;
+  opacity: 0.55;
+}
+.adr.on {
+  opacity: 1;
+}
+.adr span {
+  flex: 1;
+  font-size: 0.62em;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mist);
+}
+.adr.on span {
+  color: #7dffd8;
+}
+.adr i {
+  width: 0.6em;
+  height: 0.6em;
+  transform: rotate(45deg);
+  background: #0c0714;
+  box-shadow: 0 0 0 1px #6a5a90;
+}
+.adr i.on {
+  background: #7dffd8;
+  box-shadow: 0 0 0 1px var(--ink), 0 0 8px #7dffd8;
+}
+/* Le prochain niveau se remplit : un, puis deux ennemis sur trois. */
+.adr i.k1 {
+  background: linear-gradient(0deg, rgba(125, 255, 216, 0.55) 33%, #0c0714 33%);
+}
+.adr i.k2 {
+  background: linear-gradient(0deg, rgba(125, 255, 216, 0.55) 66%, #0c0714 66%);
+}

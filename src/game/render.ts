@@ -4,7 +4,7 @@
 import { drawSprite, makeCanvas, OUTLINE, rgba, silhouette, type Sprite } from '../core/pixel';
 import { hash2, TAU } from '../core/rng';
 import type { Enemy } from './enemies';
-import { HIT_FPS, type Game, type Slash } from './game';
+import { HIT_FPS, type Bullet, type Game, type Slash } from './game';
 import { Kind, type Decor } from './world';
 
 interface Mote {
@@ -52,6 +52,52 @@ function oval(g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry:
   g.beginPath();
   g.ellipse(Math.round(x), Math.round(y), rx, ry, 0, 0, TAU);
   g.fill();
+}
+
+/** Projectiles des motifs ennemis : quatre familles, lisibles d'un coup d'œil. Orbe orange,
+ * trait cyan qui file, grosse orbe violette (qui palpite avant d'éclater), mine rose qui
+ * clignote puis vise. Tous ont un cœur blanc et un halo. */
+function drawFam(g: Game, q: Bullet, x: number, y: number): void {
+  const r = g.r;
+  const s = r.s;
+  const col = q.shot.color;
+  if (q.fam === 'bolt') {
+    const sp = Math.hypot(q.vx, q.vy) || 1;
+    const dx = q.vx / sp;
+    const dy = q.vy / sp;
+    pxLine(s, q.x - dx * 7, q.y - dy * 7, q.x, q.y, '#1a5a7a', 2);
+    pxLine(s, q.x - dx * 6, q.y - dy * 6, q.x, q.y, col);
+    s.fillStyle = '#ffffff';
+    s.fillRect(x, y, 2, 1);
+    r.glow(q.x, q.y, 8, col, 0.9);
+    return;
+  }
+  if (q.fam === 'mine' && q.hold !== undefined && q.hold > 0) {
+    const blink = Math.floor(g.clock * (q.hold < 0.35 ? 22 : 8)) % 2 === 0;
+    s.fillStyle = OUTLINE;
+    oval(s, x, y, 4.5, 4.5);
+    s.fillStyle = blink ? '#ffffff' : col;
+    oval(s, x, y, 3, 3);
+    // Juste avant de partir, elle montre où elle va.
+    if (q.hold < 0.35) {
+      const a = Math.atan2(g.player.y - 7 - q.y, g.player.x - q.x);
+      pxLine(s, q.x + Math.cos(a) * 6, q.y + Math.sin(a) * 6, q.x + Math.cos(a) * 22, q.y + Math.sin(a) * 22, 'rgba(255,59,138,0.7)');
+    }
+    r.glow(q.x, q.y, 10, col, blink ? 1 : 0.5);
+    return;
+  }
+  const big = q.fam === 'big';
+  const rad = big ? 5.5 + (q.split !== undefined && q.split < 0.4 ? Math.sin(g.clock * 40) : 0) : 3.2;
+  s.fillStyle = OUTLINE;
+  oval(s, x, y, rad + 1, rad + 1);
+  s.fillStyle = col;
+  oval(s, x, y, rad, rad);
+  s.fillStyle = big ? '#e8c0ff' : '#ffe08a';
+  oval(s, x - 0.5, y - 0.5, rad * 0.55, rad * 0.55);
+  s.fillStyle = '#ffffff';
+  s.fillRect(x - 1, y - 1, big ? 2 : 1, big ? 2 : 1);
+  r.glow(q.x, q.y, big ? 18 : 10, col, 0.95);
+  if (big) r.light(q.x, q.y, 30, col, 0.5);
 }
 
 /** Dessine un sprite centré, éventuellement tourné (projectiles, effets). */
@@ -196,6 +242,22 @@ export function renderGame(g: Game): void {
     if (h.t < h.warn) {
       warnDisc(g, h.x, h.y, h.r, h.t / h.warn);
     } else drawFire(g, h.x, h.y, h.r, Math.min(1, (h.warn + h.linger - h.t) / 0.3));
+  }
+
+  // Ondes de choc : un anneau rouge vif couché sur le sol, avec sa brèche éventuelle.
+  for (const w of g.shocks) {
+    const fade = Math.min(1, (w.max - w.r) / 24);
+    const a0 = w.gap > 0 ? w.gapA + w.gap / 2 : 0;
+    const a1 = w.gap > 0 ? w.gapA - w.gap / 2 + TAU : TAU;
+    for (const [ctx, col, lw, alpha] of [[gl, '#ff3b5c', w.w * 1.6, 0.9], [s, '#c81e3e', w.w, 0.85], [s, '#ffd0d8', 1.5, 1]] as const) {
+      ctx.globalAlpha = alpha * fade;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.ellipse(Math.round(w.x), Math.round(w.y), w.r, w.r * 0.8, 0, a0, a1);
+      ctx.stroke();
+    }
+    s.globalAlpha = gl.globalAlpha = 1;
   }
 
   // Ondes couchées sur le sol : rides sur l'eau, souffle d'un impact.
@@ -405,6 +467,10 @@ export function renderGame(g: Game): void {
   for (const q of g.bullets) {
     const x = Math.round(q.x);
     const y = Math.round(q.y);
+    if (q.fam) {
+      drawFam(g, q, x, y);
+      continue;
+    }
     if (q.kind === 'orb') {
       // Sillage : deux échos qui s'estompent derrière le projectile.
       s.fillStyle = q.shot.color;
@@ -492,6 +558,11 @@ export function renderGame(g: Game): void {
   }
 
   for (const be of g.beams) {
+    if (be.warn > 0) {
+      // Annonce : un trait fin qui clignote là où le rayon va brûler.
+      if (Math.floor(g.clock * 16) % 2 === 0) pxLine(s, be.x, be.y, be.x + Math.cos(be.a) * be.len, be.y + Math.sin(be.a) * be.len, 'rgba(255,90,122,0.75)');
+      continue;
+    }
     const k = be.t / be.dur;
     const ex = be.x + Math.cos(be.a) * be.len;
     const ey = be.y + Math.sin(be.a) * be.len;
