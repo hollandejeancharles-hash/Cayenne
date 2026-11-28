@@ -188,11 +188,6 @@ def rot(deg):
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
 
 
-def shear(k):
-    """Penche vers la droite (k > 0) : plus un point est haut, plus il avance."""
-    return np.array([[1, -k, 0], [0, 1, 0], [0, 0, 1.0]])
-
-
 def scale(sx, sy):
     return np.array([[sx, 0, 0], [0, sy, 0], [0, 0, 1.0]])
 
@@ -248,6 +243,26 @@ class Base:
         """Déforme le dessin autour de ses pieds ; les poings suivent."""
         m = about(self.cx, self.floor, m)
         return self.copy(affine(self.a, m), [apply(m, h) for h in self.hands])
+
+    def lean(self, dx, hip=9.0, neck=15.0):
+        """Penche le haut du corps de `dx` pixels du jeu sans le déformer : les jambes restent en
+        place, le tronc s'incline ligne à ligne, et la tête suit d'un seul bloc (la chevelure
+        garde sa forme, ce qu'une inclinaison de toute l'image ne permet pas)."""
+        if not dx:
+            return self
+        lp = self.lp
+        y_hip, y_neck = self.floor - hip * lp, self.floor - neck * lp
+        shift = lambda y: dx * lp * min(1.0, max(0.0, (y_hip - y) / (y_hip - y_neck)))
+        a = np.zeros_like(self.a)
+        for y in range(a.shape[0]):
+            d = int(round(shift(y)))
+            if d == 0:
+                a[y] = self.a[y]
+            elif d > 0:
+                a[y, d:] = self.a[y, :-d]
+            else:
+                a[y, :d] = self.a[y, -d:]
+        return self.copy(a, [[h[0] + shift(h[1]), h[1]] for h in self.hands])
 
     def settle(self, d, hip=9.0):
         """Tasse le haut du corps de `d` pixels du jeu (respiration, genoux qui plient) : les jambes restent."""
@@ -347,78 +362,33 @@ def hide_fists(base, every=False):
     return base.copy(a)
 
 
-def spread(mask, n, within=None):
-    """Étend `mask` de `n` pixels (4 voisins), sans sortir de `within`."""
-    out = mask.copy()
-    for _ in range(n):
-        g = out.copy()
-        g[1:] |= out[:-1]
-        g[:-1] |= out[1:]
-        g[:, 1:] |= out[:, :-1]
-        g[:, :-1] |= out[:, 1:]
-        out = g if within is None else g & within
-    return out
-
-
-def fix_back_scarf(base, torso, drop=2.6, top=1.0):
-    """De dos, le dessin nouait l'écharpe au milieu du dos : un grand X, deux pans vers les épaules
-    et deux vers les hanches. On la remet dans le même sens que de face : un tour de cou sous la
-    chevelure, et les deux pans qui partent de chaque côté. Le nœud et les pans qui pendaient sont
-    effacés (le manteau reprend sa place) ; les étuis et l'épée au fourreau sont préservés.
-    `drop`, `top` : bas et haut du tour de cou, en pixels du jeu sous la chevelure."""
+def fix_back_scarf(base, torso):
+    """De dos, le dessin montrait quatre pans d'écharpe : deux qui pendent dans le dos et deux
+    « ailes » qui dépassaient de chaque côté. On retire les ailes : restent le tour de cou, le nœud
+    et les deux pans. `torso` : bords du tronc ; rien n'est coupé en deçà."""
     a, lp = base.a.copy(), base.lp
     H, W = a.shape[:2]
     ys, xs = np.mgrid[0:H, 0:W]
     hb = base.hair_bottom
-    opaque = a[..., 3] > 128
-    r, g, b = rgb(a)
-    mx = np.maximum(np.maximum(r, g), b)
-    # Le tissu de l'écharpe (rouge franc) et son cerne (bordeaux sombre) ; ni l'or ni le cuir.
-    cloth = opaque & (r > g + 40) & (b >= g - 6) & (r > 96)
-    hem = opaque & ~cloth & (r > g + 12) & (r > b + 5) & (mx < 100) & (mx >= 52)
-    ink = opaque & (mx < 52)
-    back = (xs > base.cx + torso[0] - 0.5 * lp) & (xs < base.cx + torso[1] + 0.5 * lp)
-    rows = (ys >= hb + drop * lp) & (ys < hb + 12.5 * lp)
-
-    # Le fourreau : son corps brun donne l'axe, que les ors (pommeau, bouterolle) prolongent.
-    keep = np.zeros((H, W), bool)
-    gold = opaque & (r > 150) & (g > 105) & (b < 120)
-    wood = opaque & back & (ys > hb - 3 * lp) & (ys < hb + 12 * lp) & ~cloth & ~hem & ~ink & ~is_hair(a) & ~is_skin(a) & ~gold & (r - b > 6)
-    bars = blobs(wood, int(6 * lp * lp))
-    if bars:
-        py, px = np.where(bars[0][7])
-        pts = np.stack([px, py], 1).astype(float)
-        mid = pts.mean(0)
-        axis = np.linalg.svd(pts - mid, full_matrices=False)[2][0]
-        along = (pts - mid) @ axis
-        wide = np.percentile(np.abs((pts - mid) @ np.array([-axis[1], axis[0]])), 98)
-        u = (xs - mid[0]) * axis[0] + (ys - mid[1]) * axis[1]
-        v = np.abs(-(xs - mid[0]) * axis[1] + (ys - mid[1]) * axis[0])
-        if wide < 2.4 * lp and along.max() - along.min() > 5 * lp:  # une barre longue et étroite
-            tips = u[gold & (v < wide + 1.0 * lp) & (ys > hb - 3 * lp)]
-            lo = min(along.min(), tips.min()) if len(tips) else along.min()
-            hi = max(along.max(), tips.max()) if len(tips) else along.max()
-            keep = (u > lo - 1.3 * lp) & (u < hi + 1.3 * lp) & (v < wide + 1.3 * lp)
-
-    low = cloth & back & rows & ~keep
-    if not low.any():
+    left, right = base.cx + torso[0] - 0.6 * lp, base.cx + torso[1] + 0.6 * lp
+    side = (xs < left) | (xs > right)
+    rows = (ys > hb - 8 * lp) & (ys < hb + 5 * lp)
+    red = side & rows & is_red(a)
+    if not red.any():
         return base
-    plain = opaque & back & rows & ~cloth & ~hem & ~ink & ~keep & ~gold & (r - b <= 6)
-    coat = np.median(a[plain][:, :3], axis=0).astype(np.uint8) if plain.any() else np.array(SLEEVE, np.uint8)
-    tone = np.median(a[cloth][:, :3], axis=0).astype(np.uint8)
-    # Le rouge sous le tour de cou et son cerne redeviennent du manteau ; le contour du corps reste.
-    rim = spread(~opaque, int(1.0 * lp))
-    zone = back & (ys >= hb + (drop - 0.2) * lp) & (cloth | hem | ink) & ~keep & ~rim
-    gone = spread(low, int(1.5 * lp), zone)
-    a[gone, :3] = coat
-
-    # Tour de cou : une bande rouge qui relie les deux pans, sous le bord de la chevelure.
-    y0, y1 = int(hb + top * lp), int(hb + drop * lp)
-    cols = np.where((cloth & back)[y0:y1].any(0))[0]
-    if len(cols):
-        span = (xs >= cols.min()) & (xs <= cols.max()) & opaque & ~keep
-        a[span & (ys >= y0) & (ys < y1) & ~is_hair(a), :3] = tone
-        a[span & (ys >= y1) & (ys < y1 + int(0.9 * lp)) & ~rim, :3] = OUTLINE
+    zone = side & rows & (is_red(a) | is_dark(a)) & ~is_hair(a)
+    grow = red.copy()
+    for _ in range(int(1.5 * lp)):
+        g = grow.copy()
+        g[1:] |= grow[:-1]
+        g[:-1] |= grow[1:]
+        g[:, 1:] |= grow[:, :-1]
+        g[:, :-1] |= grow[:, 1:]
+        grow = g & zone
+    a[grow] = 0
+    # Le bord de l'écharpe est refermé là où l'aile a été coupée.
+    inner = ((xs >= left) & (xs < left + 1.0 * lp)) | ((xs <= right) & (xs > right - 1.0 * lp))
+    a[inner & rows & is_red(a) & grow.any(1)[:, None]] = (*OUTLINE, 255)
     return base.copy(a)
 
 
@@ -678,19 +648,20 @@ def main():
             frames[f"{view}/blink"] = [blink(f) for f in frames[f"{view}/idle"]]
         if view == "front34":
             # De trois quarts, le corps se penche : élan vers l'arrière, fente vers l'avant, retour.
-            frames[f"{view}/wind"] = [act.settle(0.8).warp(move(-1.0 * lp, 0) @ shear(-0.2))]
-            frames[f"{view}/strike"] = [act.warp(move(2.2 * lp, 0) @ shear(0.26) @ scale(1.06, 0.95))]
-            frames[f"{view}/follow"] = [act.settle(0.6).warp(move(1.3 * lp, 0) @ shear(0.15))]
-            frames[f"{view}/recover"] = [act.warp(move(0.5 * lp, 0) @ shear(0.06))]
-            frames[f"{view}/hurt"] = [act.warp(move(-1.2 * lp, 0) @ shear(-0.22) @ scale(1.0, 0.96))]
-            frames[f"{view}/kick"] = [guns.warp(move(-0.8 * lp, 0) @ shear(-0.1))]
+            # (L'écharpe suit avec un temps de retard : elle ondule d'une pose à l'autre.)
+            frames[f"{view}/wind"] = [flutter(act, 0.4).settle(0.8).lean(-1.8)]
+            frames[f"{view}/strike"] = [flutter(act, 2.0).settle(0.6).lean(2.6).warp(move(1.0 * lp, 0))]
+            frames[f"{view}/follow"] = [flutter(act, 3.4).settle(1.0).lean(1.7).warp(move(0.6 * lp, 0))]
+            frames[f"{view}/recover"] = [flutter(act, 4.6).lean(0.7)]
+            frames[f"{view}/hurt"] = [flutter(act, 1.2).settle(0.7).lean(-2.4), flutter(act, 2.6).lean(-1.1)]
+            frames[f"{view}/kick"] = [flutter(guns, 1.6).lean(-1.0)]
         elif view == "front":
             # De face, il se grandit pour armer, puis se ramasse vers nous en frappant.
             frames[f"{view}/wind"] = [act.warp(scale(0.97, 1.05))]
             frames[f"{view}/strike"] = [act.settle(2.0).warp(scale(1.07, 0.96))]
             frames[f"{view}/follow"] = [act.settle(1.2).warp(scale(1.03, 0.98))]
             frames[f"{view}/recover"] = [act.settle(0.5)]
-            frames[f"{view}/hurt"] = [act.warp(scale(0.97, 1.04))]
+            frames[f"{view}/hurt"] = [act.settle(1.2).warp(scale(1.05, 0.96)), act.warp(scale(0.98, 1.03))]
             frames[f"{view}/kick"] = [guns.warp(scale(0.98, 1.03))]
         else:
             # De dos, l'inverse : il se ramasse, puis s'étire vers le fond.
@@ -698,26 +669,31 @@ def main():
             frames[f"{view}/strike"] = [act.warp(scale(0.96, 1.07))]
             frames[f"{view}/follow"] = [act.warp(scale(0.98, 1.03))]
             frames[f"{view}/recover"] = [act.settle(0.4)]
-            frames[f"{view}/hurt"] = [act.settle(1.4).warp(scale(1.05, 0.95))]
+            frames[f"{view}/hurt"] = [act.settle(1.4).warp(scale(1.05, 0.95)), act.settle(0.5)]
             frames[f"{view}/kick"] = [guns.settle(0.9)]
         # Joie : il se ramasse, bondit en s'étirant, retombe.
         frames[f"{view}/cheer"] = [act.settle(1.4).warp(scale(1.05, 0.95)), act.warp(scale(0.96, 1.06)), act.warp(scale(0.98, 1.03)), act.settle(0.8)]
-        # Chute : les genoux plient, le corps bascule en arrière autour des hanches, puis reste étendu.
-        # (Les poings dessinés reviennent : plus rien ne les anime.)
+        # Chute : il chancelle, ses genoux cèdent, il bascule, touche le sol et y reste étendu.
+        # (Les poings dessinés reviennent : plus rien ne les anime. Le corps étendu est tourné
+        # d'un quart de tour exact, ce qui garde ses pixels intacts.)
         hip = move(0, -13 * lp)
         unhip = np.linalg.inv(hip)
         frames[f"{view}/fall"] = [
-            b.settle(2.0).warp(shear(-0.08)),
-            b.settle(3.0).warp(move(-1 * lp, 3 * lp) @ hip @ rot(-28) @ unhip),
-            b.warp(move(-1 * lp, 7 * lp) @ hip @ rot(-62) @ unhip),
+            b.settle(1.0).lean(-1.3),
+            b.settle(3.6).lean(-2.4),
+            b.settle(2.0).warp(move(0, 5 * lp) @ hip @ rot(-45) @ unhip),
+            b.warp(move(4 * lp, 2.4 * lp) @ hip @ rot(-90) @ unhip),
             b.warp(move(4 * lp, 4 * lp) @ hip @ rot(-90) @ unhip),
         ]
 
     # Ruée : la plus grande foulée de chaque course, étirée vers l'avant (avec et sans poings).
     for view, pick in (("side", (3, 7)), ("front34", (0, 2)), ("front", (0, 2)), ("back", (0, 2))):
-        lean = shear(0.16) @ scale(1.08, 0.95) if view in ("side", "front34") else scale(0.97, 1.05)
-        frames[f"{view}/dash"] = [frames[f"{view}/run"][i].warp(lean) for i in pick]
-        frames[f"{view}/gdash"] = [frames[f"{view}/grun"][i].warp(lean) for i in pick]
+        if view in ("side", "front34"):
+            rush = lambda b0: b0.lean(1.8, hip=6.0, neck=12.0).warp(scale(1.07, 0.96))
+        else:
+            rush = lambda b0: b0.warp(scale(0.97, 1.05))
+        frames[f"{view}/dash"] = [rush(frames[f"{view}/run"][i]) for i in pick]
+        frames[f"{view}/gdash"] = [rush(frames[f"{view}/grun"][i]) for i in pick]
 
     # ── Re-pixellisation et planche ──
     weapons = {"sword": draw_sword(), "gun": draw_gun(), "sheath": draw_sheath()}
@@ -735,7 +711,8 @@ def main():
             x0, y0 = (k % COLS) * CELL, (k // COLS) * CELL
             sheet.alpha_composite(Image.fromarray(img, "RGBA"), (x0, y0))
             hands = [[round((h[0] - b.cx) * b.k, 2), round((h[1] - b.floor) * b.k, 2)] for h in b.hands]
-            index[name].append({"x": x0, "y": y0, "hands": hands})
+            top = np.where((img[..., 3] > 0).any(1))[0]
+            index[name].append({"x": x0, "y": y0, "hands": hands, "top": int(top.min()) - AY if len(top) else 0})
             k += 1
 
     # Armes : tournées sur 32 angles ; pointées vers la gauche, elles sont retournées
@@ -763,7 +740,7 @@ def main():
     meta = {
         "cell": CELL, "ax": AX, "ay": AY, "wcell": WCELL, "angles": ANGLES, "frames": index, "weapons": windex,
         "gun": {"len": GUN_LEN, "axis": GUN_AXIS, "depth": GUN_DEPTH},
-        "colors": {"sleeve": hexa(SLEEVE), "outline": hexa(px.dark), "skin": hexa(pal[np.abs(pal - np.array([229, 184, 157])).sum(1).argmin()]), "skinShade": hexa((204, 156, 132))},
+        "colors": {"sleeve": hexa(SLEEVE), "outline": hexa(px.dark), "skin": hexa(pal[np.abs(pal - np.array([229, 184, 157])).sum(1).argmin()]), "skinShade": hexa((204, 156, 132)), "sleeveLight": hexa((82, 66, 92))},
     }
     (OUT / "cayenne.json").write_text(json.dumps(meta))
     print(f"{total} images du corps, {len(weapons) * ANGLES} d'armes → {OUT / 'cayenne.png'} ({sheet.width}×{sheet.height}), {len(pal)} couleurs")

@@ -1,7 +1,7 @@
 // Prépare la matière de la cinématique Remotion à partir du jeu lui-même :
 //   cinematic/public/plates/*.jpg  — décors capturés dans les biomes (sans personnages)
 //   cinematic/public/hero.png/.json — toutes les images d'animation de Cayenne, sur fond transparent
-// Usage : `npm run build && node scripts/cinematic-assets.cjs`
+// Usage : `npm run build && node scripts/cinematic-assets.cjs`   (`--hero` : Cayenne seulement, les décors restent)
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -49,7 +49,7 @@ const PLATES = [
   await page.waitForTimeout(300);
 
   // ── Décors : on pose la caméra dans un biome vide et on relève le canvas ──
-  for (const [name, ...where] of PLATES) {
+  for (const [name, ...where] of process.argv.includes('--hero') ? [] : PLATES) {
     const url = await page.evaluate(async (where) => {
       window.__cayenne.stage(...where);
       // Le décor se construit par morceaux : on laisse passer quelques images.

@@ -77,9 +77,10 @@ npm run typecheck
   élan, fente, recul, joie, ruée, chute — par petites retouches des dessins en haute
   définition. L'épée, les pistolets et le fourreau sont redessinés d'après les planches et
   tournés sur 32 angles. En jeu (`src/game/hero.ts`), le bras tourne autour de l'épaule pendant
-  un coup d'épée et le corps accompagne la fente ; pistolets en main, les deux bras se tendent
-  vers la cible, l'arme qui tire recule, et l'épée attend au fourreau, en travers du dos. Le
-  ¾ dos reprend la vue de dos ; à l'arrêt, le profil reprend le ¾ face. Toutes les poses :
+  un coup d'épée, le coude plie, et le corps accompagne la fente sans que la tête se déforme ;
+  pistolets en main, les deux bras se tendent vers la cible et suivent la foulée, l'arme qui
+  tire recule, et l'épée attend au fourreau, en travers du dos. Le ¾ dos reprend la vue de
+  dos ; à l'arrêt, le profil reprend le ¾ face. Toutes les poses :
   [`docs/cayenne-sprites.png`](docs/cayenne-sprites.png) ; en mouvement :
   [`docs/cayenne-animations.gif`](docs/cayenne-animations.gif).
 - **Une lame et des akimbo** : la lame au contact (combo de trois coups, estocade en ruée),
