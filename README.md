@@ -316,25 +316,41 @@ texte, écrire les deux.
 | ----- | ------ | ------ |
 | `title` — « Quest for the Crystal Peak » | écran titre (et l'interlude de l'Écho) | Mothzr |
 | `prologue` | prologue et générique | Mothzr |
-| `ambiance` | les huit terres, toutes les vagues | `scripts/music.py` |
-| `gardien` | combats de gardiens | `scripts/music.py` |
+| `ambiance` (+ couches `combat`, `tension`) | les huit terres, toutes les vagues | `scripts/music.py` |
+| `gardien` (+ couches `phase2`, `phase3`) | combats de gardiens | `scripts/music.py` |
 | `epices` | choix des épices | `scripts/music.py` |
 | `defaite` | écran de défaite | `scripts/music.py` |
 
 `scripts/music.py` compose et synthétise ses morceaux sans échantillon : koto par synthèse
 modale, shakuhachi soufflé, taiko, ondes de console à bande limitée, nappes, cloches FM, chœur à
-formants, réverbération par convolution. Tout est en mi mineur, comme les deux thèmes de Mothzr,
-autour d'un même motif ; chaque morceau est une boucle sans couture, puis égalisé vers le spectre
-moyen des thèmes de Mothzr pour en prendre la couleur.
+formants, cuivres, réverbération par convolution. Tout est en mi mineur, comme les deux thèmes de
+Mothzr, autour d'un même motif ; chaque morceau est une boucle sans couture, puis égalisé vers le
+spectre moyen des thèmes de Mothzr pour en prendre la couleur.
+
+**La musique suit le combat.** L'ambiance et le gardien sont rendus en couches de même longueur
+exacte, écrites sur les mêmes mesures (`ambiance.ogg`, `ambiance-combat.ogg`,
+`ambiance-tension.ogg` ; `gardien.ogg`, `gardien-phase2.ogg`, `gardien-phase3.ogg`). Le moteur les
+démarre au même instant du même `AudioContext`, en boucle, chacune sur son gain, sous le fondu
+enchaîné entre pistes et le volume Musique des réglages :
+
+- `audio.setIntensity(v)` (0 calme → 1 combat chargé, à chaque image) : lissée (montée ~0,6 s,
+  descente ~2,5 s), elle fait entrer la couche combat puis la couche tension de l'ambiance ;
+- `audio.setBossPhase(1 | 2 | 3)` : la musique du gardien ajoute en fondu (~1 s) la couche de la
+  phase II, puis celle de la phase III ;
+- `audio.musicState()` : l'état courant (piste, intensité lissée, phase, gain des couches), pour
+  les tests.
+
+Une couche absente ou illisible est ignorée : la piste de base joue seule. Détails, niveaux et
+contenu de chaque couche : [`docs/bande-originale.md`](docs/bande-originale.md).
 
 ```bash
-python3 -I scripts/music.py              # les quatre morceaux → src/assets/music/*.ogg
-python3 -I scripts/music.py gardien      # un seul
+python3 -I scripts/music.py              # les quatre morceaux et leurs couches → src/assets/music/*.ogg
+python3 -I scripts/music.py gardien      # un seul (avec ses couches)
 ```
 
 Une terre peut recevoir plus tard son propre morceau (`foret.ogg`, `marais.ogg`…), qui passe
-alors avant l'ambiance (`src/core/audio.ts`, `trackFor`). Fichiers en Ogg Vorbis
-(`ffmpeg -i piste.wav -c:a libvorbis -q:a 5 piste.ogg`), joués en boucle.
+alors avant l'ambiance (`src/core/audio.ts`, `trackFor`). Fichiers en Ogg Vorbis, joués en boucle
+(qualité 4 pour les pistes de base, 2 ou 3 pour les couches ajoutées, 5 pour les autres).
 
 ## Sons
 
