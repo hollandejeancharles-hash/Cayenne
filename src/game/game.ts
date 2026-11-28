@@ -131,7 +131,12 @@ export interface Bullet {
   home?: number;
   /** Né à bout portant de Cayenne : inoffensif tant que son âge n'a pas atteint ce délai. */
   arm?: number;
+  /** Qui l'a lancé (nom affiché à la défaite). */
+  src?: string;
 }
+
+/** Ce qui a touché Cayenne : la nature du coup, pour l'écran de défaite. */
+export type HitKind = 'orb' | 'bolt' | 'big' | 'mine' | 'contact' | 'zone' | 'shock' | 'beam' | 'strike';
 
 /** Onde de choc au sol : un anneau qui s'élargit ; on le franchit d'une ruée. */
 export interface Shock {
@@ -146,6 +151,7 @@ export interface Shock {
   /** Brèche : largeur (rad) et direction. */
   gap: number;
   gapA: number;
+  src?: string;
 }
 
 export interface Particle {
@@ -234,6 +240,7 @@ export interface Hazard {
   /** À l'impact : un anneau de `burst` orbes, ou une onde de choc de rayon `shock`. */
   burst?: number;
   shock?: number;
+  src?: string;
 }
 
 /** Projectile en cloche (purement visuel : l'impact est une zone). */
@@ -260,6 +267,7 @@ export interface Beam {
   /** Rayon qui balaie (rad/s), et temps d'annonce avant qu'il ne brûle. */
   spin: number;
   warn: number;
+  src?: string;
 }
 
 /** Effet animé issu d'une bande de sprites. */
@@ -403,7 +411,12 @@ export class Game {
   ghosts: Ghost[] = [];
   portals: Portal[] = [];
   private blasts: Blast[] = [];
-  private timers: { t: number; f: () => void }[] = [];
+  private timers: { t: number; f: () => void; shooter?: Enemy | null }[] = [];
+  /** L'ennemi dont l'IA (ou un tir différé) s'exécute : ce qu'il lance porte son nom. */
+  shooter: Enemy | null = null;
+  /** Le dernier coup reçu, et l'épreuve en cours (rejouer un gardien depuis le Carnet). */
+  lastHit: { name: string; kind: HitKind; dmg: number } | null = null;
+  trial: string | null = null;
   private ghostPool: HTMLCanvasElement[] = [];
   private palettes = new Map<string, string[]>();
   /** Traces de pas dans la neige ou la cendre : elles s'effacent en quelques secondes. */
@@ -587,6 +600,8 @@ export class Game {
 
   newRun(): void {
     this.rng = new Rng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
+    this.trial = null;
+    this.lastHit = null;
     this.resetPlayer();
     this.clearField();
     this.kills = 0;
@@ -633,6 +648,41 @@ export class Game {
     this.director.beginAct(this);
   }
 
+  /** Épreuve : un gardien déjà vaincu, rejoué seul depuis le Carnet, pour apprendre ses motifs.
+   * Il a la force du premier gardien ; Cayenne part avec ses armes, ses racines et quatre épices
+   * au hasard. Ni graines ni record. */
+  startTrial(id: string): void {
+    const land = landIds()
+      .map((l) => biomeFor(l, 0))
+      .find((b) => b.boss.includes(id));
+    if (!land || !BOSSES[id]) return;
+    this.newRun();
+    this.trial = id;
+    const p = this.player;
+    this.world.setBiome(biomeFor(land.id, Math.max(0, land.boss.indexOf(id))), this.rng.int(1, 99999), p.x, p.y);
+    this.audio.music(this.world.biome.music);
+    for (let i = 0; i < 4; i++) {
+      const u = rollChoices(this, 3, 0).find((c) => !c.weapon && c.rarity < 4);
+      if (!u) continue;
+      const lvl = (p.powers[u.id] = (p.powers[u.id] ?? 0) + 1);
+      u.apply?.(this, lvl);
+    }
+    this.ui.powers(this);
+    this.director.wave = 4;
+    this.director.forceBoss = id;
+    const b = this.world.biome;
+    this.ui.banner({ kicker: T('Épreuve', 'Trial'), title: BOSSES[id].name, kanji: b.kanji, quote: T('Rien à gagner. Tout à apprendre.', 'Nothing to win. Everything to learn.'), lines: [], kind: 'act' });
+  }
+
+  /** Épreuve réussie : retour au Carnet. */
+  private finishTrial(): void {
+    this.state = 'cards'; // plus rien ne bouge pendant le fondu
+    this.ui.fade(() => {
+      this.toTitle();
+      this.ui.openGarden();
+    });
+  }
+
   togglePause(): void {
     if (this.dojo?.pause()) return;
     if (this.state === 'play') {
@@ -648,6 +698,7 @@ export class Game {
 
   toTitle(): void {
     this.state = 'title';
+    this.trial = null;
     this.talk = null;
     this.shot = null;
     this.grayTo(0, 8);
@@ -670,6 +721,15 @@ export class Game {
     // La Fadeur le prend : le monde perd sa couleur pendant que la caméra se resserre.
     this.grayTo(1, 1.3);
     this.shot = null;
+    // Une épreuve (gardien rejoué) ne compte ni pour le record ni pour les graines.
+    const record = this.trial ? false : this.recordBest();
+    if (this.trial) this.lastHarvest = 0;
+    else this.bankSeeds();
+    window.setTimeout(() => this.ui.showOver(this, record), 1500);
+  }
+
+  /** Fin de partie, défaite ou victoire : le record de vagues est-il battu ? */
+  recordBest(): boolean {
     const wave = this.director.wave;
     const record = wave > this.best.wave;
     if (record || (wave === this.best.wave && this.kills > this.best.kills)) {
@@ -680,8 +740,7 @@ export class Game {
         /* sans stockage, le record reste en mémoire */
       }
     }
-    this.bankSeeds();
-    window.setTimeout(() => this.ui.showOver(this, record), 1500);
+    return record;
   }
 
   waveCleared(): void {
@@ -697,11 +756,19 @@ export class Game {
     this.audio.sfx('clear');
     this.player.cheerT = 1.6;
     this.heal(this.player.maxHp * 0.1, true); // un souffle entre deux vagues
+    if (this.trial) {
+      this.ui.banner({ kicker: T('Épreuve réussie', 'Trial cleared'), title: BOSSES[this.trial]?.name ?? '', lines: [T(`En ${Math.round(this.time)} s`, `In ${Math.round(this.time)} s`)], kind: 'clear' });
+      return;
+    }
     this.ui.banner({ kicker: T(`Vague ${this.director.wave}`, `Wave ${this.director.wave}`), title: T('Terminée', 'Cleared'), lines: [T('Choisissez une épice', 'Choose a spice')], kind: 'clear' });
   }
 
   openCards(): void {
     if (this.state !== 'play') return;
+    if (this.trial) {
+      this.finishTrial();
+      return;
+    }
     // Le gardien délivré a quelque chose à dire avant les épices.
     if (this.freedPending && this.freed) {
       this.freedPending = false;
@@ -1599,7 +1666,9 @@ export class Game {
       t.t -= dt;
       if (t.t <= 0) {
         this.timers.splice(i, 1);
+        this.shooter = t.shooter ?? null;
         t.f();
+        this.shooter = null;
       }
     }
     this.updateFx(dt);
@@ -2971,7 +3040,7 @@ export class Game {
     if (vol && !silent && !e.boss) {
       const k = 2 + vol;
       const off = this.rng.angle();
-      for (let i = 0; i < k; i++) this.enemyBullet(e.x, e.y - 5, off + (i / k) * TAU, 58, e.dmg * 0.5, { color: '#ff8a3a' }, 2.2, { fam: 'orb' });
+      for (let i = 0; i < k; i++) this.enemyBullet(e.x, e.y - 5, off + (i / k) * TAU, 58, e.dmg * 0.5, { color: '#ff8a3a' }, 2.2, { fam: 'orb', src: e.def.name });
     }
     if (e.boss) {
       this.freed = e.def.id;
@@ -3027,7 +3096,8 @@ export class Game {
   }
 
   /** `dodge` : l'attaque peut être esquivée de justesse (pas une flaque qui brûle encore). */
-  hurtPlayer(amount: number, fx: number, fy: number, dodge = true): void {
+  /** `by` : qui et quoi (sinon l'ennemi dont l'IA s'exécute, d'un coup direct). */
+  hurtPlayer(amount: number, fx: number, fy: number, dodge = true, by?: [string | undefined, HitKind]): void {
     const p = this.player;
     if (p.dead || this.state !== 'play') return;
     if (p.dodgeT > 0) {
@@ -3047,6 +3117,7 @@ export class Game {
     }
     const dmg = Math.max(1, Math.round(amount * (1 - p.armor)));
     p.hp -= dmg;
+    this.lastHit = { name: by?.[0] ?? this.shooter?.def.name ?? '', kind: by?.[1] ?? 'strike', dmg };
     if (p.adr > 0) {
       this.text(p.x, p.y - 40, T('Adrénaline perdue', 'Adrenaline lost'), '#a0a8c0', 7);
       p.adr = 0;
@@ -3151,7 +3222,7 @@ export class Game {
     // Une balle qui naît collée à Cayenne (au corps à corps) ne blesse qu'après un battement :
     // le temps de la voir partir.
     const arm = Math.hypot(x - this.player.x, y - this.player.y + 7) < 40 ? 0.22 : 0;
-    this.bullets.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 3, dmg, life, age: 0, friendly: false, pierce: 0, kind: 'orb', shot, hit: null, arm, ...o });
+    this.bullets.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 3, dmg, life, age: 0, friendly: false, pierce: 0, kind: 'orb', shot, hit: null, arm, src: this.shooter?.def.name, ...o });
   }
 
   /** Menace autour de Cayenne (0 à 1) : projectiles ennemis tout proches, annonces d'attaque
@@ -3209,20 +3280,20 @@ export class Game {
   }
 
   /** Onde de choc au sol (voir patterns.ts). */
-  shockwave(x: number, y: number, speed: number, max: number, dmg: number, o: { gap?: number; gapA?: number; w?: number } = {}): void {
-    this.shocks.push({ x, y, r: 4, speed, max, w: o.w ?? 7, dmg, hit: false, gap: o.gap ?? 0, gapA: o.gapA ?? 0 });
+  shockwave(x: number, y: number, speed: number, max: number, dmg: number, o: { gap?: number; gapA?: number; w?: number; src?: string } = {}): void {
+    this.shocks.push({ x, y, r: 4, speed, max, w: o.w ?? 7, dmg, hit: false, gap: o.gap ?? 0, gapA: o.gapA ?? 0, src: o.src ?? this.shooter?.def.name });
     this.sfxAt('shock', x);
     this.input.rumble(0.25, 0.1, 90);
   }
 
   /** Zone d'impact annoncée au sol ; `linger` la laisse brûler ensuite. */
   hazard(x: number, y: number, r: number, warn: number, dmg: number, color: string, o: { linger?: number; fx?: string; burst?: number; shock?: number } = {}): void {
-    this.hazards.push({ x, y, r, t: 0, warn, dmg, color, linger: o.linger ?? 0, fx: o.fx, tick: 0, burst: o.burst, shock: o.shock });
+    this.hazards.push({ x, y, r, t: 0, warn, dmg, color, linger: o.linger ?? 0, fx: o.fx, tick: 0, burst: o.burst, shock: o.shock, src: this.shooter?.def.name });
   }
 
   /** Exécute `f` dans `t` secondes de jeu (motifs en plusieurs temps). */
   after(t: number, f: () => void): void {
-    this.timers.push({ t, f });
+    this.timers.push({ t, f, shooter: this.shooter });
   }
 
   /** Projectile en cloche vers un point : l'impact est une zone annoncée. */
@@ -3233,7 +3304,7 @@ export class Game {
 
   /** Rayon : `spin` le fait balayer (rad/s), `warn` l'annonce d'un trait fin avant qu'il ne brûle. */
   beam(x: number, y: number, a: number, len: number, dur: number, dmg: number, w: number, o: { spin?: number; warn?: number } = {}): void {
-    this.beams.push({ x, y, a, len, t: 0, dur, w, dmg, hit: false, spin: o.spin ?? 0, warn: o.warn ?? 0 });
+    this.beams.push({ x, y, a, len, t: 0, dur, w, dmg, hit: false, spin: o.spin ?? 0, warn: o.warn ?? 0, src: this.shooter?.def.name });
   }
 
   private updateEnemies(dt: number): void {
@@ -3279,7 +3350,9 @@ export class Game {
       } else {
         e.tele = null;
         e.blink = false;
+        this.shooter = e;
         e.def.ai(e, this, dt);
+        this.shooter = null;
         if (e.dead) continue;
       }
 
@@ -3317,7 +3390,7 @@ export class Game {
       // Un ennemi qui vacille ne blesse pas au contact, et la ruée passe au travers.
       if (e.contact && !e.hidden && e.z < 5 && e.stun <= 0 && p.dodgeT <= 0 && d2 < (e.r * 0.75 + 3) ** 2) {
         const before = p.hp;
-        this.hurtPlayer(e.dmg, e.x, e.y);
+        this.hurtPlayer(e.dmg, e.x, e.y, true, [e.def.name, 'contact']);
         // Les vampires se repaissent de leurs morsures.
         if (e.def.id === 'vampire' && p.hp < before) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.15);
       }
@@ -3386,7 +3459,7 @@ export class Game {
           if (b.split <= 0) {
             const n = b.splitN ?? 8;
             const off = this.rng.angle();
-            for (let i = 0; i < n; i++) this.enemyBullet(b.x, b.y, off + (i / n) * TAU, 62, b.dmg * 0.6, { color: '#ff8a3a' }, 3, { fam: 'orb' });
+            for (let i = 0; i < n; i++) this.enemyBullet(b.x, b.y, off + (i / n) * TAU, 62, b.dmg * 0.6, { color: '#ff8a3a' }, 3, { fam: 'orb', src: b.src });
             this.ring(b.x, b.y, 3, 16, '#c06bff', 0.2);
             b.life = 0;
             continue;
@@ -3435,7 +3508,7 @@ export class Game {
         // Frôlée pendant la ruée : la balle poursuit sa route, Cayenne l'a esquivée.
         if (!p.dodged && Math.hypot(p.x - b.x, p.y - 7 - b.y) < b.r + 7) this.dodged(b.x, b.y);
       } else if (p.inv <= 0 && Math.hypot(p.x - b.x, p.y - 7 - b.y) < b.r + 3.5) {
-        this.hurtPlayer(b.dmg, b.x, b.y);
+        this.hurtPlayer(b.dmg, b.x, b.y, true, [b.src, b.fam ?? 'orb']);
         b.life = 0;
       }
       if (b.life > 0 && b.age > 0.12 && this.world.blocked(b.x, b.y + 6, 1)) {
@@ -3479,7 +3552,7 @@ export class Game {
       h.t += dt;
       const inside = Math.hypot(p.x - h.x, p.y - h.y) < h.r + 3;
       if (was < h.warn && h.t >= h.warn) {
-        if (inside) this.hurtPlayer(h.dmg, h.x, h.y);
+        if (inside) this.hurtPlayer(h.dmg, h.x, h.y, true, [h.src, 'zone']);
         this.vfx.explode(h.x, h.y - 2, Math.max(12, h.r * 0.75), h.color.startsWith('#') ? h.color : '#ff7a4a');
         if (h.fx) this.fx(h.fx, h.x, h.y - 10, { fps: 16, glow: true });
         else {
@@ -3492,14 +3565,14 @@ export class Game {
         if (h.burst) {
           const n = Math.max(3, Math.round(h.burst * this.density));
           const off = this.rng.angle();
-          for (let i = 0; i < n; i++) this.enemyBullet(h.x, h.y - 3, off + (i / n) * TAU, 52, h.dmg * 0.5, { color: '#ff8a3a' }, 2.6, { fam: 'orb', r: 3 });
+          for (let i = 0; i < n; i++) this.enemyBullet(h.x, h.y - 3, off + (i / n) * TAU, 52, h.dmg * 0.5, { color: '#ff8a3a' }, 2.6, { fam: 'orb', r: 3, src: h.src });
         }
-        if (h.shock) this.shockwave(h.x, h.y, 105, h.shock, h.dmg * 0.6);
+        if (h.shock) this.shockwave(h.x, h.y, 105, h.shock, h.dmg * 0.6, { src: h.src });
       } else if (h.t > h.warn && h.linger > 0) {
         h.tick -= dt;
         if (inside && h.tick <= 0) {
           h.tick = 0.45;
-          this.hurtPlayer(h.dmg * 0.5, h.x, h.y, false);
+          this.hurtPlayer(h.dmg * 0.5, h.x, h.y, false, [h.src, 'zone']);
         }
       }
     }
@@ -3519,7 +3592,7 @@ export class Game {
       if (w.gap > 0 && Math.abs(angDiff(w.gapA, Math.atan2(dy, dx))) < w.gap / 2) continue;
       w.hit = true;
       if (p.dashing || p.dodgeT > 0) this.dodged(w.x, w.y);
-      else this.hurtPlayer(w.dmg, w.x, w.y);
+      else this.hurtPlayer(w.dmg, w.x, w.y, true, [w.src, 'shock']);
     }
     this.shocks = this.shocks.filter((w) => w.r < w.max);
     for (const b of this.beams) {
@@ -3540,7 +3613,7 @@ export class Game {
           if (p.dashing || p.dodgeT > 0) this.dodged(b.x, b.y);
           else {
             b.hit = true;
-            this.hurtPlayer(b.dmg, b.x, b.y);
+            this.hurtPlayer(b.dmg, b.x, b.y, true, [b.src, 'beam']);
           }
         }
       }

@@ -88,6 +88,10 @@ ne tire depuis l'extérieur de l'écran, et chaque attaque a une annonce d'au mo
 Au corps à corps, une balle qui naît collée à Cayenne reste un fantôme inoffensif un court
 instant (elle apparaît pâle), les éclats d'un coup qui touche plusieurs ennemis ne s'empilent plus,
 et les lueurs s'effacent quand une menace est proche, pour qu'on lise toujours ce qui arrive.
+Des **flèches au bord de l'écran** montrent chaque ennemi hors champ (dorées pour une élite,
+grandes pour un gardien, battantes quand il annonce une attaque), et des chevrons les projectiles
+qui foncent sur Cayenne depuis l'extérieur. À la défaite, l'écran nomme le **coup fatal** (qui, et
+quoi : orbe, trait, onde de choc, rayon, contact…) avec le geste qui l'évite.
 
 **Le kit de Cayenne, pensé pour ces salves.** Il garde toute sa vitesse en tirant aux akimbo
 (presque toute aux kunaï ; les tromblons restent lourds) et les trois quarts pendant un coup
@@ -122,7 +126,9 @@ deux, chacune avec sa bénédiction.
 des **racines** (bonus permanents : PV, dégâts, relances, Ultime de départ, cœurs plus
 généreux), débloquent des **armes de départ** et **sèment de nouvelles épices** dans le tirage
 (celles du coup chargé, du tir secondaire et du rechargement, et les accords). Le **carnet**
-garde les épices goûtées, les créatures vaincues et les terres foulées.
+garde les épices goûtées, les créatures vaincues et les terres foulées ; chaque gardien déjà
+vaincu s'y **rejoue en épreuve** : seul, à la force du premier gardien, avec ses armes, ses racines
+et quatre épices au hasard, sans graines ni record — pour apprendre ses motifs.
 
 **Adrénaline.** Tous les trois ennemis abattus sans être touché, un niveau de plus, cinq au
 plus (I dégâts, II cadence, III charge de l'Ultime, IV vitesse, V dégâts et critiques) ; tout

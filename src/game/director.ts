@@ -51,8 +51,11 @@ export class Director {
   /** Dernière mutation tirée, pour l'affichage. */
   last: { name: string; text: string } | null = null;
   private lastId = '';
+  /** Gardien imposé (épreuve rejouée depuis le Carnet). */
+  forceBoss: string | null = null;
 
   reset(): void {
+    this.forceBoss = null;
     this.wave = 0;
     this.act = 1;
     this.phase = 'idle';
@@ -153,7 +156,7 @@ export class Director {
     let bossName = '';
     let face: HTMLCanvasElement | undefined;
     if (boss) {
-      const id = biome.boss[Math.min(cycle, biome.boss.length - 1)];
+      const id = this.forceBoss ?? biome.boss[Math.min(cycle, biome.boss.length - 1)];
       this.queue.unshift(id);
       const def = BOSSES[id];
       bossName = def.name;

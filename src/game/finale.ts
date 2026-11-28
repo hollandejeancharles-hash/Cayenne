@@ -183,6 +183,8 @@ export class Finale {
     // La victoire rapporte sa récolte au Jardin, avec cent graines de plus.
     g.seedBonus += 100;
     g.bankSeeds();
+    // La partie gagnée compte aussi pour le record de vagues.
+    g.recordBest();
     g.audio.music('title', true);
     g.ui.showVictory(g, { time: clock(this.time), best: clock(this.record.best), n: this.record.n, newBest: this.newBest });
   }

@@ -7,7 +7,8 @@ import { DEFAULTS, saveSettings, type Settings } from '../core/settings';
 import { MUTATIONS, roman } from '../game/director';
 import { dojoOffer, offerDojo, startDojo } from '../game/dojo';
 import { clock, loadWins } from '../game/finale';
-import type { Game } from '../game/game';
+import type { Game, HitKind } from '../game/game';
+import { BOSSES } from '../game/bosses';
 import { ART_SIZE, artUrl, type Illustration, FACE, PORTRAIT, portraitUrl, preloadPortraits, type Mood } from '../game/portrait';
 import { LAST_WORDS } from '../game/story';
 import { MELEE, RANGED } from '../game/arsenal';
@@ -263,6 +264,7 @@ const TEMPLATE = `
       <div class="kicker" id="over-kicker"></div>
       <h2 id="over-title">${T('Braises éteintes', 'Embers Gone Cold')}</h2>
       <p class="over-lore" id="over-lore"></p>
+      <p class="over-cause" id="over-cause" hidden></p>
       <div class="stats">
         <div><b id="over-wave">0</b><span>${T('vague atteinte', 'wave reached')}</span></div>
         <div><b id="over-kills">0</b><span>${T('ennemis vaincus', 'enemies slain')}</span></div>
@@ -383,7 +385,14 @@ export class UI {
       (e.currentTarget as HTMLElement).blur();
       game.storySkip();
     });
-    click('btn-retry', () => this.start());
+    // Après une épreuve, « Rejouer » relance le même gardien.
+    click('btn-retry', () => {
+      const trial = this.game.trial;
+      if (trial && this.game.state === 'over') {
+        this.audio.init();
+        this.game.startTrial(trial);
+      } else this.start();
+    });
     click('btn-title', () => game.toTitle());
     click('btn-echo', () => game.continueEcho());
     click('btn-won-garden', () => {
@@ -681,7 +690,21 @@ export class UI {
     this.$('over').classList.remove('won');
     this.$('over-title').textContent = T('Braises éteintes', 'Embers Gone Cold');
     this.$<HTMLImageElement>('over-face').src = artUrl('defaite');
-    this.$('over-kicker').textContent = record ? T('Nouveau record', 'New best') : g.world.biome.name;
+    this.$('over-kicker').textContent = g.trial ? T(`Épreuve · ${BOSSES[g.trial]?.name ?? ''}`, `Trial · ${BOSSES[g.trial]?.name ?? ''}`) : record ? T('Nouveau record', 'New best') : g.world.biome.name;
+    // Le coup fatal : qui, quoi, et comment l'éviter la prochaine fois.
+    const cause = this.$('over-cause');
+    const hit = g.lastHit;
+    cause.hidden = !hit;
+    cause.textContent = '';
+    if (hit) {
+      const [what, tip] = HIT_TEXT[hit.kind];
+      const b = document.createElement('b');
+      b.textContent = T('Coup fatal', 'Final blow');
+      const tipEl = document.createElement('span');
+      tipEl.className = 'over-tip';
+      tipEl.textContent = tip;
+      cause.append(b, ` · ${hit.name ? `${hit.name} — ` : ''}${what} (${hit.dmg})`, tipEl);
+    }
     const [words, mood] = LAST_WORDS[(g.kills + g.director.wave) % LAST_WORDS.length];
     void mood;
     this.$('over-words').textContent = T(`« ${words} »`, `“${words}”`);
@@ -706,6 +729,7 @@ export class UI {
   showVictory(g: Game, o: { time: string; best: string; n: number; newBest: boolean }): void {
     this.screen('over');
     this.$('over').classList.add('won');
+    this.$('over-cause').hidden = true;
     this.$<HTMLImageElement>('over-face').src = artUrl('repos');
     this.$('over-words').textContent = T('« Bon ! Qui met la table ? »', '“Right! Who’s setting the table?”');
     this.$('over-kicker').textContent = o.newBest ? T('Nouveau meilleur temps', 'New best time') : T(`Victoire n° ${o.n}`, `Victory #${o.n}`);
@@ -1100,6 +1124,25 @@ export class UI {
         row(seen ? u.kanji : '？', seen ? `${u.name} <small>${u.title}</small>` : '???', seen ? u.desc(1) : T('Pas encore goûtée.', 'Not tasted yet.'));
       }
       row('妖', T('Créatures vaincues', 'Creatures defeated'), String(m.foes.length));
+      // Épreuves : chaque gardien déjà vaincu se rejoue seul, pour apprendre ses motifs.
+      const beaten = Object.keys(BOSSES).filter((id) => id !== 'fadeur' && m.foes.includes(id));
+      row(
+        '将',
+        T('Épreuves des gardiens', 'Guardian trials'),
+        beaten.length
+          ? T('Rejouez un gardien déjà vaincu, seul, avec quatre épices au hasard : ni graines ni record, tout à apprendre.', 'Replay a guardian you have beaten, alone, with four random spices: no seeds, no record, everything to learn.')
+          : T('Vainquez un gardien pour pouvoir le rejouer ici.', 'Defeat a guardian to replay it here.'),
+      );
+      for (const id of beaten) {
+        row('戦', BOSSES[id].name, T('Épreuve · la force du premier gardien.', 'Trial · first-guardian strength.'), {
+          label: T('Affronter', 'Fight'),
+          act: () => {
+            this.closeGarden();
+            this.audio.init();
+            this.game.startTrial(id);
+          },
+        });
+      }
       row('地', T('Terres foulées', 'Lands walked'), String(m.lands.length) + ' / 8');
       row('種', T('Graines récoltées en tout', 'Seeds harvested in all'), `${m.total} · ${T('parties', 'runs')} ${m.runs}`);
     }
@@ -1468,10 +1511,13 @@ export class UI {
       el.hidden = !v;
     });
     this.set('act-kanji', 't', g.world.biome.kanji, (el, v) => (el.textContent = v));
-    this.set('wave-label', 't', d.wave > 0 ? T(`Vague ${d.wave}`, `Wave ${d.wave}`) : T(`Acte ${roman(d.act)}`, `Act ${roman(d.act)}`), (el, v) => (el.textContent = v));
+    // Au Cœur de la brume, plus de vagues : le dernier combat.
+    const heart = g.world.biome.id === 'heart';
+    const label = heart ? T('Dernier combat', 'Final battle') : d.wave > 0 ? T(`Vague ${d.wave}`, `Wave ${d.wave}`) : T(`Acte ${roman(d.act)}`, `Act ${roman(d.act)}`);
+    this.set('wave-label', 't', label, (el, v) => (el.textContent = v));
     const left = d.remaining(g);
     const sub =
-      d.phase === 'spawn'
+      !heart && d.phase === 'spawn'
         ? left === 1
           ? T('1 ennemi restant', '1 enemy left')
           : T(`${left} ennemis restants`, `${left} enemies left`)
@@ -1508,3 +1554,16 @@ export class UI {
 }
 
 type GardenTab = 'roots' | 'arms' | 'spices' | 'book';
+
+/** Le coup fatal, par nature : son nom, et le geste qui l'évite. */
+const HIT_TEXT: Record<HitKind, [string, string]> = {
+  orb: [T('orbe', 'orb'), T('Les orbes sont lentes : glissez entre elles plutôt que de fuir en ligne droite.', 'Orbs are slow: weave between them instead of running in a straight line.')],
+  bolt: [T('trait', 'bolt'), T('Les traits filent droit : un pas de côté au moment où ils partent suffit.', 'Bolts fly straight: one sidestep as they leave is enough.')],
+  big: [T('grosse orbe', 'great orb'), T('La grosse orbe éclate en anneau : reculez avant, ou tranchez-la d’un coup chargé.', 'The great orb bursts into a ring: back off first, or cut it with a charged strike.')],
+  mine: [T('mine', 'mine'), T('Une mine montre sa cible avant de foncer : bougez à cet instant.', 'A mine shows its target before it rushes: move right then.')],
+  contact: [T('contact', 'contact'), T('Au contact, ils blessent : frappez puis reculez, ou traversez-les d’une ruée.', 'They hurt on contact: strike and step back, or dash through them.')],
+  zone: [T('impact au sol', 'ground blast'), T('Une zone marquée au sol éclate quand son cercle se remplit : sortez-en avant.', 'A marked zone bursts when its circle fills: step out before.')],
+  shock: [T('onde de choc', 'shockwave'), T('Une onde de choc se franchit d’une ruée, ou par sa brèche.', 'Dash over a shockwave, or slip through its gap.')],
+  beam: [T('rayon', 'beam'), T('Un rayon s’annonce par un trait fin : sortez de la ligne avant qu’il brûle.', 'A beam is announced by a thin line: leave it before it burns.')],
+  strike: [T('coup', 'blow'), T('Ses coups s’annoncent (cône, ligne ou cercle rouges) : une ruée au dernier moment est une esquive parfaite.', 'Its blows are announced (red cone, line or circle): a last-moment dash is a perfect dodge.')],
+};

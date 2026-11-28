@@ -779,33 +779,72 @@ export function renderGame(g: Game): void {
   }
   d.globalAlpha = 1;
 
-  // Flèches vers les derniers ennemis hors champ
-  if (g.state === 'play' && g.enemies.length <= 4) {
-    for (const e of g.enemies) {
-      const ex = r.sx(e.x);
-      const ey = r.sy(e.y - 8);
-      if (ex > 0 && ex < W && ey > 0 && ey < H) continue;
-      const m = 26 * r.dpr;
-      const cx = Math.max(m, Math.min(W - m, ex));
-      const cy = Math.max(m * 2.4, Math.min(H - m, ey));
+  // Hors champ : une flèche au bord de l'écran pour chaque ennemi (plus nette s'il est proche,
+  // dorée pour une élite, grande pour un gardien, et qui bat quand il annonce une attaque), et un
+  // chevron pour chaque projectile qui fonce sur Cayenne depuis l'extérieur.
+  if (g.state === 'play' && !p.dead) {
+    const m = 22 * r.dpr;
+    // Le zoom de la caméra agrandit le canevas au-delà de la fenêtre : seule sa partie centrale,
+    // de la taille de la fenêtre, est visible. Les flèches se rangent sur ses bords à elle.
+    const cw = Math.min(W, r.canvas.clientWidth * r.dpr);
+    const ch = Math.min(H, r.canvas.clientHeight * r.dpr);
+    const x0 = (W - cw) / 2;
+    const y0 = (H - ch) / 2;
+    const arrow = (ex: number, ey: number, k: number, fill: string, alpha: number, chevron = false): void => {
+      const cx = Math.max(x0 + m, Math.min(x0 + cw - m, ex));
+      // En haut, sous les plaques du HUD (portrait, vague) pour ne pas s'y cacher.
+      const cy = Math.max(y0 + Math.max(m * 2.4, 135 * r.dpr), Math.min(y0 + ch - m, ey));
       const a = Math.atan2(ey - cy, ex - cx);
       d.save();
+      d.globalAlpha = alpha;
       d.translate(cx, cy);
       d.rotate(a);
       d.fillStyle = '#1a0f24';
       d.beginPath();
-      d.moveTo(sc * 4, 0);
-      d.lineTo(-sc * 3, -sc * 3.4);
-      d.lineTo(-sc * 3, sc * 3.4);
+      d.moveTo(sc * 4 * k, 0);
+      d.lineTo(-sc * 3 * k, -sc * 3.4 * k);
+      d.lineTo((chevron ? -sc * 1 : -sc * 3) * k, 0);
+      d.lineTo(-sc * 3 * k, sc * 3.4 * k);
       d.fill();
-      d.fillStyle = e.boss ? '#ffc857' : '#ff3b5c';
+      d.fillStyle = fill;
       d.beginPath();
-      d.moveTo(sc * 2.6, 0);
-      d.lineTo(-sc * 2, -sc * 2.2);
-      d.lineTo(-sc * 2, sc * 2.2);
+      d.moveTo(sc * 2.6 * k, 0);
+      d.lineTo(-sc * 2 * k, -sc * 2.2 * k);
+      d.lineTo((chevron ? -sc * 0.6 : -sc * 2) * k, 0);
+      d.lineTo(-sc * 2 * k, sc * 2.2 * k);
       d.fill();
       d.restore();
+    };
+    const out = (x: number, y: number): boolean => x < x0 || x > x0 + cw || y < y0 || y > y0 + ch;
+    for (const e of g.enemies) {
+      if (e.dead || e.hidden || e.spawnT > 0) continue;
+      const ex = r.sx(e.x);
+      const ey = r.sy(e.y - 8);
+      if (!out(ex, ey)) continue;
+      const far = Math.hypot(e.x - p.x, e.y - p.y);
+      let k = e.boss ? 1.6 : e.elite ? 1.25 : 1;
+      if (e.tele) k *= 1 + 0.22 * Math.abs(Math.sin(g.clock * 14));
+      const alpha = e.boss || e.tele ? 1 : Math.max(0.35, Math.min(1, 1.7 - far / 240));
+      arrow(ex, ey, k, e.boss ? '#ffc857' : e.elite ? '#ffb347' : '#ff3b5c', alpha);
     }
+    let n = 0;
+    for (const q of g.bullets) {
+      if (q.friendly || q.life <= 0 || n >= 10) continue;
+      const qx = r.sx(q.x);
+      const qy = r.sy(q.y);
+      if (!out(qx, qy)) continue;
+      // Il vient vers elle, et passerait à moins de 30 px.
+      const dx = p.x - q.x;
+      const dy = p.y - 7 - q.y;
+      const sp = Math.hypot(q.vx, q.vy);
+      const dist = Math.hypot(dx, dy);
+      if (sp < 1 || dist > 320) continue;
+      const along = (dx * q.vx + dy * q.vy) / sp;
+      if (along <= 0 || Math.abs(dx * q.vy - dy * q.vx) / sp > 30 || along / sp > 1.6) continue;
+      n++;
+      arrow(qx, qy, 0.6, q.shot.color, 0.9, true);
+    }
+    d.globalAlpha = 1;
   }
 
   // Chiffres de dégâts
