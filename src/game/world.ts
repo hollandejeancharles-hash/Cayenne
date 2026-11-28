@@ -55,7 +55,7 @@ const BASE_BIOMES: Biome[] = [
     flora: [['tree_green', 5], ['tree_pine', 4], ['tree_light', 2], ['grove_green', 0.7], ['grove_pine', 0.7], ['tree_small', 1.2], ['rock_gray', 1.4],
       ['rock_gray_s', 1], ['stump_dark', 0.5], ['log_moss', 0.5], ['bamboo', 1], ['bush_blue', 0.6], ['@shroom', 1.2], ['@grass', 2.4], ['pot', 0.25]],
     decals: ['tuft0', 'tuft1', 'tuft3', 'tuft4', 'tuft5', 'tuft7', 'tuft8', 'clover', 'fern', 'flower_white', 'grass2'], decalDensity: 0.13,
-    density: 0.21, pois: ['grove', 'camp', 'shrine', 'field', 'bamboo'], hue: 0, glow: '#7dffd0', crystal: ['#1c7a8a', '#3fd0d8', '#b8fff4'], bigTree: 'big_green',
+    density: 0.21, pois: ['grove', 'camp', 'shrine', 'field', 'bamboo', 'well', 'garden', 'orchard'], hue: 0, glow: '#7dffd0', crystal: ['#1c7a8a', '#3fd0d8', '#b8fff4'], bigTree: 'big_green',
   },
   {
     id: 'swamp', name: 'Marais des Kappa', kanji: '沼',
@@ -65,7 +65,7 @@ const BASE_BIOMES: Biome[] = [
     flora: [['tree_bonsai', 4], ['tree_dead', 2], ['giant_stump', 0.4], ['stump_dark', 1], ['log_moss', 1.2], ['moss_boulder', 1.6], ['bamboo_s', 1.2],
       ['bamboo', 1], ['bush_blue', 0.8], ['@shroom', 1.6], ['@grass', 2.6], ['moss_frog', 0.15]],
     decals: ['tuft2', 'tuft6', 'tuft9', 'tuft10', 'fern', 'fern2', 'clover', 'grass3'], decalDensity: 0.13,
-    density: 0.2, pois: ['ruin', 'graves', 'camp', 'bamboo'], hue: 0, glow: '#8affc0', crystal: ['#1c7a5a', '#3fd8a0', '#b8ffd8'], bigTree: 'giant_stump',
+    density: 0.2, pois: ['ruin', 'graves', 'camp', 'bamboo', 'well'], hue: 0, glow: '#8affc0', crystal: ['#1c7a5a', '#3fd8a0', '#b8ffd8'], bigTree: 'giant_stump',
   },
   {
     id: 'ruins', name: 'Ruines Écarlates', kanji: '紅',
@@ -75,7 +75,7 @@ const BASE_BIOMES: Biome[] = [
     flora: [['tree_green~autumn', 4], ['tree_light~autumn', 3], ['tree_dead', 1.5], ['ruin_pillar', 1.3], ['ruin_pillar2', 1.3], ['pillar_g', 0.8],
       ['rock_brown', 1.2], ['rock_brown_s', 1], ['stump_orange', 0.6], ['bush_orange', 0.8], ['statue_monk_g', 0.2], ['@grass', 1.6], ['pot', 0.5], ['crate', 0.2]],
     decals: ['leaves_orange', 'leaves2', 'leaves_green', 'tuft4', 'tuft8', 'flower_red'], decalDensity: 0.12,
-    density: 0.2, pois: ['ruin', 'circle', 'graves', 'statues', 'shrine'], hue: 0, glow: '#ffb347', crystal: ['#8a2a4a', '#f0567a', '#ffc4d0'], bigTree: 'big_autumn',
+    density: 0.2, pois: ['ruin', 'circle', 'graves', 'statues', 'shrine', 'altar', 'well'], hue: 0, glow: '#ffb347', crystal: ['#8a2a4a', '#f0567a', '#ffc4d0'], bigTree: 'big_autumn',
   },
   {
     id: 'sakura', name: 'Jardin des Cerisiers', kanji: '桜',
@@ -85,7 +85,7 @@ const BASE_BIOMES: Biome[] = [
     flora: [['tree_sakura', 6], ['grove_sakura', 0.8], ['big_sakura', 0.5], ['tree_small', 0.8], ['bamboo', 1], ['rock_gray', 1.2], ['rock_gray_s', 0.8],
       ['statue_fox', 0.25], ['bush_blue', 0.5], ['@grass', 2], ['pot', 0.3]],
     decals: ['flower_white', 'flower_red', 'tuft0', 'tuft3', 'tuft5', 'clover', 'sunflower2'], decalDensity: 0.13,
-    density: 0.19, pois: ['shrine', 'grove', 'statues', 'field', 'shrine'], hue: 0, glow: '#ffb0d0', crystal: ['#8a2a6a', '#f070b0', '#ffd0e8'], bigTree: 'big_sakura',
+    density: 0.19, pois: ['shrine', 'grove', 'statues', 'field', 'garden', 'altar', 'orchard'], hue: 0, glow: '#ffb0d0', crystal: ['#8a2a6a', '#f070b0', '#ffd0e8'], bigTree: 'big_sakura',
   },
   {
     id: 'ash', name: 'Désert de Cendre', kanji: '灰',
@@ -95,7 +95,7 @@ const BASE_BIOMES: Biome[] = [
     flora: [['tree_dead', 4], ['grove_dead', 0.7], ['rock_brown', 3], ['rock_brown_s', 2], ['boulder_brown_m', 1], ['boulder_brown_tall', 0.7],
       ['boulder_brown', 0.4], ['stump_orange', 0.7], ['ore_brown', 0.5], ['crystal_orange', 0.8], ['@bones', 1.6]],
     decals: ['leaves2', 'leaves3'], decalDensity: 0.07,
-    density: 0.17, pois: ['graves', 'circle', 'camp'], hue: 0, glow: '#ff7a3c', crystal: ['#a43a1c', '#ff7a3c', '#ffe0a0'], bigTree: 'grove_dead',
+    density: 0.17, pois: ['graves', 'circle', 'camp', 'altar'], hue: 0, glow: '#ff7a3c', crystal: ['#a43a1c', '#ff7a3c', '#ffe0a0'], bigTree: 'grove_dead',
   },
   {
     id: 'caves', name: 'Cavernes de Cristal', kanji: '晶',
@@ -105,7 +105,7 @@ const BASE_BIOMES: Biome[] = [
     flora: [['@crystal', 4], ['boulder_blue', 2.4], ['rock_blue_s', 1.5], ['rock_blue_s2', 1.5], ['boulder_gray_m', 1], ['boulder_gray_tall', 0.7],
       ['ore_gray', 1], ['crystal_blue', 1.2], ['crystal_pink', 0.8], ['crystal_green', 0.6], ['@shroom', 2]],
     decals: [], decalDensity: 0,
-    density: 0.2, pois: ['crystals', 'circle', 'crystals'], hue: 0, glow: '#8af0ff', crystal: ['#1c6a9a', '#4ad8f0', '#d0ffff'], bigTree: 'boulder_gray',
+    density: 0.2, pois: ['crystals', 'circle', 'crystals', 'garden'], hue: 0, glow: '#8af0ff', crystal: ['#1c6a9a', '#4ad8f0', '#d0ffff'], bigTree: 'boulder_gray',
   },
   {
     id: 'snow', name: 'Pics Enneigés', kanji: '雪',
@@ -115,7 +115,7 @@ const BASE_BIOMES: Biome[] = [
     flora: [['tree_snowpine', 4], ['tree_snowpine2', 3], ['tree_snow', 2.4], ['grove_snow', 0.6], ['grove_snowpine', 0.6], ['boulder_snow', 2],
       ['rock_snow_s', 1.6], ['snowball', 1], ['ice', 0.8], ['ice2', 0.8]],
     decals: [], decalDensity: 0,
-    density: 0.19, pois: ['camp', 'statues', 'grove'], hue: 0, glow: '#b0e0ff', crystal: ['#3a7ab0', '#8ad0f0', '#f0ffff'], bigTree: 'big_white',
+    density: 0.19, pois: ['camp', 'statues', 'grove', 'well', 'altar'], hue: 0, glow: '#b0e0ff', crystal: ['#3a7ab0', '#8ad0f0', '#f0ffff'], bigTree: 'big_white',
   },
   {
     id: 'void', name: 'Néant Épicé', kanji: '虚',
@@ -125,7 +125,7 @@ const BASE_BIOMES: Biome[] = [
     flora: [['tree_dead~void', 3], ['grove_dead~void', 0.6], ['@crystal', 2.4], ['pillar_g', 1.6], ['statue_cyclop_g', 0.3], ['boulder_gray_tall~void', 1],
       ['rock_gray~void', 1.6], ['crystal_pink', 1.4], ['@bones', 1]],
     decals: [], decalDensity: 0,
-    density: 0.18, pois: ['circle', 'statues', 'graves', 'crystals'], hue: 0, glow: '#ff7ae0', crystal: ['#8a1c6a', '#ff5ad0', '#ffd0f4'], bigTree: 'arch',
+    density: 0.18, pois: ['circle', 'statues', 'graves', 'crystals', 'altar'], hue: 0, glow: '#ff7ae0', crystal: ['#8a1c6a', '#ff5ad0', '#ffd0f4'], bigTree: 'arch',
   },
 ];
 
@@ -459,6 +459,49 @@ export class World {
             add('crystal_pink', 12, 8);
             add('chest', 0, 0);
             break;
+          case 'well':
+            // Halte au puits : une clôture, quelques provisions, un écriteau.
+            add('well', 0, -2);
+            add('fence', -32, -20);
+            add('fence', 32, -20);
+            add('sign', 26, 2);
+            add('pot', -20, 10);
+            add('pot', -30, 2);
+            add('crate', 18, 16);
+            add('@lantern', -34, 20);
+            if (r(5) < 0.5) add('chest', 2, 20);
+            break;
+          case 'garden':
+            // Jardin de pierres : un cercle de rochers autour d'une statue, des fleurs devant.
+            for (let i = 0; i < 7; i++) add(i === 0 || i === 4 ? 'rock_gray' : 'rock_gray_s', Math.cos((i / 7) * TAU + r(140) * 6) * 46, Math.sin((i / 7) * TAU + r(140) * 6) * 31);
+            add(r(141) < 0.5 ? 'statue_orb' : 'statue_fox', 0, -6);
+            add('@lantern', -24, 6);
+            add('@lantern', 24, 6);
+            for (let i = 0; i < 5; i++) add(['flower_white', 'flower_red', 'clover'][Math.floor(r(150 + i) * 3)], (r(160 + i) - 0.5) * 34, 10 + r(170 + i) * 10);
+            radius = 64;
+            break;
+          case 'altar':
+            // Autel : une idole entre quatre colonnes, bannières et lanternes, une offrande.
+            add(['statue_monk', 'statue_frog', 'statue_cyclop', 'statue_warrior'][Math.floor(r(180) * 4)], 0, -12);
+            add('pillar', -30, -18);
+            add('pillar', 30, -18);
+            add(r(181) < 0.5 ? 'pillar_g' : 'pillar', -30, 16);
+            add('pillar', 30, 16);
+            add('banner' + Math.floor(r(2) * 7), -15, -26);
+            add('banner' + Math.floor(r(3) * 7), 15, -26);
+            add('@lantern', -13, 14);
+            add('@lantern', 13, 14);
+            add('chest', 0, 8);
+            radius = 62;
+            break;
+          case 'orchard':
+            // Verger : deux rangs de jeunes arbres, une meule et une caisse au bout.
+            for (let i = 0; i < 6; i++) add('tree_small', ((i % 3) - 1) * 30 + r(190 + i) * 4, i < 3 ? -18 : 14);
+            add('haystack', -50, 2);
+            add('crate', 48, -2);
+            add('sign', 0, 30);
+            radius = 66;
+            break;
           case 'bamboo':
             for (let i = 0; i < 12; i++) add(r(110 + i) < 0.3 ? 'bamboo_s' : 'bamboo', (r(120 + i) - 0.5) * 84, (r(130 + i) - 0.5) * 64);
             break;
@@ -620,6 +663,11 @@ export class World {
   /** Nature des bassins du biome (eau, glace, braises…) et couleur de leurs lueurs. */
   get poolStyle(): string {
     return (LOOKS[this.biome.id] ?? LOOKS.forest).pool;
+  }
+
+  /** Nature de la terre du biome (herbe, neige, cendre…). */
+  get groundStyle(): string {
+    return (LOOKS[this.biome.id] ?? LOOKS.forest).ground;
   }
 
   get poolGlow(): string {

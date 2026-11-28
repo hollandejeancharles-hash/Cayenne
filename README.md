@@ -110,8 +110,8 @@ npm run typecheck
   couleur du monde, que la Fadeur délave à l'approche d'un gardien et qui revient d'un coup
   quand il est délivré.
 - **Monde infini** : sol et décors sont déduits des coordonnées et de la graine de l'acte.
-  Sanctuaires, ruines, cimetières, campements, cercles de pierres et bosquets apparaissent
-  au fil de l'exploration.
+  Sanctuaires, ruines, cimetières, campements, cercles de pierres, bosquets, puits, jardins
+  de pierres, autels et vergers apparaissent au fil de l'exploration.
 - **Huit biomes**, un par acte — Forêt de Jade, Marais des Kappa, Ruines Écarlates, Jardin
   des Cerisiers, Désert de Cendre, Cavernes de Cristal, Pics Enneigés, Néant Épicé — chacun
   avec sa météo, sa musique et son bestiaire, puis des échos recolorés à l'infini.
@@ -124,11 +124,14 @@ npm run typecheck
   fourrés et s'ouvre en clairières ; un pont de planches enjambe l'eau là où un chemin la
   traverse, des roseaux bordent les berges. Le sol vit : reflets qui glissent sur l'eau et la
   glace, veines de lave qui respirent et éclairent leurs abords, rides sous les pas, étincelles
-  sur la braise.
+  sur la braise, ronds de pluie dans le marais, traces de pas dans la neige et la cendre.
 - **Effets** : arc d'épée en couches dont la traînée se résorbe vers la pointe, étincelles en
   traits dans le sens du coup, ennemis qui volent en éclats rebondissants, douilles qui
   roulent, souffle au sol, traits de vitesse et poussière en ruée, portails en tourbillon d'où
   les ennemis jaillissent, feuillages qui frissonnent et perdent leurs feuilles sous la lame.
+  Les attaques ennemies s'annoncent par des zones au contour en pointillés qui défile (cônes,
+  disques qui clignotent avant l'impact, couloirs de charge à chevrons) ; un gardien entre en
+  soulevant la poussière, rougeoie en fureur et tombe dans une salve d'éclats.
 - **Vagues qui évoluent** : chaque vague dévoile une espèce du biome et ajoute une mutation
   cumulative (Carapace, Vélocité, Frénésie, Champions…).
 - **33 cartes d'épices** en quatre raretés.

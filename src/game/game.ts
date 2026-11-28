@@ -284,6 +284,11 @@ export class Game {
   private timers: { t: number; f: () => void }[] = [];
   private ghostPool: HTMLCanvasElement[] = [];
   private palettes = new Map<string, string[]>();
+  /** Traces de pas dans la neige ou la cendre : elles s'effacent en quelques secondes. */
+  marks: { x: number; y: number; t: number }[] = [];
+  private foot = 1;
+  private markX = 0;
+  private markY = 0;
   private nearby: Decor[] = [];
   /** Décors examinés par un coup d'épée, et ceux qui frissonnent encore. */
   private rustle: Decor[] = [];
@@ -292,6 +297,10 @@ export class Game {
   muzzle = { x: 0, y: 0, t: 0 };
   boss: Enemy | null = null;
   private bossFury = false;
+  /** Le gardien en scène est entré en fureur (mi-combat). */
+  get fury(): boolean {
+    return this.bossFury;
+  }
   cam = { x: 0, y: 0 };
   shakeAmt = 0;
   hitstop = 0;
@@ -374,6 +383,7 @@ export class Game {
     this.enemies = [];
     this.bullets = [];
     this.parts = [];
+    this.marks = [];
     this.texts = [];
     this.slashes = [];
     this.rings = [];
@@ -946,6 +956,11 @@ export class Game {
     this.bossPortrait = e.skin === e.def.sprites[0] && !e.hue ? guardianUrl(id) : null;
     this.grayTo(0.62, 3);
     this.ring(e.x, e.y - 8, 8, 120, '#ff3b5c', 0.8);
+    // Son arrivée soulève la poussière et balaie le sol.
+    this.wave(e.x, e.y, e.r, 96, '#ff3b5c', 0.7);
+    this.wave(e.x, e.y, e.r * 0.5, 60, 'rgba(255,255,255,0.8)', 0.45);
+    this.dust(e.x, e.y, 18);
+    this.sparks(e.x, e.y - 8, 0, Math.PI, 20, 230, '#ff8a9a');
     this.shake(9);
     const card = (): void => {
       this.shot = null;
@@ -1286,6 +1301,17 @@ export class Game {
           } else if (pool === 'embers' || pool === 'rift' || pool === 'crystal') {
             this.sparks(p.x, p.y - 1, -Math.PI / 2, 0.9, 3, 90, pool === 'embers' ? '#ffb347' : this.world.poolGlow);
           } else this.dust(p.x - mx * 4, p.y, 3, -mx * 18, -my * 10, pool === 'ice' ? '#f0f8ff' : '#e2d8c6');
+        }
+        // Neige et cendre gardent la trace de chaque pied, l'un après l'autre, tous les neuf pixels.
+        const soft = this.world.groundStyle;
+        if ((soft === 'snow' || soft === 'ash') && Math.hypot(p.x - this.markX, p.y - this.markY) > 9) {
+          this.markX = p.x;
+          this.markY = p.y;
+          if (this.world.surface(p.x, p.y) === 0) {
+            this.foot = -this.foot;
+            if (this.marks.length > 90) this.marks.shift();
+            this.marks.push({ x: p.x - my * 2.5 * this.foot, y: p.y + mx * 1.5 * this.foot, t: 7 });
+          }
         }
       } else p.stepT = 0.1;
       // Orientation : la visée pendant un coup, sinon le déplacement.
@@ -1793,6 +1819,23 @@ export class Game {
       this.audio.sfx('boom');
       this.ring(e.x, e.y - 8, 6, 90, '#ffc857', 0.7);
       for (let i = 0; i < 4; i++) this.fx('smoke', e.x + this.rng.range(-20, 20), e.y - 12 + this.rng.range(-16, 10), { fps: 10 + i * 2, scale: 1.4 });
+      // Il ne tombe pas d'un coup : une salve d'éclats le secoue encore, de plus en plus large.
+      const bx = e.x;
+      const by = e.y;
+      for (let i = 1; i <= 5; i++) {
+        this.timers.push({
+          t: i * 0.14,
+          f: () => {
+            const ox = bx + this.rng.range(-22, 22);
+            const oy = by - 10 + this.rng.range(-18, 12);
+            this.sparks(ox, oy, 0, Math.PI, 10, 200, i % 2 ? '#ffc857' : '#ffffff');
+            this.debris(ox, oy, by + 2, cols, 8, 150);
+            this.wave(bx, by, 6, 40 + i * 18, 'rgba(255,200,87,0.8)', 0.4);
+            this.fx('smoke', ox, oy, { fps: 14, scale: 1.2 });
+            this.shake(4);
+          },
+        });
+      }
       for (let i = 0; i < 3; i++) this.dropHeart(e.x, e.y);
       for (const o of this.enemies) if (o !== e && !o.dead) this.killEnemy(o, true);
       this.director.queue = [];
@@ -2161,6 +2204,19 @@ export class Game {
       }
     }
     this.ambient(dt);
+    if (this.marks.length) {
+      for (const m of this.marks) m.t -= dt;
+      if (this.marks[0].t <= 0) this.marks.shift();
+    }
+    // Gardien en fureur : des flammèches rouges montent de lui.
+    const boss = this.boss;
+    if (boss && this.bossFury && !boss.dead && this.rng.chance(dt * 26)) {
+      const life = this.rng.range(0.4, 0.8);
+      this.parts.push({
+        x: boss.x + this.rng.range(-boss.r, boss.r), y: boss.y - this.rng.range(0, 14), vx: this.rng.range(-8, 8), vy: -this.rng.range(20, 46),
+        life, max: life, color: this.rng.pick(['#ff3b5c', '#ff8a9a', '#ffc857']), size: 1, grav: -10, glow: true, len: 4, drag: 0.8,
+      });
+    }
     if (this.shaken.length) {
       for (const d of this.shaken) d.shake = Math.max(0, (d.shake ?? 0) - dt);
       this.shaken = this.shaken.filter((d) => (d.shake ?? 0) > 0);
@@ -2266,7 +2322,13 @@ export class Game {
     this.ambT = 0.04;
     const x = this.cam.x + this.rng.range(-0.55, 0.55) * this.r.vw;
     const y = this.cam.y + this.rng.range(-0.55, 0.55) * this.r.vh;
-    if (this.world.surface(x, y) !== 2) return;
+    const wet = this.world.surface(x, y) === 2;
+    // Sous la pluie, chaque goutte qui touche terre fait un petit rond — plus large sur l'eau.
+    if (this.world.biome.moteKind === 'rain') {
+      this.wave(x, y, 0.5, wet ? 6 : 3.2, wet ? 'rgba(206,234,255,0.7)' : 'rgba(190,214,230,0.42)', wet ? 0.42 : 0.24);
+      if (this.rng.chance(0.4)) this.wave(x + this.rng.range(-70, 70), y + this.rng.range(-40, 40), 0.5, 3, 'rgba(190,214,230,0.36)', 0.22);
+    }
+    if (!wet) return;
     const kind = this.world.poolStyle;
     if (kind === 'embers' || kind === 'rift') {
       const life = this.rng.range(0.6, 1.3);

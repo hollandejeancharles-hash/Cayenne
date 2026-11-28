@@ -55,6 +55,45 @@ function oval(g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry:
 }
 
 /** Dessine un sprite centré, éventuellement tourné (projectiles, effets). */
+/** Arc en pointillés dont les tirets défilent avec `phase` : le contour d'une zone annoncée. */
+function dashArc(ctx: CanvasRenderingContext2D, x: number, y: number, rad: number, a0: number, a1: number, phase: number, color: string, squash: number): void {
+  const n = Math.max(4, Math.round(((a1 - a0) * rad) / 7));
+  const step = (a1 - a0) / n;
+  const off = ((phase % 1) + 1) % 1;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  for (let i = -1; i < n; i++) {
+    const s0 = Math.max(a0, a0 + step * (i + off));
+    const s1 = Math.min(a1, a0 + step * (i + off + 0.55));
+    if (s1 <= s0) continue;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rad, rad * squash, 0, s0, s1);
+    ctx.stroke();
+  }
+}
+
+/** Zone circulaire annoncée au sol : elle se remplit, son contour tourne, puis elle clignote. */
+function warnDisc(g: Game, x: number, y: number, rad: number, k: number): void {
+  const s = g.r.s;
+  s.fillStyle = `rgba(255,59,92,${0.1 + 0.12 * k})`;
+  s.beginPath();
+  s.arc(x, y, rad, 0, TAU);
+  s.fill();
+  s.fillStyle = `rgba(255,90,110,${0.2 + 0.3 * k})`;
+  s.beginPath();
+  s.arc(x, y, rad * k, 0, TAU);
+  s.fill();
+  dashArc(s, x, y, rad, 0, TAU, g.clock * 2.2, `rgba(255,196,204,${0.55 + 0.45 * k})`, 1);
+  // Juste avant l'impact, le contour se ferme et clignote.
+  if (k > 0.72 && Math.floor(g.clock * 16) % 2) {
+    s.strokeStyle = '#ffffff';
+    s.lineWidth = 1;
+    s.beginPath();
+    s.arc(x, y, rad, 0, TAU);
+    s.stroke();
+  }
+}
+
 function centered(g: CanvasRenderingContext2D, spr: Sprite, x: number, y: number, rot = 0, scale = 1): void {
   if (!rot && scale === 1) {
     g.drawImage(spr.img, Math.round(x - spr.w / 2), Math.round(y - spr.h / 2));
@@ -134,6 +173,19 @@ export function renderGame(g: Game): void {
     l.globalCompositeOperation = 'lighter';
   }
 
+  // Traces de pas dans la neige ou la cendre.
+  for (const m of g.marks) {
+    // Un creux sombre, souligné d'un liseré clair : l'empreinte a du relief.
+    const x = Math.round(m.x) - 1;
+    const y = Math.round(m.y);
+    s.globalAlpha = Math.min(1, m.t / 2.5);
+    s.fillStyle = b.edge;
+    s.fillRect(x, y, 2, 2);
+    s.fillStyle = b.ground[3];
+    s.fillRect(x, y + 2, 2, 1);
+  }
+  s.globalAlpha = 1;
+
   // ── Au sol : ombres, flammes, portails, annonces d'attaque ──
   s.fillStyle = 'rgba(8,4,18,0.3)';
   for (const d of decorBuf) if (d.shadow) oval(s, d.x, d.y - 1, d.shadow, d.shadow * 0.36);
@@ -142,20 +194,7 @@ export function renderGame(g: Game): void {
 
   for (const h of g.hazards) {
     if (h.t < h.warn) {
-      const k = h.t / h.warn;
-      s.fillStyle = `rgba(255,59,92,${0.1 + 0.12 * k})`;
-      s.beginPath();
-      s.arc(h.x, h.y, h.r, 0, TAU);
-      s.fill();
-      s.fillStyle = `rgba(255,90,110,${0.2 + 0.3 * k})`;
-      s.beginPath();
-      s.arc(h.x, h.y, h.r * k, 0, TAU);
-      s.fill();
-      s.strokeStyle = `rgba(255,170,180,${0.5 + 0.4 * k})`;
-      s.lineWidth = 1;
-      s.beginPath();
-      s.arc(h.x, h.y, h.r, 0, TAU);
-      s.stroke();
+      warnDisc(g, h.x, h.y, h.r, h.t / h.warn);
     } else drawFire(g, h.x, h.y, h.r, Math.min(1, (h.warn + h.linger - h.t) / 0.3));
   }
 
@@ -213,35 +252,30 @@ export function renderGame(g: Game): void {
     const t = e.tele;
     if (!t || e.dead) continue;
     const a = Math.atan2(e.ay, e.ax);
+    const hot = `rgba(255,196,204,${0.5 + 0.5 * t.p})`;
     if (t.kind === 'cone') {
       const half = t.half ?? 0.9;
-      s.fillStyle = `rgba(255,59,92,${0.12 + 0.24 * t.p})`;
-      s.beginPath();
-      s.moveTo(e.x, e.y - 5);
-      s.arc(e.x, e.y - 5, t.r, a - half, a + half);
-      s.closePath();
-      s.fill();
-      s.fillStyle = `rgba(255,120,140,${0.3 + 0.5 * t.p})`;
-      s.beginPath();
-      s.moveTo(e.x, e.y - 5);
-      s.arc(e.x, e.y - 5, t.r * t.p, a - half, a + half);
-      s.closePath();
-      s.fill();
-    } else if (t.kind === 'circle') {
-      s.fillStyle = `rgba(255,59,92,${0.1 + 0.12 * t.p})`;
-      s.beginPath();
-      s.arc(e.x, e.y, t.r, 0, TAU);
-      s.fill();
-      s.fillStyle = `rgba(255,90,110,${0.2 + 0.3 * t.p})`;
-      s.beginPath();
-      s.arc(e.x, e.y, t.r * t.p, 0, TAU);
-      s.fill();
-      s.strokeStyle = `rgba(255,150,160,${0.5 + 0.4 * t.p})`;
+      const cx = e.x;
+      const cy = e.y - 5;
+      for (const [rad, col] of [[t.r, `rgba(255,59,92,${0.1 + 0.16 * t.p})`], [t.r * t.p, `rgba(255,120,140,${0.22 + 0.34 * t.p})`]] as const) {
+        s.fillStyle = col;
+        s.beginPath();
+        s.moveTo(cx, cy);
+        s.arc(cx, cy, rad, a - half, a + half);
+        s.closePath();
+        s.fill();
+      }
+      // Les deux bords du cône, et son arc en pointillés qui défile.
+      s.strokeStyle = hot;
       s.lineWidth = 1;
       s.beginPath();
-      s.arc(e.x, e.y, t.r, 0, TAU);
+      s.moveTo(cx + Math.cos(a - half) * t.r, cy + Math.sin(a - half) * t.r);
+      s.lineTo(cx, cy);
+      s.lineTo(cx + Math.cos(a + half) * t.r, cy + Math.sin(a + half) * t.r);
       s.stroke();
-    } else if (t.kind === 'line') {
+      dashArc(s, cx, cy, t.r, a - half, a + half, g.clock * 2.5, hot, 1);
+    } else if (t.kind === 'circle') warnDisc(g, e.x, e.y, t.r, t.p);
+    else if (t.kind === 'line') {
       s.strokeStyle = `rgba(255,59,92,${0.14 + 0.3 * t.p})`;
       s.lineWidth = Math.max(4, e.r * 1.6);
       s.beginPath();
@@ -254,7 +288,27 @@ export function renderGame(g: Game): void {
       s.moveTo(e.x, e.y - 2);
       s.lineTo(e.x + e.ax * t.r * t.p, e.y - 2 + e.ay * t.r * t.p);
       s.stroke();
+      // Chevrons qui filent le long du couloir, dans le sens de la charge.
+      const w = Math.max(2, e.r * 0.7);
+      s.strokeStyle = hot;
+      for (let i = 0; i < 4; i++) {
+        const d = ((i / 4 + g.clock * 1.4) % 1) * t.r;
+        const x = e.x + e.ax * d;
+        const y = e.y - 2 + e.ay * d;
+        s.beginPath();
+        s.moveTo(x - e.ax * 3 - e.ay * w, y - e.ay * 3 + e.ax * w);
+        s.lineTo(x, y);
+        s.lineTo(x - e.ax * 3 + e.ay * w, y - e.ay * 3 - e.ax * w);
+        s.stroke();
+      }
     }
+  }
+
+  // Gardien en fureur : une lueur rouge bat sous lui.
+  if (g.boss && g.fury && !g.boss.dead) {
+    const beat = 0.5 + 0.5 * Math.sin(g.clock * 7);
+    r.glow(g.boss.x, g.boss.y - 8, 26 + 6 * beat, '#ff3b5c', 0.3 + 0.25 * beat);
+    r.light(g.boss.x, g.boss.y - 8, 90, '#ff5a6a', 0.5 + 0.2 * beat);
   }
 
   s.fillStyle = 'rgba(10,4,20,0.34)';
