@@ -57,10 +57,17 @@ function oval(g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry:
 /** Projectiles des motifs ennemis : quatre familles, lisibles d'un coup d'œil. Orbe orange,
  * trait cyan qui file, grosse orbe violette (qui palpite avant d'éclater), mine rose qui
  * clignote puis vise. Tous ont un cœur blanc et un halo. */
+/** Éclat d'un projectile ennemi : retenu à sa naissance (un anneau de quinze orbes nées au même
+ * point ferait une tache blanche) et tant qu'il est encore un fantôme inoffensif. */
+export function shotGlow(q: Bullet): number {
+  return Math.min(1, 0.2 + q.age / 0.18) * (q.age < (q.arm ?? 0) ? 0.4 : 1);
+}
+
 function drawFam(g: Game, q: Bullet, x: number, y: number): void {
   const r = g.r;
   const s = r.s;
   const col = q.shot.color;
+  const k = shotGlow(q);
   if (q.fam === 'bolt') {
     const sp = Math.hypot(q.vx, q.vy) || 1;
     const dx = q.vx / sp;
@@ -69,7 +76,7 @@ function drawFam(g: Game, q: Bullet, x: number, y: number): void {
     pxLine(s, q.x - dx * 6, q.y - dy * 6, q.x, q.y, col);
     s.fillStyle = '#ffffff';
     s.fillRect(x, y, 2, 1);
-    r.glow(q.x, q.y, 8, col, 0.7);
+    r.glow(q.x, q.y, 8, col, 0.7 * k);
     return;
   }
   if (q.fam === 'mine' && q.hold !== undefined && q.hold > 0) {
@@ -83,7 +90,7 @@ function drawFam(g: Game, q: Bullet, x: number, y: number): void {
       const a = Math.atan2(g.player.y - 7 - q.y, g.player.x - q.x);
       pxLine(s, q.x + Math.cos(a) * 6, q.y + Math.sin(a) * 6, q.x + Math.cos(a) * 22, q.y + Math.sin(a) * 22, 'rgba(255,59,138,0.7)');
     }
-    r.glow(q.x, q.y, 10, col, blink ? 0.75 : 0.4);
+    r.glow(q.x, q.y, 10, col, (blink ? 0.75 : 0.4) * k);
     return;
   }
   const big = q.fam === 'big';
@@ -96,8 +103,8 @@ function drawFam(g: Game, q: Bullet, x: number, y: number): void {
   oval(s, x - 0.5, y - 0.5, rad * 0.55, rad * 0.55);
   s.fillStyle = '#ffffff';
   s.fillRect(x - 1, y - 1, big ? 2 : 1, big ? 2 : 1);
-  r.glow(q.x, q.y, big ? 14 : 10, col, 0.7);
-  if (big) r.light(q.x, q.y, 30, col, 0.45);
+  r.glow(q.x, q.y, big ? 14 : 10, col, 0.7 * k);
+  if (big) r.light(q.x, q.y, 30, col, 0.45 * k);
 }
 
 /** Dessine un sprite centré, éventuellement tourné (projectiles, effets). */
@@ -479,7 +486,10 @@ export function renderGame(g: Game): void {
     const x = Math.round(q.x);
     const y = Math.round(q.y);
     if (q.fam) {
+      // Tout juste née à bout portant, la balle est encore un fantôme : elle ne blesse pas.
+      if (!q.friendly && q.age < (q.arm ?? 0)) r.s.globalAlpha = 0.4;
       drawFam(g, q, x, y);
+      r.s.globalAlpha = 1;
       continue;
     }
     if (q.kind === 'orb') {
@@ -988,8 +998,15 @@ function drawEnemy(g: Game, e: Enemy): void {
   const sy = e.scale * (1 - e.squash);
   const white = e.flash > 0 || (e.blink && Math.floor(g.clock * 20) % 2 === 0);
   const y = e.y - e.z - hover;
-  if (e.alpha < 1) s.globalAlpha = Math.max(0, e.alpha);
-  drawSprite(s, f, e.x, y, false, sx, sy, white);
+  const a0 = e.alpha < 1 ? Math.max(0, e.alpha) : 1;
+  s.globalAlpha = a0;
+  drawSprite(s, f, e.x, y, false, sx, sy, false);
+  // L'éclair de coup se pose sur le sprite au lieu de le remplacer : plusieurs ennemis touchés
+  // ensemble ne s'allument pas en une seule tache blanche autour de Cayenne.
+  if (white) {
+    s.globalAlpha = a0 * (e.blink ? 0.85 : 0.65);
+    drawSprite(s, f, e.x, y, false, sx, sy, true);
+  }
   s.globalAlpha = 1;
   const top = y - (e.boss ? f.ay : f.h * sy);
 
@@ -1045,7 +1062,9 @@ function drawPlayer(g: Game): void {
   rig.compose(p);
   const flash = p.hurtT >= 0.66;
   const blink = p.hurtT > 0 && !flash && Math.floor(g.clock * 18) % 2 === 0;
-  const img = flash ? rig.silhouette('#ffffff') : rig.canvas;
+  // Touchée, Cayenne vire au rose pâle plutôt qu'au blanc pur : sous le seuil du flou lumineux,
+  // elle ne s'allume pas en tache qui masquerait les projectiles autour d'elle.
+  const img = flash ? rig.silhouette('#ffb8c4') : rig.canvas;
   s.save();
   if (blink) s.globalAlpha = 0.35;
   s.translate(Math.round(p.x), Math.round(p.y));
@@ -1151,19 +1170,20 @@ function drawHd(g: Game): void {
     const sp = Math.hypot(q.vx, q.vy) || 1;
     const ang = Math.atan2(q.vy, q.vx) + Math.PI / 2;
     const col = q.shot.color;
+    const k = q.friendly ? 1 : shotGlow(q);
     if (q.fam === 'bolt') {
-      r.streak('trace', q.x - (q.vx / sp) * 4, q.y - (q.vy / sp) * 4, ang - Math.PI / 2, 10, 1.6, col, 0.7);
-      r.sprite('glow', q.x, q.y, 12, 12, 0, col, 0.22);
+      r.streak('trace', q.x - (q.vx / sp) * 4, q.y - (q.vy / sp) * 4, ang - Math.PI / 2, 10, 1.6, col, 0.7 * k);
+      r.sprite('glow', q.x, q.y, 12, 12, 0, col, 0.22 * k);
     } else if (q.fam === 'mine') {
       const blink = Math.floor(t * (q.hold !== undefined && q.hold < 0.35 ? 22 : 8)) % 2 === 0;
-      r.sprite('glow', q.x, q.y, 16, 16, 0, col, blink ? 0.35 : 0.15);
-      r.sprite('starB', q.x, q.y, 12, 12, t * 3, col, blink ? 0.5 : 0.15);
+      r.sprite('glow', q.x, q.y, 16, 16, 0, col, (blink ? 0.35 : 0.15) * k);
+      r.sprite('starB', q.x, q.y, 12, 12, t * 3, col, (blink ? 0.5 : 0.15) * k);
     } else if (q.fam === 'big') {
       const pulse = 0.85 + 0.15 * Math.sin(t * 9 + q.x);
-      r.sprite('glow', q.x, q.y, 26 * pulse, 26 * pulse, 0, col, 0.18);
-      r.sprite('halo', q.x, q.y, 18, 18, t * 2, col, 0.18);
+      r.sprite('glow', q.x, q.y, 26 * pulse, 26 * pulse, 0, col, 0.18 * k);
+      r.sprite('halo', q.x, q.y, 18, 18, t * 2, col, 0.18 * k);
     } else if (q.fam) {
-      r.sprite('glow', q.x, q.y, 14, 14, 0, col, 0.22);
+      r.sprite('glow', q.x, q.y, 14, 14, 0, col, 0.22 * k);
     } else if (q.kind === 'shot') {
       r.streak('trace', q.x - (q.vx / sp) * 5, q.y - (q.vy / sp) * 5, ang - Math.PI / 2, 12, 1.4, '#ffb347', 0.8);
       r.sprite('glow', q.x, q.y, 10, 10, 0, '#ff9a3a', 0.3);
@@ -1239,8 +1259,10 @@ function drawHd(g: Game): void {
     if (q.friendly) continue;
     const big = q.fam === 'big';
     const k = big ? 1.7 : 1;
-    r.sprite('glow', q.x, q.y, 11 * k, 11 * k, 0, '#140a1e', 0.55, 0);
-    r.sprite('glow', q.x, q.y, 6.5 * k, 6.5 * k, 0, q.shot.color, 0.9);
-    r.sprite('glow', q.x, q.y, 2.6 * k, 2.6 * k, 0, '#ffffff', 0.85);
+    const ghost = q.age < (q.arm ?? 0) ? 0.35 : 1;
+    const lit = shotGlow(q);
+    r.sprite('glow', q.x, q.y, 11 * k, 11 * k, 0, '#140a1e', 0.55 * ghost, 0);
+    r.sprite('glow', q.x, q.y, 6.5 * k, 6.5 * k, 0, q.shot.color, 0.9 * lit);
+    r.sprite('glow', q.x, q.y, 2.6 * k, 2.6 * k, 0, '#ffffff', 0.85 * lit);
   }
 }

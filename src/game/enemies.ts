@@ -90,6 +90,9 @@ export interface Enemy {
   /** Multiplicateur de dégâts subis (carapace). */
   armor: number;
   orbitCd: number;
+  /** Tour d'attaque : secondes pendant lesquelles il compte parmi ceux qui attaquent (voir
+   * `Game.mayAttack`). */
+  atk: number;
   tele: Telegraph | null;
   blink: boolean;
   /** Sprite retenu (variante de palier) et rotation de teinte. */
@@ -212,7 +215,7 @@ const hopper: AI = (e, g, dt) => {
       e.z = 0;
       e.squash = 0.32;
       // Une réception sur trois projette un petit anneau d'orbes lentes.
-      if (++e.m % 3 === 0) ring(g, e, 4 + Math.min(4, e.tier * 2), 42, g.rng.angle(), { life: 2.4 });
+      if (++e.m % 3 === 0 && g.mayAttack(e, 0.9)) ring(g, e, 4 + Math.min(4, e.tier * 2), 42, g.rng.angle(), { life: 2.4 });
     }
   }
 };
@@ -226,7 +229,7 @@ const swarmer: AI = (e, g, dt) => {
   e.cd -= dt * g.haste;
   if (e.cd <= 0) {
     e.cd = g.rng.range(4, 6.5);
-    if (d > 40 && d < 150) shot(g, e.x, e.y - 4, toward(g, e), 55, e.dmg * 0.7, { life: 3 });
+    if (d > 40 && d < 150 && g.mayAttack(e, 0.5)) shot(g, e.x, e.y - 4, toward(g, e), 55, e.dmg * 0.7, { life: 3 });
   }
 };
 
@@ -237,6 +240,7 @@ const swoop: AI = (e, g, dt) => {
     stop(e, dt);
     e.blink = true;
     e.t -= dt * g.haste;
+    e.tele = { kind: 'line', r: e.speed * 3.5 * 0.42, p: 1 - Math.max(0, e.t) / 0.5 };
     if (e.t <= 0) go(e, 'swoop', 0.42);
   } else if (e.state === 'swoop') {
     e.vx = e.ax * e.speed * 3.5;
@@ -253,8 +257,8 @@ const swoop: AI = (e, g, dt) => {
     const w = Math.sin(e.anim * 5 + e.id) * 0.7;
     steer(e, dx - dy * w, dy + dx * w, e.speed, dt, 5);
     e.cd -= dt * g.haste;
-    if (e.cd <= 0 && d < 110) {
-      go(e, 'windup', 0.4);
+    if (e.cd <= 0 && d < 110 && g.mayAttack(e, 1.3)) {
+      go(e, 'windup', 0.5);
       e.ax = dx;
       e.ay = dy;
       look(e, dx, dy);
@@ -268,19 +272,27 @@ const orbit: AI = (e, g, dt) => {
   const R = P(e, 'orbit', 74);
   if (e.n === 0) e.n = g.rng.sign();
   const rad = Math.max(-1, Math.min(1, (d - R) / 30));
-  steer(e, -dy * e.n + dx * rad, dx * e.n + dy * rad, e.speed, dt, 4);
-  e.cd -= dt * g.haste;
-  if (e.cd <= 0 && d < R * 1.7) {
-    e.cd = P(e, 'cd', 2.6) * g.rng.range(0.8, 1.2);
-    e.pose = 0.3;
-    if (P(e, 'pat', 0) === 1) ring(g, e, 6, 44, g.rng.angle(), { curve: e.n * 0.9, life: 3.6 });
-    else if (P(e, 'pat', 0) === 2) {
-      // Rafale : trois traits en ligne, puis une seconde, décalée.
-      stream(g, e, 3, toward(g, e), P(e, 'pspeed', 110), 20, { fam: 'bolt', life: 2.4 });
-      g.after(0.22, () => !e.dead && stream(g, e, 3, toward(g, e) + 0.18 * e.n, P(e, 'pspeed', 110), 20, { fam: 'bolt', life: 2.4 }));
-    } else fan(e, g, P(e, 'n', 3), Math.atan2(dy, dx), P(e, 'spread', 0.2), P(e, 'pspeed', 100));
-    g.sfxAt('shoot', e.x);
+  // Pendant l'annonce, il ralentit sans cesser de tourner.
+  const cast = e.state === 'cast';
+  steer(e, -dy * e.n + dx * rad, dx * e.n + dy * rad, e.speed * (cast ? 0.35 : 1), dt, 4);
+  if (!cast) {
+    e.cd -= dt * g.haste;
+    if (e.cd <= 0 && d < R * 1.7 && g.mayAttack(e, 1.2)) go(e, 'cast', 0.45);
+    return;
   }
+  e.t -= dt * g.haste;
+  e.tele = { kind: 'charge', r: 6, p: 1 - Math.max(0, e.t) / 0.45 };
+  if (e.t > 0) return;
+  e.state = 'fly';
+  e.cd = P(e, 'cd', 2.6) * g.rng.range(0.8, 1.2);
+  e.pose = 0.3;
+  if (P(e, 'pat', 0) === 1) ring(g, e, 6, 44, g.rng.angle(), { curve: e.n * 0.9, life: 3.6 });
+  else if (P(e, 'pat', 0) === 2) {
+    // Rafale : trois traits en ligne, puis une seconde, décalée.
+    stream(g, e, 3, toward(g, e), P(e, 'pspeed', 110), 20, { fam: 'bolt', life: 2.4 });
+    g.after(0.22, () => !e.dead && stream(g, e, 3, toward(g, e) + 0.18 * e.n, P(e, 'pspeed', 110), 20, { fam: 'bolt', life: 2.4 }));
+  } else fan(e, g, P(e, 'n', 3), Math.atan2(dy, dx), P(e, 'spread', 0.2), P(e, 'pspeed', 100));
+  g.sfxAt('shoot', e.x);
 };
 
 /** S'approche, arme son coup (cône rouge), frappe, souffle. */
@@ -329,10 +341,17 @@ const striker: AI = (e, g, dt) => {
   } else if (e.state === 'recover') {
     stop(e, dt);
     e.t -= dt * g.haste;
-    if (e.t <= 0) e.state = 'chase';
+    if (e.t <= 0) {
+      e.state = 'chase';
+      // Il laisse passer un temps avant de reprendre son tour : les autres peuvent frapper.
+      e.cd = g.rng.range(0.5, 1.1);
+    }
   } else {
-    steer(e, dx, dy, e.speed, dt);
-    if (d < reach - 4) {
+    e.cd -= dt;
+    if (e.n === 0) e.n = g.rng.sign();
+    if (d < reach + 22 && e.cd > 0) steer(e, -dy * e.n - dx * 0.4, dx * e.n - dy * 0.4, e.speed * 0.7, dt, 5);
+    else steer(e, dx, dy, e.speed, dt);
+    if (d < reach - 4 && e.cd <= 0 && g.mayAttack(e, windup * P(e, 'combo', 1) + 0.6)) {
       go(e, 'windup', windup);
       e.ax = dx;
       e.ay = dy;
@@ -348,7 +367,7 @@ const dasher: AI = (e, g, dt) => {
   if (e.state === 'aim') {
     stop(e, dt);
     e.t -= dt * g.haste;
-    e.tele = { kind: 'line', r: 96, p: 1 - Math.max(0, e.t) / 0.45 };
+    e.tele = { kind: 'line', r: 96, p: 1 - Math.max(0, e.t) / 0.5 };
     if (e.t <= 0) {
       go(e, 'dash', 0.3);
       g.sfxAt('dash', e.x);
@@ -375,8 +394,8 @@ const dasher: AI = (e, g, dt) => {
     const w = Math.sin(e.anim * 6 + e.id) * 0.8;
     steer(e, dx - dy * w, dy + dx * w, e.speed, dt, 6);
     e.cd -= dt * g.haste;
-    if (d < 84 && e.cd <= 0) {
-      go(e, 'aim', 0.45);
+    if (d < 84 && e.cd <= 0 && g.mayAttack(e, 1.3)) {
+      go(e, 'aim', 0.5);
       e.cd = g.rng.range(1.2, 2.2);
       e.ax = dx;
       e.ay = dy;
@@ -433,7 +452,7 @@ const charger: AI = (e, g, dt) => {
     default:
       steer(e, dx, dy, e.speed, dt, 4);
       e.cd -= dt * g.haste;
-      if (e.cd <= 0 && d < 150) {
+      if (e.cd <= 0 && d < 150 && g.mayAttack(e, windup + 1.2)) {
         go(e, 'aim', windup);
         e.cd = g.rng.range(2, 3.2);
       }
@@ -454,7 +473,7 @@ function chargeEnd(e: Enemy, g: Game): void {
 /** Garde ses distances et tire ; `snipe` annonce un tir tendu par une ligne. */
 const shooter: AI = (e, g, dt) => {
   const [dx, dy, d] = aim(e, g);
-  const windup = P(e, 'windup', 0.6);
+  const windup = Math.max(0.5, P(e, 'windup', 0.6));
   const snipe = P(e, 'snipe', 0) > 0;
   if (e.state === 'cast') {
     stop(e, dt);
@@ -505,7 +524,7 @@ const shooter: AI = (e, g, dt) => {
   const range = P(e, 'range', 100);
   kite(e, g, dt, range - 30, range + 30);
   e.cd -= dt * g.haste;
-  if (e.cd <= 0 && d < range + 90) {
+  if (e.cd <= 0 && d < range + 90 && g.mayAttack(e, windup + 0.16 * P(e, 'burst', 1) + 0.6)) {
     go(e, 'cast', windup);
     e.ax = dx;
     e.ay = dy;
@@ -519,7 +538,7 @@ const mortar: AI = (e, g, dt) => {
     stop(e, dt);
     look(e, dx, dy);
     e.t -= dt * g.haste;
-    e.tele = { kind: 'charge', r: 6, p: 1 - Math.max(0, e.t) / 0.5 };
+    e.tele = { kind: 'charge', r: 6, p: 1 - Math.max(0, e.t) / 0.6 };
     if (e.t <= 0) {
       const n = P(e, 'n', 1);
       for (let i = 0; i < n; i++) {
@@ -536,7 +555,7 @@ const mortar: AI = (e, g, dt) => {
   }
   kite(e, g, dt, 80, 140);
   e.cd -= dt * g.haste;
-  if (e.cd <= 0 && d < 190) go(e, 'cast', 0.5);
+  if (e.cd <= 0 && d < 190 && g.mayAttack(e, 1.8)) go(e, 'cast', 0.6);
 };
 
 /** Avance lentement et libère un anneau de spores. */
@@ -562,7 +581,7 @@ const ringer: AI = (e, g, dt) => {
   }
   steer(e, dx, dy, e.speed, dt);
   e.cd -= dt * g.haste;
-  if (e.cd <= 0 && d < 120) go(e, 'puff', 0.55);
+  if (e.cd <= 0 && d < 120 && g.mayAttack(e, 1.4)) go(e, 'puff', 0.55);
 };
 
 /** Fonce sur Cayenne et explose. */
@@ -606,7 +625,7 @@ const slammer: AI = (e, g, dt) => {
     if (e.t <= 0) e.state = 'walk';
   } else {
     steer(e, dx, dy, e.speed, dt, 4);
-    if (d < radius - 6) go(e, 'windup', 0.85);
+    if (d < radius - 6 && g.mayAttack(e, 1.6)) go(e, 'windup', 0.85);
   }
 };
 
@@ -664,7 +683,10 @@ const teleporter: AI = (e, g, dt) => {
       if (d < 60) steer(e, -dx, -dy, e.speed, dt, 4);
       else steer(e, -dy, dx, e.speed * 0.6, dt, 3);
       e.t -= dt * g.haste;
-      if (e.t <= 0) go(e, 'vanish', 0.35);
+      if (e.t <= 0) {
+        if (g.mayAttack(e, 1.4)) go(e, 'vanish', 0.35);
+        else e.t = 0.4;
+      }
   }
 };
 
@@ -702,7 +724,8 @@ const burrower: AI = (e, g, dt) => {
       steer(e, dx, dy, e.speed * 1.7, dt, 6);
       if (g.rng.chance(dt * 16)) g.burst(e.x, e.y, '#8a6a4a', 1, 26);
       e.t -= dt;
-      if (d < 12 || e.t <= 0) go(e, 'rise', 0.6);
+      if ((d < 12 || e.t <= 0) && g.mayAttack(e, 1.3)) go(e, 'rise', 0.6);
+      else if (e.t <= 0) e.t = 0.4;
   }
 };
 
@@ -745,7 +768,7 @@ const leaper: AI = (e, g, dt) => {
     default:
       steer(e, dx, dy, e.speed, dt, 5);
       e.cd -= dt * g.haste;
-      if (d < 110 && e.cd <= 0) {
+      if (d < 110 && e.cd <= 0 && g.mayAttack(e, 1.5)) {
         go(e, 'crouch', 0.45);
         e.cd = g.rng.range(1.6, 2.6);
         e.tx = g.player.x;
@@ -771,7 +794,7 @@ const healer: AI = (e, g, dt) => {
       healed = true;
     }
     g.ring(e.x, e.y - 6, 6, 80, '#7dff9a', 0.5);
-    ring(g, e, 6, 36, g.rng.angle(), { life: 3 }, 7 * g.director.dmgMul());
+    if (g.mayAttack(e, 0.8)) ring(g, e, 6, 36, g.rng.angle(), { life: 3 }, 7 * g.director.dmgMul());
     if (healed) g.sfxAt('heal', e.x);
   }
 };
@@ -783,7 +806,7 @@ const breather: AI = (e, g, dt) => {
     case 'inhale':
       stop(e, dt);
       e.t -= dt * g.haste;
-      e.tele = { kind: 'cone', r: 84, p: 1 - Math.max(0, e.t) / 0.55, half: 0.5 };
+      e.tele = { kind: 'cone', r: 84, p: 1 - Math.max(0, e.t) / 0.6, half: 0.5 };
       if (e.t <= 0) {
         go(e, 'breath', 0.9);
         e.cd = 0;
@@ -815,8 +838,8 @@ const breather: AI = (e, g, dt) => {
       if (d > 74) steer(e, dx, dy, e.speed, dt, 4);
       else stop(e, dt);
       e.cd -= dt * g.haste;
-      if (d < 92 && e.cd <= 0) {
-        go(e, 'inhale', 0.55);
+      if (d < 92 && e.cd <= 0 && g.mayAttack(e, 1.9)) {
+        go(e, 'inhale', 0.6);
         e.ax = dx;
         e.ay = dy;
         e.n = g.rng.sign();
@@ -833,6 +856,7 @@ const sheller: AI = (e, g, dt) => {
     stop(e, dt);
     e.armor = 0.12;
     e.squash = 0.22;
+    if (e.t <= 0 && !g.mayAttack(e, 1.1)) e.t = 0.3;
     if (e.t <= 0) {
       e.armor = 1;
       e.squash = -0.25;
@@ -856,7 +880,7 @@ const summoner: AI = (e, g, dt) => {
     e.tele = { kind: 'charge', r: 7, p: 1 - Math.max(0, e.t) / 0.8 };
     if (e.t <= 0) {
       e.pose = 0.4;
-      if (g.enemies.length < 30) {
+      if (g.enemies.length < 12) {
         for (let i = 0; i < 2; i++) {
           const a = g.rng.angle();
           g.spawnEnemy(e.def.minion ?? 'larva', e.x + Math.cos(a) * 22, e.y + Math.sin(a) * 18, i * 0.1);
@@ -871,7 +895,7 @@ const summoner: AI = (e, g, dt) => {
   }
   kite(e, g, dt, 120, 170);
   e.cd -= dt * g.haste;
-  if (e.cd <= 0) go(e, 'cast', 0.8);
+  if (e.cd <= 0 && g.mayAttack(e, 1.4)) go(e, 'cast', 0.8);
 };
 
 // ── Espèces ──

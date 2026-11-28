@@ -138,7 +138,8 @@ export class Director {
     const shuffled = allowed.slice(0, -1).sort(() => g.rng.next() - 0.5);
     const featured: EnemyDef[] = [allowed[count - 1], ...shuffled.slice(0, w > 3 ? 2 : 1)];
 
-    let budget = (12 + 4 * w + 0.08 * w * w) * (1 + 0.15 * this.level('swarm'));
+    // Des vagues plus courtes en nombre : on y apprend chaque espèce au lieu de s'y noyer.
+    let budget = (8 + 3 * w + 0.06 * w * w) * (1 + 0.15 * this.level('swarm'));
     if (boss) budget *= 0.35;
     const cheapest = featured.reduce((a, b) => (a.cost < b.cost ? a : b));
     this.queue = [];
@@ -166,6 +167,19 @@ export class Director {
     g.audio.sfx(boss ? 'boss' : 'wave');
   }
 
+  /** Combien d'ennemis vivants à la fois : peu, façon Returnal, pour lire chaque annonce. */
+  cap(): number {
+    if (this.isBossWave()) return 3;
+    return Math.min(12, 4 + Math.ceil(this.wave / 2) + Math.floor(this.level('swarm') / 2));
+  }
+
+  /** Les petites bêtes (larves, rats) ne comptent que pour moitié. */
+  private weight(g: Game): number {
+    let n = 0;
+    for (const e of g.enemies) if (!e.dead && !e.boss) n += e.def.cost < 1 ? 0.5 : 1;
+    return n;
+  }
+
   /** Ennemis restants (en file ou vivants). */
   remaining(g: Game): number {
     return this.queue.length + g.enemies.length;
@@ -180,27 +194,30 @@ export class Director {
         break;
       case 'spawn': {
         const alive = g.enemies.length;
+        const load = this.weight(g);
         this.groupT -= dt;
-        const cap = Math.min(48, 14 + this.wave * 2);
-        if (this.queue.length && alive < cap && (alive <= 3 || this.groupT <= 0)) {
-          const n = Math.min(this.queue.length, 4 + Math.floor(this.wave / 2), 12, Math.ceil(cap - alive));
+        const cap = this.cap();
+        // Un groupe arrive quand le précédent est presque défait, ou après un temps : jamais un flot.
+        if (this.queue.length && load < cap && (load <= Math.max(1, cap * 0.4) || this.groupT <= 0)) {
+          const n = Math.min(this.queue.length, 3 + Math.floor(this.wave / 6), 5, Math.ceil(cap - load));
+          // D'un seul côté, pour qu'on les voie venir ; parfois de deux, plus tard dans la partie.
           const base = g.rng.angle();
-          const surround = g.rng.chance(0.4);
+          const split = this.wave >= 6 && g.rng.chance(0.2);
           for (let i = 0; i < n; i++) {
             const id = this.queue.shift()!;
             const def = ENEMIES[id] ?? BOSSES[id];
             let x = g.player.x;
             let y = g.player.y;
             for (let k = 0; k < 10; k++) {
-              const a = surround ? g.rng.angle() : base + g.rng.range(-0.8, 0.8);
-              const dist = def.boss ? 100 : g.rng.range(72, 124);
+              const a = base + (split && i % 2 ? Math.PI : 0) + g.rng.range(-0.55, 0.55);
+              const dist = def.boss ? 100 : g.rng.range(96, 136);
               x = g.player.x + Math.cos(a) * dist;
-              y = g.player.y + Math.sin(a) * dist * 0.8;
+              y = g.player.y + Math.sin(a) * dist * 0.7;
               if (!g.world.blocked(x, y, def.r + 3)) break;
             }
-            g.spawnEnemy(id, x, y, i * 0.07);
+            g.spawnEnemy(id, x, y, i * 0.12);
           }
-          this.groupT = Math.max(2.6, 6 - this.wave * 0.15);
+          this.groupT = Math.max(3.5, 7 - this.wave * 0.15);
           g.audio.sfx('spawn');
         }
         if (!this.queue.length && alive === 0) {

@@ -129,6 +129,8 @@ export interface Bullet {
   split?: number;
   splitN?: number;
   home?: number;
+  /** Né à bout portant de Cayenne : inoffensif tant que son âge n'a pas atteint ce délai. */
+  arm?: number;
 }
 
 /** Onde de choc au sol : un anneau qui s'élargit ; on le franchit d'une ruée. */
@@ -1574,6 +1576,7 @@ export class Game {
     else if (st === 'cards' || st === 'event' || st === 'over' || st === 'title') this.audio.setIntensity(0);
     if (st === 'play') this.audio.ambientTick(rdt);
     this.vfx.tick(rdt);
+    this.vfx.calm += ((st === 'play' ? this.threatNear() : 0) - this.vfx.calm) * Math.min(1, 10 * rdt);
     this.zoomPunch *= Math.exp(-7 * rdt);
     this.gray += (this.grayGoal - this.gray) * (1 - Math.exp(-this.grayRate * rdt));
     this.ui.view(this.zoom + this.zoomPunch, this.gray);
@@ -3127,7 +3130,8 @@ export class Game {
   private makeEnemy(id: string, x: number, y: number, elite: boolean): Enemy {
     const def: EnemyDef = ENEMIES[id] ?? BOSSES[id];
     const d = this.director;
-    const hp = def.hp * d.hpMul() * (elite ? 2.6 : 1) * (def.boss ? 1 : this.enemyHpMult);
+    // Moins d'ennemis à la fois, chacun un peu plus solide.
+    const hp = def.hp * d.hpMul() * (elite ? 2.6 : 1) * (def.boss ? 1 : 1.15 * this.enemyHpMult);
     // Variante de sprite : une par cycle de biomes ; les élites portent la suivante.
     const v = d.tier() + (elite ? 1 : 0);
     const e: Enemy = {
@@ -3135,7 +3139,7 @@ export class Game {
       dmg: def.dmg * d.dmgMul() * (elite ? 1.2 : 1), speed: def.speed * d.speedMul(), state: 'idle', t: this.rng.range(0.2, 0.6),
       cd: this.rng.range(1, 2.4), n: 0, m: 0, ax: 1, ay: 0, tx: x, ty: y, face: x < this.player.x ? 1 : -1, dir: 0, anim: this.rng.range(0, 3), pose: 0,
       z: 0, flash: 0, hurtT: -1, stun: -1, hitA: NaN, spin: 0, pt: 0, squash: 0, alpha: 1, spawnT: 0, burn: 0, burnDps: 0, burnTick: 0, chill: 0, elite, boss: !!def.boss,
-      scale: (def.scale ?? 1) * (elite ? 1.25 : 1), tier: d.tier(), dead: false, contact: !!def.contact, hidden: false, armor: 1, orbitCd: 0,
+      scale: (def.scale ?? 1) * (elite ? 1.25 : 1), tier: d.tier(), dead: false, contact: !!def.contact, hidden: false, armor: 1, orbitCd: 0, atk: 0,
       tele: null, blink: false, skin: def.sprites[v % def.sprites.length], hue: Math.floor(v / def.sprites.length) * 70, strip: 'Idle', ft: 0, fps: 8, loop: true,
     };
     return e;
@@ -3143,8 +3147,60 @@ export class Game {
 
   enemyBullet(x: number, y: number, a: number, speed: number, dmg: number, shot: Shot, life = 4, o: Partial<Bullet> = {}): void {
     speed *= this.enemyShotSpeed;
-    if (this.bullets.length > 640) return;
-    this.bullets.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 3, dmg, life, age: 0, friendly: false, pierce: 0, kind: 'orb', shot, hit: null, ...o });
+    if (this.bullets.length > 420) return;
+    // Une balle qui naît collée à Cayenne (au corps à corps) ne blesse qu'après un battement :
+    // le temps de la voir partir.
+    const arm = Math.hypot(x - this.player.x, y - this.player.y + 7) < 40 ? 0.22 : 0;
+    this.bullets.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 3, dmg, life, age: 0, friendly: false, pierce: 0, kind: 'orb', shot, hit: null, arm, ...o });
+  }
+
+  /** Menace autour de Cayenne (0 à 1) : projectiles ennemis tout proches, annonces d'attaque
+   * à portée. Sert à effacer les lueurs quand il faut lire l'action. */
+  private threatNear(): number {
+    const p = this.player;
+    let n = 0;
+    for (const b of this.bullets) {
+      if (b.friendly || b.life <= 0) continue;
+      const d = Math.hypot(b.x - p.x, b.y - p.y + 7);
+      if (d < 70) n += d < 35 ? 1 : 0.5;
+    }
+    for (const e of this.enemies) if (!e.dead && e.tele && Math.hypot(e.x - p.x, e.y - p.y) < 60) n += 1;
+    for (const h of this.hazards) if (h.t < h.warn && Math.hypot(h.x - p.x, h.y - p.y) < h.r + 30) n += 1;
+    return Math.min(1, n / 4);
+  }
+
+  /** Ennemis qui attaquent en ce moment (tours pris), recompté à chaque image. */
+  attackers = 0;
+
+  /** Combien d'ennemis peuvent attaquer à la fois : peu, pour qu'on lise chaque annonce et qu'on
+   * apprenne les motifs ; un seul à côté d'un gardien. */
+  maxAttackers(): number {
+    if (this.boss && !this.boss.dead) return 1;
+    const w = this.director.wave;
+    return w < 4 ? 2 : w < 11 ? 3 : 4;
+  }
+
+  /** Dans le champ de la caméra, avec une marge. */
+  onScreen(x: number, y: number, m = 0): boolean {
+    const z = Math.max(0.5, this.zoom);
+    return Math.abs(x - this.cam.x) < this.r.vw / (2 * z) - m && Math.abs(y - this.cam.y) < this.r.vh / (2 * z) - m;
+  }
+
+  /** Un ennemi demande son tour d'attaque pour `hold` secondes (annonce, coup, et le temps que
+   * la salve parte). Refusé s'il est hors de l'écran ou si trop d'autres attaquent déjà : il
+   * patiente alors un instant. Les gardiens n'attendent jamais. */
+  mayAttack(e: Enemy, hold: number): boolean {
+    if (e.boss || e.atk > 0) {
+      e.atk = Math.max(e.atk, hold);
+      return true;
+    }
+    if (!this.onScreen(e.x, e.y - 6, 8) || this.attackers >= this.maxAttackers()) {
+      e.cd = Math.max(e.cd, this.rng.range(0.25, 0.6));
+      return false;
+    }
+    this.attackers++;
+    e.atk = hold;
+    return true;
   }
 
   /** Densité des motifs ennemis : réglage du joueur, et un peu plus à chaque vague. */
@@ -3184,6 +3240,13 @@ export class Game {
     const p = this.player;
     const frost = this.lvl('givre');
     const regen = this.director.level('regen');
+    let atk = 0;
+    for (const e of this.enemies) {
+      if (e.dead || e.boss) continue;
+      e.atk -= dt;
+      if (e.atk > 0) atk++;
+    }
+    this.attackers = atk;
     for (const e of this.enemies) {
       if (e.dead) continue;
       if (e.spawnT > 0) {
@@ -3366,6 +3429,8 @@ export class Game {
             }
           }
         }
+      } else if (b.age < (b.arm ?? 0)) {
+        // Encore un fantôme : ni blessure ni esquive.
       } else if (p.dashing || p.dodgeT > 0) {
         // Frôlée pendant la ruée : la balle poursuit sa route, Cayenne l'a esquivée.
         if (!p.dodged && Math.hypot(p.x - b.x, p.y - 7 - b.y) < b.r + 7) this.dodged(b.x, b.y);

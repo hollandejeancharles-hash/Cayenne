@@ -98,6 +98,11 @@ export class Vfx {
   focusT = 0;
   /** Densité des effets : 1 au maximum, réduite en qualité équilibrée. */
   density = 1;
+  /** Menace proche de Cayenne (0 à 1) : les lueurs s'effacent d'autant, pour que les
+   * projectiles et les annonces ressortent au corps à corps. */
+  calm = 0;
+  /** Impacts déjà dessinés pendant cette image : au-delà de deux, ils ne s'empilent plus. */
+  private impacts = 0;
   private frame: PostFrame = neutralFrame();
   /** Ondes du moment, ajoutées image par image (ondes de choc des gardiens). */
   private live: [number, number, number, number][] = [];
@@ -218,6 +223,12 @@ export class Vfx {
 
   /** Coup qui porte : éclat, étincelles dans le sens du coup ; critique : étoile, anneau, onde. */
   impact(x: number, y: number, a: number, color: string, crit: boolean, armored = false): void {
+    // Un coup qui en touche plusieurs au même endroit : les éclats s'additionneraient en tache
+    // blanche ; à partir du troisième, seules les étincelles restent.
+    if (++this.impacts > 2) {
+      this.sparks(x, y, a, 0.5, crit ? 4 : 2, 180, color);
+      return;
+    }
     if (armored) {
       this.burst(x, y, 10, '#a8b8e0', 'starB', 0.16);
       this.sparks(x, y, a + Math.PI, 0.9, 6, 170, '#c8d8ff', '#ffffff', 0.8);
@@ -461,6 +472,7 @@ export class Vfx {
 
   /** Les impulsions de l'image retombent en temps réel, même pendant un arrêt sur impact. */
   tick(rdt: number): void {
+    this.impacts = 0;
     if (this.focusT > 0) {
       this.focusT -= rdt;
       this.focus = Math.min(1, this.focus + rdt * 10);
@@ -477,7 +489,7 @@ export class Vfx {
       const fadeIn = p.fadeIn > 0 ? Math.min(1, k / p.fadeIn) : 1;
       const fadeOut = 1 - Math.pow(k, 1.6);
       // Les effets lumineux restent en retrait : l'action (ennemis, projectiles, Cayenne) d'abord.
-      const a = p.alpha * fadeIn * fadeOut * (p.add ? 0.78 : 1);
+      const a = p.alpha * fadeIn * fadeOut * (p.add ? 0.78 * (1 - 0.5 * this.calm) : 1 - 0.25 * this.calm);
       const x = (p.follow ? p.follow.x : p.x) + p.ox;
       const y = (p.follow ? p.follow.y : p.y) + p.oy;
       const color = mix(p.color, p.color2, Math.min(1, k * 1.4));
@@ -508,7 +520,7 @@ export class Vfx {
       f.tilt = 0;
     }
     f.time = time;
-    f.flash = [...rgb01(this.flashColor), Math.min(0.85, this.flash)] as [number, number, number, number];
+    f.flash = [...rgb01(this.flashColor), Math.min(0.85, this.flash) * (1 - 0.6 * this.calm)] as [number, number, number, number];
     f.ca += this.ca;
     f.focus = Math.max(f.focus, this.focus);
     if (this.zoom > 0.01) {

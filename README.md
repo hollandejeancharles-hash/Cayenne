@@ -79,6 +79,16 @@ franchit d'une ruée (c'est une esquive parfaite) ou par leur brèche. Les gardi
 (rayons qui balaient, murs, mines, spirales) et densifie les autres. La densité monte avec les
 vagues, et se règle : douce, normale ou intense.
 
+**Peu d'ennemis, des motifs à apprendre.** Comme dans Returnal, la difficulté vient de ce que
+chaque ennemi lance, pas de leur nombre : cinq ou six ennemis à la fois au début, douze au plus
+tard dans la partie (`Director.cap`), un peu plus solides chacun, qui arrivent par petits groupes
+d'un même côté. Ils attaquent **à tour de rôle** : deux à la fois au début, trois, puis quatre, et
+un seul à côté d'un gardien (`Game.mayAttack`) ; les autres tournent autour en attendant. Personne
+ne tire depuis l'extérieur de l'écran, et chaque attaque a une annonce d'au moins une demi-seconde.
+Au corps à corps, une balle qui naît collée à Cayenne reste un fantôme inoffensif un court
+instant (elle apparaît pâle), les éclats d'un coup qui touche plusieurs ennemis ne s'empilent plus,
+et les lueurs s'effacent quand une menace est proche, pour qu'on lise toujours ce qui arrive.
+
 **Le kit de Cayenne, pensé pour ces salves.** Il garde toute sa vitesse en tirant aux akimbo
 (presque toute aux kunaï ; les tromblons restent lourds) et les trois quarts pendant un coup
 d'épée. Il a **deux ruées** dès le départ. La lame **pare** les petits projectiles (orbes,

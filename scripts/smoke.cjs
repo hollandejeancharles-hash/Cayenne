@@ -141,7 +141,16 @@ function serve() {
   });
   await page.waitForFunction(() => window.__cayenne.state === 'cards', null, { timeout: 10000 });
   await page.keyboard.press('Digit1');
-  await page.waitForFunction(() => !!window.__cayenne.boss, null, { timeout: 15000 });
+  // Une rencontre peut s'ouvrir après la carte (une chance sur trois) : on prend sa première option.
+  await page.waitForFunction(
+    () => {
+      const g = window.__cayenne;
+      if (g.state === 'event') g.chooseEvent(0);
+      return !!g.boss;
+    },
+    null,
+    { timeout: 15000, polling: 200 },
+  );
   check((await page.evaluate(() => window.__cayenne.boss.def.name)) === 'Roi Gelée', 'le gardien du biome apparaît à la vague 5');
   // Son entrée ouvre un dialogue à portraits ; Échap le passe et sa bannière tombe.
   await page.waitForFunction(() => window.__cayenne.state === 'talk' && window.__cayenne.talk.wait <= 0, null, { timeout: 15000 });
