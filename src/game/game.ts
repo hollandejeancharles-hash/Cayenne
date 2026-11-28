@@ -1193,7 +1193,7 @@ export class Game {
 
   /** Image d'impact : éclair blanc, arrêt bref, coup de zoom. */
   impact(strength: number): void {
-    this.vfx.pulse({ flash: 0.16 * strength, ca: 0.007 * strength, zoom: 0.32 * strength, x: this.player.x, y: this.player.y - 8 });
+    this.vfx.pulse({ flash: 0.08 * strength, ca: 0.004 * strength, zoom: 0.15 * strength, x: this.player.x, y: this.player.y - 8 });
     this.ui.flash('impact');
     this.zoomPunch = Math.max(this.zoomPunch, 0.14 * strength);
     this.shake(9 * strength);
@@ -1952,7 +1952,7 @@ export class Game {
     this.ring(p.x, p.y - 8, 6, 26, '#7dffd8', 0.28);
     this.sparks(p.x, p.y - 8, Math.atan2(p.y - y, p.x - x), 1.2, 6, 150, '#c8fff0');
     this.vfx.perfect(p.x, p.y - 8);
-    this.vfx.focusT = 0.5;
+    this.vfx.focusT = 0.4;
     this.audio.sfx('dodge');
   }
 

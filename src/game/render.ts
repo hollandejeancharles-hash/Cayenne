@@ -69,7 +69,7 @@ function drawFam(g: Game, q: Bullet, x: number, y: number): void {
     pxLine(s, q.x - dx * 6, q.y - dy * 6, q.x, q.y, col);
     s.fillStyle = '#ffffff';
     s.fillRect(x, y, 2, 1);
-    r.glow(q.x, q.y, 8, col, 0.9);
+    r.glow(q.x, q.y, 8, col, 0.7);
     return;
   }
   if (q.fam === 'mine' && q.hold !== undefined && q.hold > 0) {
@@ -83,7 +83,7 @@ function drawFam(g: Game, q: Bullet, x: number, y: number): void {
       const a = Math.atan2(g.player.y - 7 - q.y, g.player.x - q.x);
       pxLine(s, q.x + Math.cos(a) * 6, q.y + Math.sin(a) * 6, q.x + Math.cos(a) * 22, q.y + Math.sin(a) * 22, 'rgba(255,59,138,0.7)');
     }
-    r.glow(q.x, q.y, 10, col, blink ? 1 : 0.5);
+    r.glow(q.x, q.y, 10, col, blink ? 0.75 : 0.4);
     return;
   }
   const big = q.fam === 'big';
@@ -96,8 +96,8 @@ function drawFam(g: Game, q: Bullet, x: number, y: number): void {
   oval(s, x - 0.5, y - 0.5, rad * 0.55, rad * 0.55);
   s.fillStyle = '#ffffff';
   s.fillRect(x - 1, y - 1, big ? 2 : 1, big ? 2 : 1);
-  r.glow(q.x, q.y, big ? 18 : 10, col, 0.95);
-  if (big) r.light(q.x, q.y, 30, col, 0.5);
+  r.glow(q.x, q.y, big ? 14 : 10, col, 0.7);
+  if (big) r.light(q.x, q.y, 30, col, 0.45);
 }
 
 /** Dessine un sprite centré, éventuellement tourné (projectiles, effets). */
@@ -664,7 +664,7 @@ export function renderGame(g: Game): void {
   }
 
   if (r.hd) drawHd(g);
-  g.vfx.look(r, b.id, b.fog, g.clock, r.quality);
+  g.vfx.look(r, b.id, b.fog, g.clock, r.quality, g.state === 'play' || g.state === 'cards');
   r.compose();
 
   // ── Passe haute résolution ──
@@ -745,9 +745,10 @@ export function renderGame(g: Game): void {
       d.stroke();
     } else if (r.hd) {
       // Lucioles, braises et poussières : de vraies petites lumières, prises dans le bloom.
-      const al = Math.max(0, alpha);
-      r.spriteScreen('glow', x, y, size * 4.5, size * 4.5, 0, b.mote, al * 0.55);
-      r.spriteScreen(kind === 'ember' ? 'glow' : 'flare', x, y, size * 2.2, size * 2.2, 0, '#ffffff', al * 0.8);
+      // Discrètes : une braise ou une luciole ne doit jamais passer pour un projectile.
+      const al = Math.max(0, alpha) * (kind === 'ember' ? 0.55 : 1);
+      r.spriteScreen('glow', x, y, size * 4, size * 4, 0, b.mote, al * 0.3);
+      r.spriteScreen(kind === 'ember' ? 'glow' : 'flare', x, y, size * 1.8, size * 1.8, 0, '#ffffff', al * 0.45);
     } else {
       d.globalCompositeOperation = 'lighter';
       d.globalAlpha = Math.max(0, alpha) * 0.9;
@@ -1121,8 +1122,8 @@ function drawHd(g: Game): void {
       r.sprite('starB', q.x, q.y, 12, 12, t * 3, col, blink ? 0.5 : 0.15);
     } else if (q.fam === 'big') {
       const pulse = 0.85 + 0.15 * Math.sin(t * 9 + q.x);
-      r.sprite('glow', q.x, q.y, 30 * pulse, 30 * pulse, 0, col, 0.28);
-      r.sprite('halo', q.x, q.y, 20, 20, t * 2, col, 0.3);
+      r.sprite('glow', q.x, q.y, 26 * pulse, 26 * pulse, 0, col, 0.18);
+      r.sprite('halo', q.x, q.y, 18, 18, t * 2, col, 0.18);
     } else if (q.fam) {
       r.sprite('glow', q.x, q.y, 14, 14, 0, col, 0.22);
     } else if (q.kind === 'shot') {
@@ -1160,7 +1161,7 @@ function drawHd(g: Game): void {
   for (const w of g.shocks) {
     const fade = Math.min(1, (w.max - w.r) / 24);
     r.sprite('ringThick', w.x, w.y, w.r * 2.25, w.r * 1.8, 0, '#ff5a7a', 0.55 * fade);
-    g.vfx.ripple(w.x, w.y, w.r * 1.05, 0.45 * fade);
+    g.vfx.ripple(w.x, w.y, w.r * 1.05, 0.18 * fade);
   }
   for (const e of g.enemies) {
     if (e.dead) continue;
@@ -1170,7 +1171,7 @@ function drawHd(g: Game): void {
     }
     if (e.boss && g.bossFury) {
       const beat = 0.5 + 0.5 * Math.sin(t * 7);
-      r.sprite('halo', e.x, e.y - 12, 70 + 14 * beat, 70 + 14 * beat, t, '#ff3b5c', 0.25 + 0.15 * beat);
+      r.sprite('halo', e.x, e.y - 12, 70 + 14 * beat, 70 + 14 * beat, t, '#ff3b5c', 0.12 + 0.1 * beat);
     }
   }
   for (const h of g.pickups) r.sprite('glow', h.x, h.y + 2, 26, 26, 0, '#ff5a7a', 0.4 + 0.15 * Math.sin(t * 5 + h.x));
@@ -1193,4 +1194,14 @@ function drawHd(g: Game): void {
     if (g.muzzle.t > 0) r.sprite('glow', g.muzzle.x, g.muzzle.y, 40, 40, 0, '#ffb347', 0.5);
   }
   g.vfx.draw(r);
+  // Les projectiles ennemis passent par-dessus tous les effets, sur un liseré sombre : quoi qu'il
+  // explose autour, une menace reste lisible.
+  for (const q of g.bullets) {
+    if (q.friendly) continue;
+    const big = q.fam === 'big';
+    const k = big ? 1.7 : 1;
+    r.sprite('glow', q.x, q.y, 11 * k, 11 * k, 0, '#140a1e', 0.55, 0);
+    r.sprite('glow', q.x, q.y, 6.5 * k, 6.5 * k, 0, q.shot.color, 0.9);
+    r.sprite('glow', q.x, q.y, 2.6 * k, 2.6 * k, 0, '#ffffff', 0.85);
+  }
 }

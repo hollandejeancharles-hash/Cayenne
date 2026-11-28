@@ -33,10 +33,10 @@ export function rgb01(hex: string): [number, number, number] {
 /** Réglages neutres d'une image (la partie les ajuste : terre, impacts, ralenti…). */
 export function neutralFrame(): PostFrame {
   return {
-    hdr: 0.15, glow: 0.55, bloom: 0.85, bloomTint: [1, 1, 1], threshold: 0.85, streak: 0.35, streakTint: [0.7, 0.85, 1.2],
-    rays: 0, rayDir: [0.55, 0.85], tilt: 0.45, heat: 0, ca: 0.0015, zoom: 0, zoomC: [0, 0], focus: 0, flash: [1, 1, 1, 0],
+    hdr: 0.15, glow: 0.55, bloom: 0.7, bloomTint: [1, 1, 1], threshold: 0.85, streak: 0.22, streakTint: [0.7, 0.85, 1.2],
+    rays: 0, rayDir: [0.55, 0.85], tilt: 0.45, heat: 0, ca: 0.0008, zoom: 0, zoomC: [0, 0], focus: 0, flash: [1, 1, 1, 0],
     lift: [0, 0, 0], gain: [1, 1, 1], sat: 1.05, contrast: 1.04, fogTop: [0, 0, 0, 0], fogBot: [0, 0, 0, 0],
-    vignette: 1, vigCol: [10 / 255, 4 / 255, 20 / 255], grain: 0.018, shocks: [], time: 0,
+    vignette: 1, vigCol: [10 / 255, 4 / 255, 20 / 255], grain: 0.012, shocks: [], time: 0,
   };
 }
 

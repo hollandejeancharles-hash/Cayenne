@@ -71,14 +71,14 @@ function mix(a: string, b: string, k: number): string {
 
 /** Étalonnage et ambiance d'image de chaque terre. */
 const LOOKS: Record<string, Partial<PostFrame>> = {
-  forest: { lift: [0, 0.012, 0.022], gain: [1.02, 1.01, 0.95], sat: 1.08, bloom: 0.85, bloomTint: [1, 1.08, 0.88], rays: 0.32, streakTint: [0.8, 1.05, 0.9] },
-  swamp: { lift: [0, 0.03, 0.035], gain: [0.95, 1.01, 0.98], sat: 0.94, bloom: 0.85, bloomTint: [0.8, 1.05, 1], streak: 0.25, streakTint: [0.6, 1, 1] },
-  ruins: { lift: [0.035, 0, 0.02], gain: [1.05, 0.97, 0.93], sat: 1.06, bloom: 0.95, bloomTint: [1.15, 0.85, 0.8], rays: 0.18, streakTint: [1.2, 0.8, 0.7] },
-  sakura: { lift: [0.035, 0, 0.03], gain: [1.04, 0.98, 1.02], sat: 1.1, bloom: 1.05, bloomTint: [1.12, 0.9, 1.02], rays: 0.28, streakTint: [1.15, 0.85, 1.05] },
-  ash: { lift: [0.05, 0.012, 0], gain: [1.08, 0.96, 0.86], sat: 1.08, bloom: 1.15, bloomTint: [1.25, 0.82, 0.55], heat: 0.55, streak: 0.45, streakTint: [1.3, 0.75, 0.45] },
-  caves: { lift: [0, 0.012, 0.05], gain: [0.94, 1, 1.08], sat: 1.12, bloom: 1.25, bloomTint: [0.78, 0.95, 1.3], streak: 0.55, streakTint: [0.55, 0.9, 1.35] },
-  snow: { lift: [0.02, 0.03, 0.06], gain: [0.98, 1, 1.06], sat: 0.9, bloom: 0.95, bloomTint: [0.9, 0.96, 1.12], rays: 0.22, streakTint: [0.8, 0.95, 1.25] },
-  void: { lift: [0.045, 0, 0.065], gain: [1.05, 0.92, 1.1], sat: 1.16, bloom: 1.35, bloomTint: [1.2, 0.78, 1.25], ca: 0.003, streak: 0.55, streakTint: [1.2, 0.6, 1.3] },
+  forest: { lift: [0, 0.012, 0.022], gain: [1.02, 1.01, 0.95], sat: 1.08, bloom: 0.75, bloomTint: [1, 1.08, 0.88], rays: 0.2, streakTint: [0.8, 1.05, 0.9] },
+  swamp: { lift: [0, 0.03, 0.035], gain: [0.95, 1.01, 0.98], sat: 0.94, bloom: 0.75, bloomTint: [0.8, 1.05, 1], streak: 0.18, streakTint: [0.6, 1, 1] },
+  ruins: { lift: [0.035, 0, 0.02], gain: [1.05, 0.97, 0.93], sat: 1.06, bloom: 0.8, bloomTint: [1.15, 0.85, 0.8], rays: 0.12, streakTint: [1.2, 0.8, 0.7] },
+  sakura: { lift: [0.035, 0, 0.03], gain: [1.04, 0.98, 1.02], sat: 1.1, bloom: 0.85, bloomTint: [1.12, 0.9, 1.02], rays: 0.18, streakTint: [1.15, 0.85, 1.05] },
+  ash: { lift: [0.05, 0.012, 0], gain: [1.08, 0.96, 0.86], sat: 1.08, bloom: 0.9, bloomTint: [1.25, 0.82, 0.55], heat: 0.22, streak: 0.28, streakTint: [1.3, 0.75, 0.45] },
+  caves: { lift: [0, 0.012, 0.05], gain: [0.94, 1, 1.08], sat: 1.12, bloom: 0.95, bloomTint: [0.78, 0.95, 1.3], streak: 0.32, streakTint: [0.55, 0.9, 1.35] },
+  snow: { lift: [0.02, 0.03, 0.06], gain: [0.98, 1, 1.06], sat: 0.9, bloom: 0.8, bloomTint: [0.9, 0.96, 1.12], rays: 0.14, streakTint: [0.8, 0.95, 1.25] },
+  void: { lift: [0.045, 0, 0.065], gain: [1.05, 0.92, 1.1], sat: 1.16, bloom: 1.0, bloomTint: [1.2, 0.78, 1.25], ca: 0.0015, streak: 0.32, streakTint: [1.2, 0.6, 1.3] },
 };
 
 export class Vfx {
@@ -173,7 +173,7 @@ export class Vfx {
 
   /** Un éclair bref : étoile, halo, lumière. */
   burst(x: number, y: number, size: number, color: string, star: VfxTex = 'flash', life = 0.2): void {
-    this.add({ tex: 'glow', x, y, life: life * 1.3, s0: size * 1.6, s1: size * 2.4, color, alpha: 0.75, lamp: size * 3.5, lampI: 0.6 });
+    this.add({ tex: 'glow', x, y, life: life * 1.3, s0: size * 1.6, s1: size * 2.4, color, alpha: 0.55, lamp: size * 3.5, lampI: 0.6 });
     this.add({ tex: star, x, y, life, s0: size * 0.6, s1: size * 1.25, rot: Math.random() * Math.PI, color: '#ffffff', color2: color });
   }
 
@@ -206,11 +206,11 @@ export class Vfx {
     const life = heavy ? 0.24 : 0.17;
     const rot = a - Math.PI / 2 - dir * 0.45;
     const vr = (dir * 0.9) / life;
-    this.add({ tex: 'slashA', x: 0, y: 0, follow, oy: -7, life, s0: S * 0.92, s1: S * 1.04, rot, vr, color, alpha: 0.95 });
-    this.add({ tex: 'slashA', x: 0, y: 0, follow, oy: -7, life: life * 0.7, s0: S * 0.86, s1: S * 0.95, rot: rot + dir * 0.1, vr, color: '#ffffff', alpha: 0.9 });
+    this.add({ tex: 'slashA', x: 0, y: 0, follow, oy: -7, life, s0: S * 0.92, s1: S * 1.04, rot, vr, color, alpha: 0.6 });
+    this.add({ tex: 'slashA', x: 0, y: 0, follow, oy: -7, life: life * 0.65, s0: S * 0.86, s1: S * 0.95, rot: rot + dir * 0.1, vr, color: '#ffffff', alpha: 0.45 });
     if (heavy) {
-      this.add({ tex: 'slashA', x: 0, y: 0, follow, oy: -7, life: life * 1.3, s0: S * 1.1, s1: S * 1.35, rot, vr: vr * 0.8, color, alpha: 0.45 });
-      this.add({ tex: 'wispB', x: 0, y: 0, follow, ox: Math.cos(a) * reach * 0.6, oy: -7 + Math.sin(a) * reach * 0.6, life: 0.32, s0: reach * 1.2, s1: reach * 2, rot: a, vr: dir * 3, color, alpha: 0.4 });
+      this.add({ tex: 'slashA', x: 0, y: 0, follow, oy: -7, life: life * 1.2, s0: S * 1.1, s1: S * 1.3, rot, vr: vr * 0.8, color, alpha: 0.26 });
+      this.add({ tex: 'wispB', x: 0, y: 0, follow, ox: Math.cos(a) * reach * 0.6, oy: -7 + Math.sin(a) * reach * 0.6, life: 0.28, s0: reach * 1.1, s1: reach * 1.8, rot: a, vr: dir * 3, color, alpha: 0.22 });
     }
   }
 
@@ -221,31 +221,26 @@ export class Vfx {
       this.sparks(x, y, a + Math.PI, 0.9, 6, 170, '#c8d8ff', '#ffffff', 0.8);
       return;
     }
-    this.burst(x, y, crit ? 20 : 11, color, crit ? 'starBig' : 'flash', crit ? 0.28 : 0.16);
-    this.sparks(x, y, a, crit ? 0.75 : 0.55, crit ? 14 : 6, crit ? 260 : 190, color);
-    this.add({ tex: 'scratch', x, y, life: 0.14, s0: crit ? 26 : 16, s1: crit ? 34 : 20, rot: a + Math.PI / 4, color: '#ffffff', color2: color, alpha: 0.8 });
+    this.burst(x, y, crit ? 14 : 9, color, crit ? 'starBig' : 'flash', crit ? 0.2 : 0.13);
+    this.sparks(x, y, a, crit ? 0.7 : 0.5, crit ? 9 : 4, crit ? 240 : 180, color);
+    this.add({ tex: 'scratch', x, y, life: 0.12, s0: crit ? 20 : 14, s1: crit ? 26 : 18, rot: a + Math.PI / 4, color: '#ffffff', color2: color, alpha: 0.55 });
     if (crit) {
-      this.add({ tex: 'ring', x, y, life: 0.32, s0: 6, s1: 52, color: '#ffe08a', alpha: 0.9, lamp: 70, lampI: 0.8 });
-      this.add({ tex: 'cross', x, y, life: 0.3, s0: 30, s1: 56, rot: 0, color: '#fff3c0', alpha: 0.9 });
-      this.shock(x, y, 46, 0.32, 0.55);
-      this.pulse({ ca: 0.006 });
+      this.add({ tex: 'ring', x, y, life: 0.26, s0: 6, s1: 40, color: '#ffe08a', alpha: 0.7, lamp: 60, lampI: 0.6 });
+      this.add({ tex: 'cross', x, y, life: 0.22, s0: 20, s1: 38, rot: 0, color: '#fff3c0', alpha: 0.6 });
     }
   }
 
   /** Ennemi vaincu : flash, gerbe, fumée d'âme et une âme qui monte. */
   kill(x: number, y: number, color: string, big = false): void {
     const k = big ? 1.8 : 1;
-    this.burst(x, y, 16 * k, color, 'starC', 0.24);
-    this.sparks(x, y, -Math.PI / 2, Math.PI, 10 * k, 200 * k, color);
-    for (let i = 0; i < (big ? 6 : 3); i++) {
-      this.add({ tex: 'smokeB', x: x + (Math.random() - 0.5) * 10, y: y + (Math.random() - 0.5) * 6, vx: (Math.random() - 0.5) * 30, vy: -14 - Math.random() * 16, drag: 1.5, life: 0.7 + Math.random() * 0.4, s0: 14 * k, s1: 30 * k, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 2, color: '#2a1838', alpha: 0.42, add: 0 });
+    this.burst(x, y, 11 * k, color, 'starC', 0.2);
+    this.sparks(x, y, -Math.PI / 2, Math.PI, 6 * k, 190 * k, color);
+    for (let i = 0; i < (big ? 4 : 2); i++) {
+      this.add({ tex: 'smokeB', x: x + (Math.random() - 0.5) * 10, y: y + (Math.random() - 0.5) * 6, vx: (Math.random() - 0.5) * 30, vy: -14 - Math.random() * 16, drag: 1.5, life: 0.5 + Math.random() * 0.3, s0: 12 * k, s1: 24 * k, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 2, color: '#2a1838', alpha: 0.24, add: 0 });
     }
-    this.add({ tex: 'wispA', x, y: y - 4, vy: -34, drag: 0.8, life: 0.9, s0: 12 * k, s1: 22 * k, fadeIn: 0.15, color: '#ffffff', color2: color, alpha: 0.75 });
-    this.add({ tex: 'ringSoft', x, y: y + 4, life: 0.4, s0: 8, s1: 40 * k, ground: 0.45, color, alpha: 0.8 });
-    if (big) {
-      this.shock(x, y, 90, 0.5, 0.9);
-      this.pulse({ flash: 0.12, color, ca: 0.006 });
-    }
+    this.add({ tex: 'wispA', x, y: y - 4, vy: -34, drag: 0.8, life: 0.8, s0: 10 * k, s1: 18 * k, fadeIn: 0.15, color: '#ffffff', color2: color, alpha: 0.5 });
+    this.add({ tex: 'ringSoft', x, y: y + 4, life: 0.35, s0: 8, s1: 34 * k, ground: 0.45, color, alpha: 0.55 });
+    if (big) this.shock(x, y, 60, 0.45, 0.45);
   }
 
   /** Éclair de bouche : la flamme du tir, un halo, une bouffée de fumée. */
@@ -254,16 +249,16 @@ export class Vfx {
     const tex: VfxTex = big ? 'muzzleB' : Math.random() < 0.5 ? 'muzzleA' : 'muzzleC';
     // Les flammes du pack pointent vers le haut.
     this.add({ tex, x: x + Math.cos(a) * 6 * k, y: y + Math.sin(a) * 6 * k, life: 0.07, s0: 15 * k, s1: 19 * k, aspect: 0.8, rot: a + Math.PI / 2, color: '#fff2c0', color2: color });
-    this.add({ tex: 'glow', x, y, life: 0.09, s0: 16 * k, s1: 22 * k, color, alpha: 0.7, lamp: 46 * k, lampI: 0.9 });
-    if (big || Math.random() < 0.4) this.add({ tex: 'smokeA', x: x + Math.cos(a) * 8, y: y + Math.sin(a) * 8, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30 - 10, drag: 3, life: 0.5, s0: 6 * k, s1: 16 * k, rot: Math.random() * 6, vr: 1, color: '#d8c8c0', alpha: 0.2, add: 0 });
+    this.add({ tex: 'glow', x, y, life: 0.08, s0: 14 * k, s1: 18 * k, color, alpha: 0.5, lamp: 46 * k, lampI: 0.8 });
+    if (big || Math.random() < 0.4) this.add({ tex: 'smokeA', x: x + Math.cos(a) * 8, y: y + Math.sin(a) * 8, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30 - 10, drag: 3, life: 0.4, s0: 6 * k, s1: 14 * k, rot: Math.random() * 6, vr: 1, color: '#d8c8c0', alpha: 0.12, add: 0 });
   }
 
   /** Explosion : boule de feu qui tourne, fumée sombre, étincelles, anneau, onde, éclair. */
   explode(x: number, y: number, r: number, color: string, hot = '#ffcf70'): void {
     const k = r / 30;
-    this.add({ tex: 'flash', x, y, life: 0.14, s0: r * 1.4, s1: r * 2.4, color: '#ffffff', color2: hot });
-    this.add({ tex: 'glow', x, y, life: 0.5, s0: r * 2, s1: r * 3, color, alpha: 0.6, lamp: r * 5, lampI: 1 });
-    for (let i = 0; i < Math.round(5 * this.density); i++) {
+    this.add({ tex: 'flash', x, y, life: 0.12, s0: r * 1.2, s1: r * 1.8, color: '#ffffff', color2: hot, alpha: 0.8 });
+    this.add({ tex: 'glow', x, y, life: 0.45, s0: r * 1.8, s1: r * 2.6, color, alpha: 0.4, lamp: r * 5, lampI: 0.75 });
+    for (let i = 0; i < Math.round(4 * this.density); i++) {
       const ang = Math.random() * Math.PI * 2;
       this.add({
         tex: i % 2 ? 'fireA' : 'fireB',
@@ -272,9 +267,9 @@ export class Vfx {
         vx: Math.cos(ang) * 40 * k,
         vy: Math.sin(ang) * 40 * k - 12,
         drag: 4,
-        life: 0.35 + Math.random() * 0.2,
-        s0: r * 0.8,
-        s1: r * 1.5,
+        life: 0.3 + Math.random() * 0.15,
+        s0: r * 0.7,
+        s1: r * 1.25,
         rot: Math.random() * 6,
         vr: (Math.random() - 0.5) * 4,
         color: hot,
@@ -282,7 +277,7 @@ export class Vfx {
         alpha: 0.95,
       });
     }
-    for (let i = 0; i < Math.round(6 * this.density); i++) {
+    for (let i = 0; i < Math.round(4 * this.density); i++) {
       const ang = Math.random() * Math.PI * 2;
       this.add({
         tex: i % 3 === 0 ? 'smokeC' : 'smokeA',
@@ -291,58 +286,58 @@ export class Vfx {
         vx: Math.cos(ang) * 26 * k,
         vy: Math.sin(ang) * 20 * k - 18,
         drag: 1.6,
-        life: 0.9 + Math.random() * 0.6,
-        s0: r * 0.7,
-        s1: r * 1.8,
+        life: 0.6 + Math.random() * 0.4,
+        s0: r * 0.6,
+        s1: r * 1.5,
         rot: Math.random() * 6,
         vr: (Math.random() - 0.5) * 1.2,
         fadeIn: 0.12,
         color: '#2a1a24',
-        alpha: 0.55,
+        alpha: 0.3,
         add: 0,
       });
     }
-    this.sparks(x, y, 0, Math.PI, 16 * Math.min(2, k), 260 * Math.min(1.6, k), color, hot);
-    this.add({ tex: 'ringThick', x, y, life: 0.38, s0: r * 0.4, s1: r * 2.6, ground: 0.5, color: hot, color2: color, alpha: 0.8 });
-    this.add({ tex: 'scorchB', x, y, life: 0.25, s0: r * 0.8, s1: r * 1.6, rot: Math.random() * 6, color: hot, color2: color, alpha: 0.8 });
-    this.shock(x, y, r * 3, 0.5, Math.min(1.4, 0.6 + k * 0.3));
-    this.pulse({ ca: 0.004 * Math.min(2, k), flash: Math.min(0.2, 0.05 * k), color: hot });
+    this.sparks(x, y, 0, Math.PI, 10 * Math.min(2, k), 240 * Math.min(1.6, k), color, hot);
+    this.add({ tex: 'ringThick', x, y, life: 0.34, s0: r * 0.4, s1: r * 2.3, ground: 0.5, color: hot, color2: color, alpha: 0.55 });
+    this.add({ tex: 'scorchB', x, y, life: 0.2, s0: r * 0.7, s1: r * 1.3, rot: Math.random() * 6, color: hot, color2: color, alpha: 0.6 });
+    this.shock(x, y, r * 2.6, 0.45, Math.min(0.8, 0.35 + k * 0.2));
+    this.pulse({ ca: 0.002 * Math.min(2, k), flash: Math.min(0.08, 0.025 * k), color: hot });
   }
 
   /** Onde au sol (gardiens, Ultime) : anneau écrasé en ellipse, et l'image qui ondule. */
   groundRing(x: number, y: number, r: number, color: string, life = 0.5): void {
-    this.add({ tex: 'ringThick', x, y, life, s0: r * 0.3, s1: r * 2.2, ground: 0.5, color: '#ffffff', color2: color, alpha: 0.85 });
-    this.add({ tex: 'smokeRing', x, y, life: life * 1.4, s0: r * 0.5, s1: r * 2.4, ground: 0.5, color: '#3a2840', alpha: 0.35, add: 0 });
-    this.shock(x, y, r * 2.2, life, 0.9);
+    this.add({ tex: 'ringThick', x, y, life, s0: r * 0.3, s1: r * 2.2, ground: 0.5, color: '#ffffff', color2: color, alpha: 0.6 });
+    this.add({ tex: 'smokeRing', x, y, life: life * 1.2, s0: r * 0.5, s1: r * 2.4, ground: 0.5, color: '#3a2840', alpha: 0.18, add: 0 });
+    this.shock(x, y, r * 2.2, life, 0.5);
   }
 
   /** Ruée : un sillage de vent et un peu de poussière au départ. */
   dash(x: number, y: number, a: number, color: string): void {
-    this.add({ tex: 'traceB', x: x - Math.cos(a) * 12, y: y - Math.sin(a) * 12, vx: Math.cos(a) * 0.01, vy: Math.sin(a) * 0.01, stretch: 1, life: 0.22, s0: 34, s1: 24, color, alpha: 0.55 });
+    this.add({ tex: 'traceB', x: x - Math.cos(a) * 12, y: y - Math.sin(a) * 12, vx: Math.cos(a) * 0.01, vy: Math.sin(a) * 0.01, stretch: 1, life: 0.2, s0: 30, s1: 20, color, alpha: 0.4 });
     for (let i = 0; i < 3; i++) {
-      this.add({ tex: 'smokeA', x: x + (Math.random() - 0.5) * 8, y: y + 4, vx: -Math.cos(a) * 30 + (Math.random() - 0.5) * 20, vy: -6, drag: 3, life: 0.45, s0: 6, s1: 14, rot: Math.random() * 6, color: '#cbb8a8', alpha: 0.28, add: 0 });
+      this.add({ tex: 'smokeA', x: x + (Math.random() - 0.5) * 8, y: y + 4, vx: -Math.cos(a) * 30 + (Math.random() - 0.5) * 20, vy: -6, drag: 3, life: 0.4, s0: 6, s1: 12, rot: Math.random() * 6, color: '#cbb8a8', alpha: 0.18, add: 0 });
     }
   }
 
   /** Esquive parfaite : étoile en croix, anneau qui s'ouvre, l'image se fige. */
   perfect(x: number, y: number): void {
-    this.add({ tex: 'cross', x, y, life: 0.45, s0: 30, s1: 80, color: '#e8f4ff', color2: '#7ad8ff', alpha: 0.95 });
-    this.add({ tex: 'ring', x, y, life: 0.5, s0: 8, s1: 120, color: '#bfeaff', alpha: 0.8 });
-    this.add({ tex: 'halo', x, y, life: 0.6, s0: 20, s1: 70, color: '#7ad8ff', alpha: 0.5, lamp: 90, lampI: 0.8 });
-    this.shock(x, y, 140, 0.55, 0.8);
-    this.pulse({ ca: 0.008, zoom: 0.3, x, y });
+    this.add({ tex: 'cross', x, y, life: 0.4, s0: 24, s1: 60, color: '#e8f4ff', color2: '#7ad8ff', alpha: 0.7 });
+    this.add({ tex: 'ring', x, y, life: 0.45, s0: 8, s1: 100, color: '#bfeaff', alpha: 0.6 });
+    this.add({ tex: 'halo', x, y, life: 0.5, s0: 20, s1: 60, color: '#7ad8ff', alpha: 0.35, lamp: 90, lampI: 0.7 });
+    this.shock(x, y, 100, 0.45, 0.45);
+    this.pulse({ ca: 0.004 });
   }
 
   /** L'Ultime se déclenche : cercles magiques au sol, colonne de lumière, onde, éclair, flou radial. */
   ultimate(x: number, y: number, color: string): void {
-    this.add({ tex: 'magicA', x, y, life: 1, s0: 20, s1: 92, ground: 0.55, vr: 2.2, fadeIn: 0.08, color: '#fff1c0', color2: color, alpha: 0.7 });
-    this.add({ tex: 'magicB', x, y, life: 1.1, s0: 40, s1: 120, ground: 0.55, vr: -1.6, fadeIn: 0.08, color, alpha: 0.5 });
+    this.add({ tex: 'magicA', x, y, life: 1, s0: 20, s1: 92, ground: 0.55, vr: 2.2, fadeIn: 0.08, color: '#fff1c0', color2: color, alpha: 0.55 });
+    this.add({ tex: 'magicB', x, y, life: 1.1, s0: 40, s1: 120, ground: 0.55, vr: -1.6, fadeIn: 0.08, color, alpha: 0.4 });
     this.add({ tex: 'light', x, y: y - 16, life: 0.6, s0: 24, s1: 80, color: '#fff8e0', color2: color, alpha: 0.5, lamp: 190, lampI: 1 });
     this.add({ tex: 'starBig', x, y: y - 12, life: 0.4, s0: 20, s1: 64, rot: 0.3, color: '#ffffff', color2: color, alpha: 0.8 });
     for (let i = 0; i < 2; i++) this.add({ tex: 'ring', x, y, life: 0.55 + i * 0.15, s0: 10, s1: 110 + i * 40, ground: 0.55, color: '#ffffff', color2: color, alpha: 0.6 });
     this.sparks(x, y - 10, -Math.PI / 2, Math.PI, 26, 300, color);
-    this.shock(x, y, 190, 0.7, 1.1);
-    this.pulse({ flash: 0.28, color: '#fff4d8', ca: 0.01, zoom: 0.45, x, y });
+    this.shock(x, y, 190, 0.7, 0.7);
+    this.pulse({ flash: 0.2, color: '#fff4d8', ca: 0.006, zoom: 0.25, x, y });
   }
 
   /** Pendant l'Ultime : braises qui tourbillonnent autour de Cayenne. */
@@ -355,8 +350,8 @@ export class Vfx {
 
   /** Soin : étincelles qui montent, un halo vert. */
   heal(x: number, y: number): void {
-    this.add({ tex: 'halo', x, y: y - 6, life: 0.6, s0: 14, s1: 46, color: '#7aff9a', alpha: 0.6, lamp: 70, lampI: 0.7 });
-    for (let i = 0; i < Math.round(10 * this.density); i++) {
+    this.add({ tex: 'halo', x, y: y - 6, life: 0.55, s0: 14, s1: 40, color: '#7aff9a', alpha: 0.4, lamp: 70, lampI: 0.6 });
+    for (let i = 0; i < Math.round(7 * this.density); i++) {
       this.add({ tex: i % 3 ? 'twinkle' : 'starB', x: x + (Math.random() - 0.5) * 22, y: y + (Math.random() - 0.5) * 10, vy: -30 - Math.random() * 40, drag: 1.5, life: 0.6 + Math.random() * 0.4, s0: 7, s1: 2, rot: Math.random(), fadeIn: 0.2, color: '#d8ffe0', color2: '#4aff7a' });
     }
   }
@@ -372,16 +367,16 @@ export class Vfx {
 
   /** Coup reçu par Cayenne : éclair rouge sur l'image, aberration. */
   hurt(x: number, y: number): void {
-    this.burst(x, y - 8, 14, '#ff3b5c', 'flash', 0.18);
-    this.pulse({ flash: 0.14, color: '#ff2040', ca: 0.012 });
+    this.burst(x, y - 8, 10, '#ff3b5c', 'flash', 0.15);
+    this.pulse({ flash: 0.07, color: '#ff2040', ca: 0.006 });
   }
 
   /** Gardien : changement de phase (éclair, onde, flou radial) et chute. */
   bossPhase(x: number, y: number, color: string): void {
-    this.add({ tex: 'starBig', x, y: y - 14, life: 0.6, s0: 40, s1: 150, color: '#ffffff', color2: color });
-    this.add({ tex: 'light', x, y: y - 14, life: 0.7, s0: 50, s1: 180, color, alpha: 0.5, lamp: 220, lampI: 1 });
+    this.add({ tex: 'starBig', x, y: y - 14, life: 0.5, s0: 30, s1: 110, color: '#ffffff', color2: color, alpha: 0.75 });
+    this.add({ tex: 'light', x, y: y - 14, life: 0.6, s0: 40, s1: 140, color, alpha: 0.35, lamp: 220, lampI: 0.9 });
     this.groundRing(x, y, 90, color, 0.7);
-    this.pulse({ flash: 0.3, color: '#ffffff', ca: 0.012, zoom: 0.5, x, y });
+    this.pulse({ flash: 0.18, color: '#ffffff', ca: 0.008, zoom: 0.3, x, y });
   }
 
   bossDeath(x: number, y: number, color: string): void {
@@ -449,7 +444,8 @@ export class Vfx {
       const size = p.s0 + (p.s1 - p.s0) * k;
       const fadeIn = p.fadeIn > 0 ? Math.min(1, k / p.fadeIn) : 1;
       const fadeOut = 1 - Math.pow(k, 1.6);
-      const a = p.alpha * fadeIn * fadeOut;
+      // Les effets lumineux restent en retrait : l'action (ennemis, projectiles, Cayenne) d'abord.
+      const a = p.alpha * fadeIn * fadeOut * (p.add ? 0.78 : 1);
       const x = (p.follow ? p.follow.x : p.x) + p.ox;
       const y = (p.follow ? p.follow.y : p.y) + p.oy;
       const color = mix(p.color, p.color2, Math.min(1, k * 1.4));
@@ -466,12 +462,14 @@ export class Vfx {
   }
 
   /** Réglages de l'image : la terre, puis les impulsions du moment. */
-  look(r: Renderer, biome: string, fog: string, time: number, quality: number): void {
+  look(r: Renderer, biome: string, fog: string, time: number, quality: number, playing = true): void {
     const f = this.frame;
     Object.assign(f, neutralFrame(), LOOKS[biome] ?? {});
     const fc = rgb01(fog);
     f.fogTop = [fc[0], fc[1], fc[2], 0.3];
     f.fogBot = [fc[0], fc[1], fc[2], 0.16];
+    // En plein combat, rien ne floute le terrain : le flou de bascule est réservé aux cinématiques.
+    if (playing) f.tilt = 0;
     if (quality < 2) {
       f.streak = 0;
       f.rays = 0;

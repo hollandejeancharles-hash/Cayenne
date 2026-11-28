@@ -203,7 +203,7 @@ void main() {
   // Ralenti de l'esquive parfaite : le monde se fige, froid et désaturé.
   if (uFocus > 0.0) {
     float fl = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(col, vec3(fl) * vec3(0.78, 0.92, 1.18), uFocus * 0.6);
+    col = mix(col, vec3(fl) * vec3(0.8, 0.93, 1.15), uFocus * 0.45);
   }
   col += uFlash.rgb * uFlash.a;
   float fy = 1.0 - gl_FragCoord.y / uRes.y;
