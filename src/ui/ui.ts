@@ -4,7 +4,7 @@ import type { AudioSys } from '../core/audio';
 import type { Input } from '../core/input';
 import { MUTATIONS, roman } from '../game/director';
 import type { Game } from '../game/game';
-import { portraitUrl, preloadPortraits, type Mood } from '../game/portrait';
+import { ICON, PORTRAIT, hudUrl, portraitUrl, preloadPortraits, type Mood } from '../game/portrait';
 import { LAST_WORDS } from '../game/story';
 import { RARITIES, UPGRADE_BY_ID, type UpgradeDef } from '../game/upgrades';
 
@@ -39,6 +39,8 @@ export interface TalkOpts {
   name: string;
   text: string;
   mood?: Mood;
+  /** L'interlocuteur : son portrait en buste, ou à défaut la vignette tirée de son sprite. */
+  portrait?: string | null;
   face?: HTMLCanvasElement | null;
 }
 
@@ -184,6 +186,7 @@ const TEMPLATE = `
   <section id="talk" hidden>
     <div class="talk-stage">
       <img id="talk-hero" class="talk-face hero" alt="Cayenne" draggable="false">
+      <img id="talk-bust" class="talk-face bust" alt="" draggable="false" hidden>
       <canvas id="talk-other" class="talk-face other" width="38" height="38"></canvas>
     </div>
     <div class="talk-box">
@@ -232,7 +235,8 @@ export class UI {
     this.game = game;
     this.input = input;
     this.audio = audio;
-    this.$<HTMLImageElement>('portrait').src = portraitUrl('calm');
+    this.$<HTMLImageElement>('portrait').src = hudUrl;
+    this.pixel(game.r.scale, game.r.dpr);
 
     const click = (id: string, f: () => void) =>
       this.$(id).addEventListener('click', (e) => {
@@ -314,6 +318,7 @@ export class UI {
     talk.classList.toggle('solo', name === 'talk');
     this.$('touch').hidden = !(this.cache.touch && name === 'play');
     this.root.classList.toggle('playing', name === 'play');
+    this.fitFaces();
   }
 
   showTitle(best: { wave: number; kills: number }): void {
@@ -623,17 +628,22 @@ export class UI {
     const root = this.$('talk');
     root.classList.remove('pending');
     const hero = this.$<HTMLImageElement>('talk-hero');
-    const other = this.$<HTMLCanvasElement>('talk-other');
+    const bust = this.$<HTMLImageElement>('talk-bust');
+    const vignette = this.$<HTMLCanvasElement>('talk-other');
     if (o.mood) this.heroMood = o.mood;
     this.set('talk-hero', 'mood', this.heroMood, (el, v) => ((el as HTMLImageElement).src = portraitUrl(v as Mood)));
-    other.hidden = !o.face;
-    if (o.face) {
-      const og = other.getContext('2d')!;
-      og.clearRect(0, 0, other.width, other.height);
+    bust.hidden = !o.portrait;
+    vignette.hidden = !!o.portrait || !o.face;
+    if (o.portrait) this.set('talk-bust', 'src', o.portrait, (el, v) => ((el as HTMLImageElement).src = v));
+    else if (o.face) {
+      const og = vignette.getContext('2d')!;
+      og.clearRect(0, 0, vignette.width, vignette.height);
       og.drawImage(o.face, 0, 0);
     }
+    const other = o.portrait ? bust : vignette;
     hero.classList.toggle('on', o.hero);
-    other.classList.toggle('on', !o.hero);
+    bust.classList.toggle('on', !o.hero);
+    vignette.classList.toggle('on', !o.hero);
     // Petit sursaut de celui qui prend la parole
     const speaker = o.hero ? hero : other;
     speaker.classList.remove('hop');
@@ -653,12 +663,41 @@ export class UI {
     this.heroMood = 'calm';
   }
 
-  /** La vignette du gardien s'agrandit par multiples entiers : chaque pixel reste carré. */
+  /** Taille d'un pixel du jeu à l'écran, en pixels physiques, et densité de l'écran. */
+  private gamePx = 3;
+  private dpr = 1;
+
+  /** À appeler quand l'échelle du jeu change : les portraits se recalent sur ses pixels. */
+  pixel(scale: number, dpr: number): void {
+    this.gamePx = scale;
+    this.dpr = dpr;
+    this.fitFaces();
+  }
+
+  /** Les portraits s'affichent par multiples entiers de pixels physiques : chaque pixel du dessin
+   * reste carré. Dans les dialogues ils prennent la taille des pixels du jeu, tant que deux bustes
+   * tiennent côte à côte. */
   private fitFaces(): void {
     const h = this.root.clientHeight;
     const w = this.root.clientWidth;
+    const d = this.dpr;
+    const css = this.root.style;
+    const talk = Math.max(1, Math.min(this.gamePx, Math.floor((Math.min(w * 0.46, h * 0.56) * d) / PORTRAIT)));
+    css.setProperty('--pp', talk / d + 'px');
+    // Vignette de secours (gardien sans portrait) : son sprite, agrandi lui aussi par multiples entiers.
     const ps = Math.max(2, Math.min(6, Math.floor((h * 0.24) / 38), Math.floor((w * 0.3) / 38)));
     this.$('talk').style.setProperty('--ps', String(ps));
+    // HUD : le visage remplit le cadre, centré au pixel près.
+    const box = this.$('portrait').parentElement!.clientWidth;
+    if (box > 0) {
+      const n = Math.max(1, Math.round((box * d) / 28));
+      css.setProperty('--hp', n / d + 'px');
+      css.setProperty('--ho', Math.round(((box - (ICON * n) / d) / 2) * d) / d + 'px');
+    }
+    // Écran de fin : le buste entier, au plus près de la taille prévue par la mise en page.
+    const over = this.$('over-face');
+    const em = parseFloat(getComputedStyle(over).fontSize) || 16;
+    css.setProperty('--op', Math.max(1, Math.round((9.5 * em * d) / PORTRAIT)) / d + 'px');
   }
 
   /** Bandes noires pendant le jeu (entrée d'un gardien, dialogue). */

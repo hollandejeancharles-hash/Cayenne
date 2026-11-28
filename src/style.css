@@ -113,12 +113,14 @@ kbd {
   background: radial-gradient(circle at 50% 60%, #3d2a66, #1a112d);
   box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px var(--gold);
 }
-/* Le visage, recadré dans l'illustration du buste */
+/* Le visage en pixel art, agrandi par multiples entiers de pixels (voir UI.fitFaces) */
 .portrait img {
   position: absolute;
-  width: 330%;
-  left: -124%;
-  top: -52%;
+  width: calc(36 * var(--hp, 2px));
+  height: calc(36 * var(--hp, 2px));
+  left: var(--ho, -9px);
+  top: var(--ho, -9px);
+  image-rendering: pixelated;
 }
 .bars {
   display: flex;
@@ -1065,9 +1067,10 @@ button:focus-visible {
   margin-bottom: -0.4em;
 }
 .over-face {
-  width: 9.5em;
-  height: 9.5em;
+  width: calc(128 * var(--op, 1px));
+  height: calc(128 * var(--op, 1px));
   margin: -1.2em 0 -0.6em;
+  image-rendering: pixelated;
   filter: grayscale(0.45) brightness(0.92);
 }
 .over-words {
@@ -1420,13 +1423,23 @@ button:focus-visible {
   transform: translateY(8px);
   transition: filter 0.18s, transform 0.18s;
 }
-/* Cayenne : une illustration en buste, dont le bas passe derrière la boîte de texte */
-.talk-face.hero {
-  --hw: min(60vw, 50vh, 480px);
+/* Bustes en pixel art, aux pixels du jeu (voir UI.fitFaces) : Cayenne à gauche, le gardien à
+   droite, tourné vers lui. Le bas passe derrière la boîte de texte. */
+.talk-face.hero,
+.talk-face.bust {
+  --hw: calc(128 * var(--pp, 3px));
+  flex: none;
   width: var(--hw);
   height: var(--hw);
-  margin: 0 0 calc(var(--hw) * -0.07) calc(var(--hw) * -0.04);
+  margin-bottom: calc(var(--pp, 3px) * -4);
+  image-rendering: pixelated;
   -webkit-user-drag: none;
+}
+.talk-face.bust {
+  margin-left: auto;
+}
+.talk-face.bust.on {
+  filter: drop-shadow(0 6px 0 rgba(8, 4, 14, 0.45)) drop-shadow(0 0 22px rgba(232, 51, 74, 0.35));
 }
 .talk-face.other {
   image-rendering: pixelated;

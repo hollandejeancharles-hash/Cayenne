@@ -14,6 +14,7 @@ import { ENEMIES, look, type Enemy, type EnemyDef, type Shot, type Telegraph } f
 import { HeroRig, type HeroState } from './hero';
 import { renderGame } from './render';
 import { echo, opening, pickTalk, type Cine, type Line, type Scene } from './story';
+import { guardianUrl } from './portrait';
 import { rollChoices, type UpgradeDef } from './upgrades';
 import { biomeForAct, Kind, World, type Decor } from './world';
 
@@ -308,6 +309,8 @@ export class Game {
   talk: { lines: Line[]; i: number; wait: number; wide: { x: number; y: number; zoom: number } | null; then: () => void } | null = null;
   /** Portrait du gardien de l'acte, pour ses dialogues. */
   bossFace: HTMLCanvasElement | null = null;
+  /** Portrait en buste du gardien en scène (sa livrée d'origine seulement). */
+  bossPortrait: string | null = null;
   /** Rencontres passées avec chaque gardien : ils s'en souviennent d'une partie à l'autre. */
   private met: Record<string, { meet: number; freed: number }> = {};
   /** Cadrage imposé à la caméra (arrivée d'un gardien, dialogue). */
@@ -383,6 +386,7 @@ export class Game {
     this.talk = null;
     this.shot = null;
     this.bossFace = null;
+    this.bossPortrait = null;
     this.grayTo(0, 8);
     this.ui.bars(false);
     this.haste = 1;
@@ -648,7 +652,7 @@ export class Game {
     const hero = l.who === 'cayenne';
     const def = hero ? null : BOSSES[l.who];
     const duo = lines.some((q) => q.who !== 'cayenne');
-    this.ui.talk({ hero, name: hero ? 'Cayenne' : (def?.name ?? '…'), text: l.text, mood: l.mood, face: duo ? this.bossFace : null });
+    this.ui.talk({ hero, name: hero ? 'Cayenne' : (def?.name ?? '…'), text: l.text, mood: l.mood, face: duo ? this.bossFace : null, portrait: duo ? this.bossPortrait : null });
   }
 
   private cineTarget(): [number, number] {
@@ -922,6 +926,9 @@ export class Game {
     const p = this.player;
     const id = e.def.id;
     this.bossFace = this.assets.has('bosses', e.skin + '/Face') ? this.assets.strip('bosses', e.skin + '/Face', e.hue).frames[0].img : null;
+    // Le buste dessiné montre la première livrée du gardien ; ses variantes de couleur gardent
+    // la vignette tirée de leur sprite.
+    this.bossPortrait = e.skin === e.def.sprites[0] && !e.hue ? guardianUrl(id) : null;
     this.grayTo(0.62, 3);
     this.ring(e.x, e.y - 8, 8, 120, '#ff3b5c', 0.8);
     this.shake(9);

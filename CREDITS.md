@@ -34,15 +34,19 @@ l'interface et le thème musical de secours sont générés par le code de ce d�
 
 Fournis par Mothzr :
 
-- les sprites de Cayenne en jeu (`src/assets/hero/`), tirés de quatorze planches
-  (`art/cayenne/`) : trois d'origine (course dans quatre vues, poses debout) et onze générées
+- les sprites de Cayenne en jeu (`src/assets/hero/`), tirés de quinze planches
+  (`art/cayenne/`) : trois d'origine (course dans quatre vues, poses debout) et douze générées
   avec Higgsfield — modèle GPT Image 2.6 — d'après elles (¾ dos, profil debout, courses en
-  huit images, fentes, recul, ruée, chute, bond de joie). `scripts/hero-sprites.py` les
+  huit images, fentes, coup lourd, recul, ruée, chute, bond de joie). `scripts/hero-sprites.py` les
   re-pixellise, les recale et les complète (les petites poses en sont dérivées ; l'épée, les
   pistolets et le fourreau sont redessinés d'après ces planches) ;
-- ses douze portraits illustrés, affichés pendant les dialogues et dans le HUD
-  (`src/assets/portraits/`), découpés dans deux planches d'expressions par
-  `scripts/portraits.py`.
+- ses douze illustrations d'expressions, qui ont servi de modèle aux portraits du jeu.
+
+Les portraits en pixel art affichés pendant les dialogues, dans le HUD et à l'écran de fin
+(`src/assets/portraits/` : Cayenne et les neuf gardiens) ont été générés avec Higgsfield — modèle
+GPT Image 2.6 — d'après ces illustrations et les sprites du jeu (`art/cayenne/portraits-*.png`,
+`art/gardiens/portraits.png`), puis ramenés à une vraie grille de pixels par
+`scripts/portraits.py`.
 
 ## Cinématique d'ouverture
 

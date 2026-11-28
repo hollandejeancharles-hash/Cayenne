@@ -25,6 +25,7 @@ Les planches :
   course-face.png, course-dos.png, course-trois-quarts-face.png, course-trois-quarts-dos.png
       courses en huit images
   attaques.png                fentes de face, de trois quarts face, de trois quarts dos et de dos
+  coup-lourd.png              coup lourd (troisième temps du combo) dans les cinq vues
   recul.png                   recul dans ces quatre vues
   ruee.png                    ruée dans les cinq vues
   chute.png, victoire.png     chute et bond de joie, joués dans toutes les vues
@@ -640,6 +641,18 @@ def recoil_frames(path, stands):
     return {view: fit_pose(stands[view], strip_spread_arms(b), lead) for (view, lead), b in zip(views, row_bases(figures(path, 4)))}
 
 
+def smash_frames(path, stands):
+    """Coup lourd dessiné dans les cinq vues (face, trois quarts face, profil, trois quarts dos,
+    dos) : Cayenne retombe ramassé sur ses appuis, jambes écartées, l'écharpe soulevée. Le corps
+    perd ses bras (de profil, le poing rentre dans le manteau) et garde sa propre tête, baissée."""
+    views = (("front", 0.0), ("front34", 3.0), ("side", 3.0), ("back34", 3.0), ("back", 0.0))
+    out = {}
+    for (view, lead), b in zip(views, row_bases(figures(path, 5))):
+        body = hide_fists(b, every=True) if view == "side" else strip_spread_arms(b)
+        out[view] = fit_pose(stands[view], body, lead)
+    return out
+
+
 def side_frames(path, rest, squash=0.9):
     """Profil debout, dessiné : au repos (pistolets aux étuis), au repos l'épée au fourreau (pour
     les pistolets en main), l'élan, la fente et le recul. Les bras y pendent le long du corps et
@@ -1004,6 +1017,10 @@ def main():
     for view, b in lunges.items():
         frames[f"{view}/strike"] = [flutter(b, 2.0)]
         frames[f"{view}/follow"] = [flutter(eased(b, 0.6), 3.4)]
+
+    # Coup lourd, troisième temps du combo : il retombe ramassé, dans chaque vue.
+    for view, b in smash_frames(art / "coup-lourd.png", acts).items():
+        frames[f"{view}/smash"] = [flutter(b, 2.6)]
 
     # Recul : dessiné lui aussi (celui du profil vient de sa propre planche), puis il se redresse.
     for view, b in recoil_frames(art / "recul.png", acts).items():

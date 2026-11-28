@@ -22,9 +22,11 @@ avancer, `Échap` pour passer ; bouton « Histoire » de l'écran titre pour la 
 chaque terre rappelle ce qu'elle a perdu, et un interlude explique pourquoi le monde
 recommence après le Néant.
 
-Les **dialogues** se jouent face à face, comme dans Hades : le portrait illustré de Cayenne à
-gauche (douze expressions, dans `src/assets/portraits/`), celui du gardien à droite, celui qui
-parle en pleine lumière. Chaque gardien échange avec lui à son arrivée, puis une fois délivré
+Les **dialogues** se jouent face à face, comme dans Hades : le buste de Cayenne à gauche (douze
+expressions), celui du gardien à droite, tourné vers lui ; celui qui se tait s'assombrit. Tous les
+portraits sont en pixel art (`src/assets/portraits/`, 128 × 128), affichés à la taille des pixels
+du jeu : `scripts/portraits.py` les ramène à une vraie grille et garde à Cayenne le même buste
+d'une expression à l'autre. Chaque gardien échange avec lui à son arrivée, puis une fois délivré
 — et ils se souviennent des rencontres précédentes : les répliques changent d'une partie à
 l'autre.
 
@@ -61,6 +63,9 @@ npm run sheet         # régénère docs/cayenne-sprites.png (après un build)
 # Sprites de Cayenne, à partir de ses planches de dessins (art/cayenne/)
 python3 -I scripts/hero-sprites.py
 
+# Portraits en pixel art de Cayenne et des gardiens (art/cayenne/, art/gardiens/)
+python3 -I scripts/portraits.py
+
 # Ancienne cinématique vidéo (projet Remotion séparé ; le jeu ne la joue plus)
 node scripts/cinematic-assets.cjs        # décors et sprites relevés dans le jeu (après un build)
 cd cinematic && npm install
@@ -72,12 +77,12 @@ npm run typecheck
 
 ## Ce que contient le jeu
 
-- **Cayenne en sprites** : son corps vient de quatorze planches de dessins. Trois d'origine
+- **Cayenne en sprites** : son corps vient de quinze planches de dessins. Trois d'origine
   (course de profil en huit images, poses debout de face, de dos et de ¾, l'épée puis les
-  pistolets en main ; elles fixent la palette), et onze générées d'après elles : le ¾ dos, le
+  pistolets en main ; elles fixent la palette), et douze générées d'après elles : le ¾ dos, le
   profil debout (repos, élan, fente, recul), les courses de face, de dos, de ¾ et de ¾ dos en
-  huit images, les fentes et le recul des autres vues, la ruée dans les cinq vues, la chute et
-  le bond de joie. `scripts/hero-sprites.py` les ramène à une vraie grille de pixels (couleur
+  huit images, les fentes et le recul des autres vues, le coup lourd et la ruée dans les cinq
+  vues, la chute et le bond de joie. `scripts/hero-sprites.py` les ramène à une vraie grille de pixels (couleur
   dominante par pixel, palette commune), les met à la même échelle, les recale, retire armes
   et bras (le jeu les anime), corrige l'écharpe vue de dos et en tire ce qui manque : la
   respiration, le clignement d'yeux, l'écharpe qui ondule, l'élan et le retour par petites
@@ -133,7 +138,7 @@ src/assets/    planches de sprites, sprites et portraits de Cayenne, musiques et
                (voir CREDITS.md)
 scripts/       extraction des assets, sprites et portraits de Cayenne, build en un fichier, test de
                fumée, planche de sprites
-art/           planches de dessins de Cayenne, dont `scripts/hero-sprites.py` tire ses sprites
+art/           planches de dessins : sprites et portraits de Cayenne, portraits des gardiens
 docs/          planche de sprites de Cayenne
 cinematic/     ancienne cinématique vidéo, que le jeu ne joue plus : scènes Remotion (src/),
                décors, sprites et polices (public/)

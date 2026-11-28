@@ -260,7 +260,9 @@ export class HeroRig {
     if (h.swing) {
       const k = h.swing.t / h.swing.dur;
       const thrust = h.swing.kind === 'thrust';
-      const frame = thrust ? st('strike') : k < 0.12 ? st('wind') : k < 0.5 ? st('strike') : k < 0.78 ? st('follow') : st('recover');
+      // Le troisième coup du combo retombe ramassé sur ses appuis, et y reste le temps du coup.
+      const heavy = h.swing.kind === 'heavy';
+      const frame = thrust ? st('strike') : k < 0.12 ? st('wind') : heavy && k < 0.78 ? st('smash') : k < 0.5 ? st('strike') : k < 0.78 ? st('follow') : st('recover');
       const a = this.swingAngle(h.swing, h.face);
       // Le bras tourne autour de l'épaule : la main décrit un arc, la lame la prolonge.
       // (Dans une fente dessinée, l'épaule est partie avec le buste.)
