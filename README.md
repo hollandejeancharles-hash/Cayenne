@@ -301,7 +301,7 @@ alors avant l'ambiance (`src/core/audio.ts`, `trackFor`). Fichiers en Ogg Vorbis
 - **Combat** en couches, avec plusieurs variantes par son, tirées au hasard et légèrement
   désaccordées : la lame (souffle qui passe et chant de l'acier), le troisième coup (plus grave,
   un « whoomp »), l'estocade, le coup qui porte (claquement, corps, grain), le critique
-  (pour l'instant le « Hit6 » du pack Ninja Adventure), l'ennemi
+  (rétro 16 bits : un choc de console et un petit « ti-ding » si–mi), l'ennemi
   qui vole en éclats, la parade, la ruée, les pistolets, les tromblons, les kunaï, les
   explosions, les ondes de choc, les rayons, l'esquive parfaite, l'Ultime ; le gong d'un gardien,
   les taiko d'une nouvelle vague, le koto d'une vague terminée. Les sons des ennemis

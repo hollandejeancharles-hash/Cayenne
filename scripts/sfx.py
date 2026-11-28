@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from music import SR, TAU, bandpass, bell, fade, highpass, lowpass  # noqa: E402
+from music import SR, TAU, bandpass, bell, fade, highpass, lowpass, midi, pulse  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "src" / "assets" / "sound"
@@ -171,20 +171,24 @@ def room(x, rt=0.28, mix=0.18, damp=3500):
 
 
 def crit(v):
-    """(Non utilisé : le critique reprend pour l'instant le « Hit6 » du pack Ninja Adventure.)
-    Coup critique : un claquement sec, la lame qui mord (un souffle qui retombe aussitôt), un
-    impact plein dans les médiums, saturé, et un grave qui pèse. Aucune note qui sonne : il doit
-    frapper plus fort qu'un coup normal sans siffler, même répété dix fois de suite."""
-    d = 0.4
+    """Coup critique, rétro 16 bits (choisi par Mothzr parmi six pistes) : un choc de console qui
+    tombe (bruit échantillonné à 11 kHz et écrasé sur 5 bits, onde carrée qui chute), puis un petit
+    « ti-ding » si–mi, dans la tonalité de la bande originale."""
+    rng = np.random.default_rng(404 + v)
+    d = 0.32
     t = t_(d)
-    snap = bandpass(noise(d), 1800, 8000) * expd(t, 0.0035)
-    bite = moving_band(noise(d), 5200 - 500 * v, 1500, 0.7, 14) * expd(t, 0.035) * np.clip(t / 0.002, 0, 1)
-    body = sat(np.sin(drop(300 + 40 * v, 85, t, 0.018)) * expd(t, 0.075), 2.2)
-    meat = sat(bandpass(noise(d), 200, 1300) * expd(t, 0.028) * 3, 1.5)
-    sub = np.sin(drop(90, 46, t, 0.05)) * expd(t, 0.14) * np.clip(t / 0.004, 0, 1)
-    x = snap * 0.55 + bite * 0.5 + body * 0.75 + meat * 0.45 + sub * 0.6
-    x = sat(norm(x, 1.0) * 1.3, 1.2)
-    return norm(fade(room(x), 0.0005, 0.04), 0.92)
+    nz = rng.standard_normal(len(t))
+    hold = np.repeat(nz[::4], 4)[: len(nz)]
+    crushed = np.round(lowpass(hold, 6000) * 16) / 16 * expd(t, 0.035)
+    sq = np.sign(np.sin(drop(900 - 40 * v, 160 - 10 * v, t, 0.02))) * expd(t, 0.05)
+    hitx = crushed * 0.6 + lowpass(sq, 3500) * 0.45
+    ding = np.zeros(len(t))
+    a = pulse(midi('B5'), 0.035, 0.9, 0.25, 5000, rel=0.01)
+    b = pulse(midi('E6'), 0.09, 0.9, 0.25, 5000, rel=0.08, decay=0.05)
+    i0, i1 = int(0.035 * SR), int(0.07 * SR)
+    ding[i0 : i0 + len(a)] += a[: len(ding) - i0]
+    ding[i1 : i1 + len(b)] += b[: len(ding) - i1]
+    return norm(fade(hitx + ding * 1.6, 0.0005, 0.03), 0.85)
 
 
 def kill(v):
@@ -756,7 +760,7 @@ EVENTS = {
 
 
 COMBAT = {
-    "slash": (slash, 3), "slash3": (slash_heavy, 2), "thrust": (thrust, 2), "hit": (hit, 4), "kill": (kill, 3), "parry": (parry, 2),
+    "slash": (slash, 3), "slash3": (slash_heavy, 2), "thrust": (thrust, 2), "hit": (hit, 4), "crit": (crit, 2), "kill": (kill, 3), "parry": (parry, 2),
     "dash": (dash, 2), "hurt": (hurt, 2), "gun": (gun, 3), "blast": (blast, 2), "throw": (throw, 2), "boom": (boom, 2), "shoot": (shoot, 3), "cut": (cut, 3), "break": (crack, 2),
 }
 SINGLE = {"reload": reload, "empty": empty, "dodge": dodge, "ult": ult, "shock": shock, "zap": zap, "spawn": spawn, "gong": gong, "taiko": taiko_call, "clear": clear}
