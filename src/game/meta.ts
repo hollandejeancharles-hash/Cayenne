@@ -145,12 +145,14 @@ export function note(kind: 'spices' | 'foes' | 'lands', id: string): void {
   if (!state[kind].includes(id)) state[kind].push(id);
 }
 
-/** Graines rapportées d'une partie : vagues tenues, gardiens délivrés, ennemis vaincus. */
-export function harvest(g: Game, bonus = 0): number {
-  const n = Math.round((g.director.wave * 2 + g.guardiansBeaten * 12 + g.kills / 15 + bonus) * g.seedMult);
+/** Graines rapportées d'une partie : vagues tenues, gardiens délivrés, ennemis vaincus, moins
+ * celles déjà récoltées pendant cette partie (`already` : une victoire, puis l'Écho). */
+export function harvest(g: Game, bonus = 0, already = 0): number {
+  const total = Math.round((g.director.wave * 2 + g.guardiansBeaten * 12 + g.kills / 15 + bonus) * g.seedMult);
+  const n = Math.max(0, total - already);
   state.seeds += n;
   state.total += n;
-  state.runs++;
+  if (!already) state.runs++;
   saveMeta();
   return n;
 }

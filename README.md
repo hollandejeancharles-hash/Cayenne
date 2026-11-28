@@ -20,8 +20,14 @@ le moteur du jeu lui-même à la manière d'une console de poche : plans qui gli
 texte, transitions en mosaïque ou à l'iris, bulles d'émotion, arrêts sur image, générique en
 pleine course. Aucun portrait : tout passe par les sprites. `Entrée`, clic ou toucher pour
 avancer, `Échap` pour passer ; bouton « Histoire » de l'écran titre pour la revoir. En jeu,
-chaque terre rappelle ce qu'elle a perdu, et un interlude explique pourquoi le monde
-recommence après le Néant.
+chaque terre rappelle ce qu'elle a perdu.
+
+Une fois les huit gardiens délivrés, Cayenne descend au **Cœur de la Fadeur**, une arène grise
+où la Fadeur l'attend : trois phases qui rejouent en mieux les motifs des huit gardiens, et qui
+boivent la couleur de l'image (chaque coup porté en rend un peu). Vaincue, elle rend ses
+saveurs : épilogue au Jardin des Mille Épices, générique de fin, puis le choix de **continuer
+dans l'Écho** (les terres recommencent, plus pâles et plus affamées) ou de revenir au Jardin ;
+l'écran titre garde le compte des victoires et le meilleur temps.
 
 Les **dialogues** se jouent face à face, comme dans Hades : le buste de Cayenne à gauche (douze
 expressions), celui du gardien à droite, tourné vers lui ; celui qui se tait s'assombrit. Tous les
@@ -211,8 +217,9 @@ npm run typecheck
   courant, poursuivi par les yōkai du lieu ; il se retourne pour tirer, laisse approcher le plus
   pressé pour le trancher ou file d'une ruée, et toutes les vingt secondes la terre change.
 - **Une histoire** : prologue et générique de début joués par le moteur, mémoire des huit
-  terres, dialogues à portraits avec les neuf gardiens et interlude de l'Écho
-  (`src/game/story.ts`, `src/game/portrait.ts`).
+  terres, dialogues à portraits avec les neuf gardiens, dernier combat contre la Fadeur,
+  épilogue et générique de fin, interlude de l'Écho (`src/game/story.ts`,
+  `src/game/finale.ts`, `src/game/portrait.ts`).
 - **Mise en scène** : caméra qui zoome et cadre (entrée d'un gardien, sa chute, mort de
   Cayenne, plans du prologue), bandes noires, image d'impact, lignes de vitesse, transitions
   en mosaïque, à l'iris ou à l'éclair, bulles d'émotion, arrêts sur image avec carton — et la
@@ -226,7 +233,7 @@ npm run typecheck
   avec sa météo, sa musique et son bestiaire, puis des échos recolorés à l'infini.
 - **38 espèces d'ennemis** pilotées par 19 comportements (bondisseur, nuée, piqué, chargeur,
   tireur d'élite, mortier, fouisseur, soigneur, invocateur…), chacune avec sa signature de tir,
-  et **9 gardiens** animés, en trois phases.
+  et **9 gardiens** animés, en trois phases — plus **la Fadeur**, le dernier.
 - **Cartes procédurales** (`src/game/terrain.ts`) : des chemins sinueux bordés de lanternes
   relient des placettes ; chaque biome a ses bassins, creusés dans le sol (eau à nénuphars,
   glace à reflets, braises et failles aux veines lumineuses, cristal, cour dallée) et sa terre
@@ -272,7 +279,8 @@ src/core/      moteur : aléatoire et bruit, outils pixel art, chargement des pl
 src/game/      hero.ts (Cayenne : sprites du corps et armes en main), arsenal.ts (armes, Ultime),
                attract.ts (écran d'accueil), patterns.ts (motifs de tir des ennemis),
                portrait.ts (portraits et illustrations),
-               story.ts (prologue, générique, dialogues), enemies.ts (bestiaire et comportements), bosses.ts (gardiens),
+               story.ts (prologue, générique, dialogues, épilogue), finale.ts (Cœur de la Fadeur,
+               victoire, bilan), enemies.ts (bestiaire et comportements), bosses.ts (gardiens),
                world.ts (biomes, chunks, lieux remarquables), terrain.ts (sol : chemins,
                bassins, textures), director.ts (vagues,
                mutations), upgrades.ts (cartes), game.ts (combat et cinématiques),
@@ -314,8 +322,8 @@ texte, écrire les deux.
 
 | Piste | Moment | Auteur |
 | ----- | ------ | ------ |
-| `title` — « Quest for the Crystal Peak » | écran titre (et l'interlude de l'Écho) | Mothzr |
-| `prologue` | prologue et générique | Mothzr |
+| `title` — « Quest for the Crystal Peak » | écran titre, générique de fin (et l'interlude de l'Écho) | Mothzr |
+| `prologue` | prologue, générique et épilogue | Mothzr |
 | `ambiance` (+ couches `combat`, `tension`) | les huit terres, toutes les vagues | `scripts/music.py` |
 | `gardien` (+ couches `phase2`, `phase3`) | combats de gardiens | `scripts/music.py` |
 | `epices` | choix des épices | `scripts/music.py` |

@@ -6,6 +6,7 @@ import { PAD, type Input, type NavDir } from '../core/input';
 import { DEFAULTS, saveSettings, type Settings } from '../core/settings';
 import { MUTATIONS, roman } from '../game/director';
 import { dojoOffer, offerDojo, startDojo } from '../game/dojo';
+import { clock, loadWins } from '../game/finale';
 import type { Game } from '../game/game';
 import { ART_SIZE, artUrl, type Illustration, FACE, PORTRAIT, portraitUrl, preloadPortraits, type Mood } from '../game/portrait';
 import { LAST_WORDS } from '../game/story';
@@ -272,6 +273,8 @@ const TEMPLATE = `
       <div class="row">
         <button id="btn-retry" type="button" class="btn primary">${T('Rejouer', 'Play again')}</button>
         <button id="btn-title" type="button" class="btn">${T('Écran titre', 'Title screen')}</button>
+        <button id="btn-echo" type="button" class="btn primary">${T('Continuer dans l’Écho', 'Continue into the Echo')}</button>
+        <button id="btn-won-garden" type="button" class="btn">${T('Revenir au Jardin', 'Back to the Garden')}</button>
       </div>
     </div>
   </section>
@@ -382,6 +385,11 @@ export class UI {
     });
     click('btn-retry', () => this.start());
     click('btn-title', () => game.toTitle());
+    click('btn-echo', () => game.continueEcho());
+    click('btn-won-garden', () => {
+      game.toTitle();
+      this.openGarden();
+    });
     click('btn-resume', () => game.togglePause());
     click('btn-quit', () => game.toTitle());
     click('btn-pause', () => game.togglePause());
@@ -480,6 +488,16 @@ export class UI {
     const rec = this.$('record');
     rec.hidden = best.wave <= 0;
     rec.textContent = T(`Record · vague ${best.wave} · ${best.kills} vaincus`, `Best · wave ${best.wave} · ${best.kills} slain`);
+    // La Fadeur vaincue : une petite fleur, le nombre de victoires et le meilleur temps.
+    const won = loadWins();
+    if (won.n > 0) {
+      if (rec.hidden) rec.textContent = '';
+      rec.hidden = false;
+      const flower = document.createElement('span');
+      flower.className = 'won';
+      flower.innerHTML = `${rec.textContent ? ' · ' : ''}<span class="jp" aria-hidden="true">花</span> ${T(`Fadeur vaincue ×${won.n}`, `Blandness defeated ×${won.n}`)}${won.best > 0 ? ` · ${clock(won.best)}` : ''}`;
+      rec.append(flower);
+    }
     this.$('btn-start').focus({ preventScroll: true });
   }
 
@@ -660,11 +678,14 @@ export class UI {
   showOver(g: Game, record: boolean): void {
     if (g.state !== 'over') return;
     this.screen('over');
+    this.$('over').classList.remove('won');
+    this.$('over-title').textContent = T('Braises éteintes', 'Embers Gone Cold');
+    this.$<HTMLImageElement>('over-face').src = artUrl('defaite');
     this.$('over-kicker').textContent = record ? T('Nouveau record', 'New best') : g.world.biome.name;
     const [words, mood] = LAST_WORDS[(g.kills + g.director.wave) % LAST_WORDS.length];
     void mood;
     this.$('over-words').textContent = T(`« ${words} »`, `“${words}”`);
-    const freed = g.director.act - 1;
+    const freed = g.guardiansBeaten;
     this.$('over-lore').textContent =
       (freed > 0
         ? T(`${freed} gardien${freed > 1 ? 's' : ''} délivré${freed > 1 ? 's' : ''}. `, `${freed} guardian${freed > 1 ? 's' : ''} freed. `)
@@ -678,6 +699,27 @@ export class UI {
     el.innerHTML = '';
     for (const [id, lvl] of owned) el.appendChild(this.powerChip(UPGRADE_BY_ID[id], lvl));
     this.$('btn-retry').focus({ preventScroll: true });
+  }
+
+  /** Bilan de la victoire sur la Fadeur (même panneau que la défaite, en couleurs) : la partie,
+   * son temps, et la suite — continuer dans l'Écho ou revenir au Jardin. */
+  showVictory(g: Game, o: { time: string; best: string; n: number; newBest: boolean }): void {
+    this.screen('over');
+    this.$('over').classList.add('won');
+    this.$<HTMLImageElement>('over-face').src = artUrl('repos');
+    this.$('over-words').textContent = T('« Bon ! Qui met la table ? »', '“Right! Who’s setting the table?”');
+    this.$('over-kicker').textContent = o.newBest ? T('Nouveau meilleur temps', 'New best time') : T(`Victoire n° ${o.n}`, `Victory #${o.n}`);
+    this.$('over-title').textContent = T('La Fadeur est vaincue', 'The Blandness Is Defeated');
+    this.$('over-lore').textContent = T(`Le Jardin des Mille Épices refleurit. Temps de partie : ${o.time} · meilleur : ${o.best}.`, `The Garden of a Thousand Spices blooms again. Run time: ${o.time} · best: ${o.best}.`);
+    this.$('over-wave').textContent = String(g.director.wave);
+    this.$('over-kills').textContent = String(g.kills);
+    const owned = Object.entries(g.player.powers);
+    this.$('over-spices').textContent = String(owned.reduce((a, [, l]) => a + l, 0));
+    const el = this.$('over-powers');
+    el.innerHTML = '';
+    for (const [id, lvl] of owned) el.appendChild(this.powerChip(UPGRADE_BY_ID[id], lvl));
+    this.$('over-seeds').textContent = `+${g.lastHarvest}`;
+    this.$('btn-echo').focus({ preventScroll: true });
   }
 
   // ── Cinématique : narration, cartons de générique, logo ───────────────────
@@ -716,7 +758,7 @@ export class UI {
     if (o.credit) {
       this.$('cine-role').textContent = o.credit[0];
       this.$('cine-names').textContent = o.credit[1];
-      credit.classList.toggle('alt', o.index % 2 === 1);
+      credit.classList.toggle('right', o.index % 2 === 1);
       credit.classList.remove('show');
       void credit.offsetWidth; // relance l'animation du carton
       credit.classList.add('show');

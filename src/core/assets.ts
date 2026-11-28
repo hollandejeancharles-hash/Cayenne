@@ -35,6 +35,20 @@ export type AtlasName = 'monsters' | 'chars' | 'bosses' | 'props' | 'fx';
  * Quand une entrée existe ici, elle remplace celle du pack. */
 const FOES = foesIdx as unknown as Index;
 
+/** Livrées tirées d'un gardien du pack : un autre nom de sprite, les mêmes bandes, recolorées.
+ * La Fadeur emprunte l'Esprit géant, vidé de sa couleur. */
+const LIVERIES: Record<string, { from: string; sat: number; lum: number }> = {
+  Fadeur: { from: 'GiantSpirit', sat: 0.05, lum: 0.84 },
+};
+
+/** Nom réel d'une bande de gardien (« Fadeur/Idle » → « GiantSpirit/Idle »), et sa livrée. */
+function livery(atlas: AtlasName, name: string): [string, { sat: number; lum: number } | undefined] {
+  if (atlas !== 'bosses') return [name, undefined];
+  const cut = name.indexOf('/');
+  const l = LIVERIES[name.slice(0, cut)];
+  return l ? [l.from + name.slice(cut), l] : [name, undefined];
+}
+
 const SOURCES: Record<AtlasName, [string, Index]> = {
   monsters: [monstersUrl, monstersIdx as Index],
   chars: [charsUrl, charsIdx as Index],
@@ -139,7 +153,7 @@ export class Assets {
   }
 
   has(atlas: AtlasName, name: string): boolean {
-    return name in SOURCES[atlas][1];
+    return livery(atlas, name)[0] in SOURCES[atlas][1];
   }
 
   private cut(atlas: AtlasName | 'foes', x: number, y: number, w: number, h: number): HTMLCanvasElement {
@@ -192,11 +206,12 @@ export class Assets {
   /** Bande d'animation : gardiens (`bosses`), effets et projectiles (`fx`), objets animés (`props`). */
   strip(atlas: AtlasName, name: string, hue = 0): Strip {
     return this.memo(`s:${atlas}:${name}:${hue}`, () => {
-      const hd = atlas === 'bosses' ? FOES['bosses/' + name] : undefined;
-      const e = hd ?? this.entry(atlas, name);
+      const [real, tint] = livery(atlas, name);
+      const hd = atlas === 'bosses' ? FOES['bosses/' + real] : undefined;
+      const e = hd ?? this.entry(atlas, real);
       const n = e.n ?? 1;
       const fw = Math.floor(e.w / n);
-      const sheet = recolor(this.cut(hd ? 'foes' : atlas, e.x, e.y, e.w, e.h), hue);
+      const sheet = recolor(this.cut(hd ? 'foes' : atlas, e.x, e.y, e.w, e.h), hue, tint?.sat, tint?.lum);
       // Ligne des pieds : dernière ligne opaque de la première frame.
       const data = ctxOf(sheet).getImageData(0, 0, fw, e.h).data;
       let base = e.h - 1;

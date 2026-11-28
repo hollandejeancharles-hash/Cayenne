@@ -16,6 +16,7 @@ import type { Fam } from './patterns';
 import { BOSSES } from './bosses';
 import { Director, roman } from './director';
 import type { Dojo } from './dojo';
+import { Finale } from './finale';
 import { ENEMIES, look, type Enemy, type EnemyDef, type Shot, type Telegraph } from './enemies';
 import { HeroRig, type HeroState } from './hero';
 import { renderGame } from './render';
@@ -317,7 +318,7 @@ interface HitOpts {
   pierce?: boolean;
 }
 
-type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'event';
+type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'event' | 'won';
 
 /** Un choix entre deux vagues (événement, ou terre suivante) : chaque option et son effet. */
 export interface EventOption {
@@ -383,8 +384,9 @@ export class Game {
   lastEventWave = 0;
   /** Événement ou choix de chemin affiché. */
   event: GameEvent | null = null;
-  /** Graines rapportées de la dernière partie (écran de fin). */
+  /** Graines rapportées de la dernière récolte (écran de fin), et déjà récoltées dans la partie. */
   lastHarvest = 0;
+  seedsBanked = 0;
   texts: FloatText[] = [];
   slashes: Slash[] = [];
   rings: Ring[] = [];
@@ -452,6 +454,8 @@ export class Game {
   dojo: Dojo | null = null;
   /** Cinématique en cours (prologue, générique, interlude). */
   cine: Cine | null = null;
+  /** La fin de partie : gardiens délivrés, Cœur de la Fadeur, épilogue (voir finale.ts). */
+  finale = new Finale();
   /** Dernier gardien délivré : il parle avant le choix des épices. */
   freed: string | null = null;
   private freedPending = false;
@@ -586,6 +590,7 @@ export class Game {
     this.kills = 0;
     this.freed = null;
     this.freedPending = false;
+    this.finale.reset();
     this.talk = null;
     this.shot = null;
     this.bossFace = null;
@@ -608,7 +613,7 @@ export class Game {
     this.audio.music(this.world.biome.music);
     // Ce que le Jardin a fait pousser : armes de départ et racines.
     this.enemyShotSpeed = this.enemyHpMult = this.seedMult = 1;
-    this.seedBonus = this.guardiansBeaten = this.eliteBonus = this.actMinRarity = this.lastEventWave = 0;
+    this.seedBonus = this.guardiansBeaten = this.eliteBonus = this.actMinRarity = this.lastEventWave = this.seedsBanked = 0;
     this.challenge = false;
     this.event = null;
     this.route = { 1: this.world.biome.id };
@@ -673,7 +678,7 @@ export class Game {
         /* sans stockage, le record reste en mémoire */
       }
     }
-    this.lastHarvest = harvest(this, this.seedBonus);
+    this.bankSeeds();
     window.setTimeout(() => this.ui.showOver(this, record), 1500);
   }
 
@@ -756,6 +761,14 @@ export class Game {
       if (this.director.isBossWave()) this.chooseRoute();
       else if (!this.maybeEvent()) this.resume();
     });
+  }
+
+  /** Récolte les graines gagnées depuis la dernière récolte de la partie (défaite, victoire). */
+  bankSeeds(): number {
+    const n = harvest(this, this.seedBonus, this.seedsBanked);
+    this.seedsBanked += n;
+    this.lastHarvest = n;
+    return n;
   }
 
   /** Reprend le combat après un choix (cartes, événement). */
@@ -865,6 +878,11 @@ export class Game {
 
   /** Le gardien tombé, Cayenne choisit la terre suivante parmi deux qu'il n'a pas encore foulées. */
   private chooseRoute(): void {
+    // Le dernier gardien délivré : plus de chemin à choisir, la Fadeur attend.
+    if (this.finale.due) {
+      this.nextAct();
+      return;
+    }
     const d = this.director;
     const next = d.act + 1;
     const cycle = cycleOf(next);
@@ -905,6 +923,11 @@ export class Game {
   }
 
   private nextAct(biomeId?: string): void {
+    // Les huit gardiens délivrés : au lieu de l'acte suivant, le Cœur de la Fadeur.
+    if (this.finale.due) {
+      this.finale.enter(this);
+      return;
+    }
     const d = this.director;
     d.act++;
     this.rerolls++;
@@ -939,6 +962,14 @@ export class Game {
   }
 
   // ── Histoire : prologue, générique, interlude ─────────────────────────────
+
+  /** Après la victoire sur la Fadeur : la partie continue dans l'Écho, les terres recommencent. */
+  continueEcho(): void {
+    if (this.state !== 'won') return;
+    this.state = 'play';
+    this.ui.screen('play');
+    this.nextAct();
+  }
 
   /** Le prologue n'est imposé qu'une fois ; il reste rejouable depuis le titre. */
   get storyPending(): boolean {
@@ -2981,6 +3012,7 @@ export class Game {
       this.lobs = [];
       this.beams = [];
       this.audio.music(this.world.biome.music);
+      this.finale.bossDown(this, e);
     } else if (e.elite || this.rng.chance(0.045)) {
       this.dropHeart(e.x, e.y);
     }
