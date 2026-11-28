@@ -58,6 +58,10 @@ npm run build:single  # + dist/cayenne.html : le jeu entier dans un seul fichier
 npm test              # test de fumée dans Chromium sans écran (Playwright requis)
 npm run sheet         # régénère docs/cayenne-sprites.png (après un build)
 
+# Sprites de Cayenne, à partir des planches d'origine (art/cayenne/)
+python3 -I scripts/hero-sprites.py art/cayenne/course-profil.png \
+  art/cayenne/course-face-dos-trois-quarts.png art/cayenne/poses.png
+
 # Ancienne cinématique vidéo (projet Remotion séparé ; le jeu ne la joue plus)
 node scripts/cinematic-assets.cjs        # décors et sprites relevés dans le jeu (après un build)
 cd cinematic && npm install
@@ -125,6 +129,7 @@ src/assets/    planches de sprites, sprites et portraits de Cayenne, musiques et
                (voir CREDITS.md)
 scripts/       extraction des assets, sprites et portraits de Cayenne, build en un fichier, test de
                fumée, planche de sprites
+art/           planches d'origine de Cayenne, dont `scripts/hero-sprites.py` tire ses sprites
 docs/          planche de sprites de Cayenne
 cinematic/     ancienne cinématique vidéo, que le jeu ne joue plus : scènes Remotion (src/),
                décors, sprites et polices (public/)
