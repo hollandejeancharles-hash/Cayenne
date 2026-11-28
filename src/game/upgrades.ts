@@ -107,7 +107,7 @@ export const UPGRADES: UpgradeDef[] = [
     },
   },
   {
-    id: 'menthe', name: T('Menthe Poivrée', 'Peppermint'), title: T('Double ruée', 'Double Dash'), kanji: '風', rarity: 1, max: 2, icon: 'leaf', cols: GREEN,
+    id: 'menthe', name: T('Menthe Poivrée', 'Peppermint'), title: T('Second souffle', 'Second Wind'), kanji: '風', rarity: 1, max: 2, icon: 'leaf', cols: GREEN,
     desc: () => T('+1 charge de ruée.', '+1 dash charge.'),
     apply: (g) => {
       g.player.dashMax += 1;

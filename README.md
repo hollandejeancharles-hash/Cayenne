@@ -43,8 +43,10 @@ npm run dev        # serveur local avec rechargement à chaud
 | Se déplacer       | ZQSD ou WASD, flèches       | stick gauche, croix | stick à gauche    |
 | Viser             | souris                      | stick droit        | automatique        |
 | Frapper (combo ×3)| clic gauche, `J`            | `X`, `L2`          | bouton Frappe      |
-| Arme de tir (maintenir)| clic droit, `K`        | `R2`, `Y`          | bouton Akimbo      |
-| Ruée (invulnérable)| `Espace`, `Maj`, `L`       | `A`, `R1`          | bouton Ruée        |
+| Arme de tir (maintenir)| clic droit, `K`        | `R2`               | bouton Akimbo      |
+| Rechargement parfait | chargeur vide : rappuyer sur Tirer dans la zone dorée | `R2` | bouton Akimbo |
+| Tir secondaire    | `E`, `O`, clic molette      | `Y`                | bouton au kanji    |
+| Ruée (invulnérable, deux charges)| `Espace`, `Maj`, `L` | `A`, `R1` | bouton Ruée     |
 | Estocade          | frapper pendant la ruée     | idem               | Frappe pendant Ruée |
 | Esquive parfaite  | ruée au moment où une attaque allait toucher | idem | idem       |
 | Ultime (jauge pleine) | `F`, `I`                | `L1`               | bouton Ultime      |
@@ -65,6 +67,18 @@ franchit d'une ruée (c'est une esquive parfaite) ou par leur brèche. Les gardi
 **trois phases** (à deux tiers puis à un tiers de leur vie) ; chaque phase ajoute un motif
 (rayons qui balaient, murs, mines, spirales) et densifie les autres. La densité monte avec les
 vagues, et se règle : douce, normale ou intense.
+
+**Le kit de Cayenne, pensé pour ces salves.** Il garde toute sa vitesse en tirant aux akimbo
+(presque toute aux kunaï ; les tromblons restent lourds) et les trois quarts pendant un coup
+d'épée. Il a **deux ruées** dès le départ. La lame **pare** les petits projectiles (orbes,
+traits) à l'instant du coup, et chaque projectile tranché nourrit l'Ultime ; grosses orbes et
+mines lui résistent : on les esquive. **Rechargement parfait**, comme l'« Overload » de
+Returnal : le chargeur vidé, une barre passe au-dessus de Cayenne ; un nouvel appui sur Tirer
+quand le curseur traverse la zone dorée remplit le chargeur aussitôt et lance la **Surcharge**
+(tirs +30 % de dégâts et 25 % plus rapides pendant 4 s). Un seul essai, sinon le rechargement
+va à son terme. **Tir secondaire**, un par arme, sur quelques secondes de recharge : *lance de
+braise* des akimbo (un trait de feu qui traverse tout, 7 s), *plomb incendiaire* des tromblons
+(il explose au premier ennemi et laisse des flammes, 8 s), *éventail* de neuf kunaï (6 s).
 
 **Adrénaline.** Tous les trois ennemis abattus sans être touché, un niveau de plus, cinq au
 plus (I dégâts, II cadence, III charge de l'Ultime, IV vitesse, V dégâts et critiques) ; tout

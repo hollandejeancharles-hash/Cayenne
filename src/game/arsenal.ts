@@ -61,6 +61,8 @@ export interface RangedDef {
   kind: 'shot' | 'pellet' | 'kunai';
   /** Charge d'Ultime gagnée par projectile qui touche. */
   charge: number;
+  /** Tir secondaire : son nom et sa recharge (s). */
+  alt: { name: string; kanji: string; cd: number };
 }
 
 export const MELEE: Record<MeleeDef['id'], MeleeDef> = {
@@ -91,19 +93,22 @@ export const RANGED: Record<RangedDef['id'], RangedDef> = {
   akimbo: {
     id: 'akimbo', name: 'Akimbo', kanji: '銃', art: 'gun', blurb: T('Deux pistolets à braises : tir rapide, chargeur de douze balles.', 'Twin ember pistols: rapid fire, twelve-round magazine.'),
     ammo: 12, rate: 0.085, reload: 0.13, delay: 0.5, pellets: 1, spread: 0.09, speed: 340, life: 0.55,
-    dmg: 0.3, pierce: 1, kb: 26, move: 0.72, recoil: 16, kind: 'shot', charge: 0.1,
+    dmg: 0.3, pierce: 1, kb: 26, move: 1, recoil: 16, kind: 'shot', charge: 0.1,
+    alt: { name: T('Lance de braise', 'Ember Lance'), kanji: '槍', cd: 7 },
   },
   tromblon: {
     id: 'tromblon', name: T('Tromblons', 'Blunderbusses'), kanji: '砲', art: 'tromblon', blurb: T('Une gerbe de six plombs à bout portant, qui repousse tout ; quatre coups par chargeur.', 'A point-blank spray of six pellets that blasts everything back; four shots per load.'),
     ammo: 4, rate: 0.36, reload: 0.45, delay: 0.55, pellets: 6, spread: 0.55, speed: 300, life: 0.3,
     dmg: 0.32, pierce: 0, kb: 95, move: 0.6, recoil: 70, kind: 'pellet', charge: 0.05,
+    alt: { name: T('Plomb incendiaire', 'Incendiary Slug'), kanji: '焼', cd: 8 },
   },
   kunai: {
     id: 'kunai', name: T('Kunaï', 'Kunai'), kanji: '苦', art: 'kunai', blurb: T('Lames de jet qui filent loin et traversent trois ennemis ; six en main.', 'Throwing blades that fly far and pierce three enemies; six in hand.'),
     ammo: 6, rate: 0.16, reload: 0.28, delay: 0.35, pellets: 1, spread: 0.03, speed: 430, life: 0.7,
-    dmg: 0.75, pierce: 2, kb: 50, move: 0.8, recoil: 6, kind: 'kunai', charge: 0.2,
+    dmg: 0.75, pierce: 2, kb: 50, move: 0.95, recoil: 6, kind: 'kunai', charge: 0.2,
+    alt: { name: T('Éventail', 'Blade Fan'), kanji: '扇', cd: 6 },
   },
 };
 
 /** Charge d'Ultime (sur 100) : par coup d'épée qui porte, par ennemi vaincu, par esquive parfaite. */
-export const ULT = { melee: 0.45, kill: 0.4, elite: 2, dodge: 4, hurt: 2, duration: 3.2 };
+export const ULT = { melee: 0.45, kill: 0.4, elite: 2, dodge: 4, hurt: 2, parry: 0.5, reload: 1.5, duration: 3.2 };

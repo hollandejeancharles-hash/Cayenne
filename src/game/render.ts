@@ -4,7 +4,7 @@
 import { drawSprite, makeCanvas, OUTLINE, rgba, silhouette, type Sprite } from '../core/pixel';
 import { hash2, TAU } from '../core/rng';
 import type { Enemy } from './enemies';
-import { HIT_FPS, type Bullet, type Game, type Slash } from './game';
+import { HIT_FPS, PERFECT, type Bullet, type Game, type Slash } from './game';
 import { Kind, type Decor } from './world';
 
 interface Mote {
@@ -807,6 +807,26 @@ export function renderGame(g: Game): void {
   }
   d.globalAlpha = 1;
 
+  // Rechargement : une barre au-dessus de Cayenne, sa zone dorée (parfaite) et le curseur.
+  if (p.fullT > 0 && g.state === 'play' && !p.dead) {
+    const k = 1 - p.fullT / p.fullDur;
+    const w = Math.round(28 * sc);
+    const h = Math.max(3, Math.round(2.4 * sc));
+    const bx = Math.round(r.sx(p.x) - w / 2);
+    const by = Math.round(r.sy(p.y - 36));
+    d.globalAlpha = 1;
+    d.fillStyle = '#1a0f24';
+    d.fillRect(bx - sc, by - sc, w + 2 * sc, h + 2 * sc);
+    d.fillStyle = '#3a2a50';
+    d.fillRect(bx, by, w, h);
+    d.fillStyle = '#7a6a9a';
+    d.fillRect(bx, by, Math.round(w * k), h);
+    d.fillStyle = p.perfectTried ? '#5a5070' : '#ffd23f';
+    d.fillRect(Math.round(bx + w * PERFECT[0]), by, Math.round(w * (PERFECT[1] - PERFECT[0])), h);
+    d.fillStyle = '#ffffff';
+    d.fillRect(Math.round(bx + w * k - sc / 2), by - sc, sc, h + 2 * sc);
+  }
+
   r.finish(b.fog);
   // Transitions de cinématique, sur l'image entière.
   if (g.mosaic > 0.01) r.mosaic(g.mosaic);
@@ -1190,6 +1210,7 @@ function drawHd(g: Game): void {
     } else if (p.ult >= 100 && g.state === 'play') {
       r.sprite('halo', p.x, p.y - 9, 30, 30, t * 2, '#ffc857', 0.25 + 0.15 * Math.sin(t * 6));
     }
+    if (p.surgeT > 0) r.sprite('halo', p.x, p.y - 9, 30, 30, t * 3, '#ffd23f', 0.3 * Math.min(1, p.surgeT));
     if (p.adr >= 3) r.sprite('ringSoft', p.x, p.y, 26 + p.adr * 3, 12 + p.adr * 1.5, 0, '#7dffd8', 0.12 * p.adr * (0.7 + 0.3 * Math.sin(t * 5)));
     if (g.muzzle.t > 0) r.sprite('glow', g.muzzle.x, g.muzzle.y, 40, 40, 0, '#ffb347', 0.5);
   }

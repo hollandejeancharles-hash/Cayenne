@@ -7,6 +7,7 @@ import { LANG } from './core/i18n';
 import { Input } from './core/input';
 import { Renderer } from './core/renderer';
 import { Game } from './game/game';
+import { RANGED } from './game/arsenal';
 import { biomeForAct } from './game/world';
 import { UI } from './ui/ui';
 
@@ -74,7 +75,8 @@ async function boot(): Promise<Game> {
 
 // Accès console pour le débogage et les tests automatisés.
 void boot().then((game) => {
-  const w = window as unknown as { __cayenne: Game; __biomeForAct: typeof biomeForAct };
+  const w = window as unknown as { __cayenne: Game; __biomeForAct: typeof biomeForAct; __RANGED: typeof RANGED };
   w.__cayenne = game;
   w.__biomeForAct = biomeForAct;
+  w.__RANGED = RANGED;
 });

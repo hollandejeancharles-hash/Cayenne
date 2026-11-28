@@ -62,6 +62,7 @@ const TEMPLATE = `
           <div class="meters">
             <div class="pips" id="dash-pips" title="${T('Ruée', 'Dash')}"></div>
             <div class="spec" id="spec" title="${T('Arme de tir', 'Ranged weapon')}"><i id="spec-fill"></i><span id="spec-name">Akimbo</span></div>
+            <div class="alt" id="alt" title="${T('Tir secondaire : E · Y', 'Alt-fire: E · Y')}"><i id="alt-fill"></i><span class="jp" id="alt-kanji">槍</span></div>
           </div>
           <div class="ult" id="ult" title="${T('Ultime : F · L1', 'Ultimate: F · L1')}"><i id="ult-fill"></i><span class="ult-name">${T('Ultime', 'Ultimate')}</span><kbd id="ult-key">F</kbd></div>
           <div class="adr" id="adr" title="${T('Adrénaline : trois ennemis abattus sans être touché, un niveau de plus', 'Adrenaline: every three kills without taking a hit, one more level')}"><span>${T('Adrénaline', 'Adrenaline')}</span><i></i><i></i><i></i><i></i><i></i></div>
@@ -95,6 +96,7 @@ const TEMPLATE = `
     <button id="t-dash" type="button" class="tbtn" aria-label="${T('Ruée', 'Dash')}">${T('Ruée', 'Dash')}</button>
     <button id="t-attack" type="button" class="tbtn big" aria-label="${T('Attaque', 'Attack')}">${T('Frappe', 'Attack')}</button>
     <button id="t-ult" type="button" class="tbtn" aria-label="${T('Ultime', 'Ultimate')}">${T('Ultime', 'Ult')}</button>
+    <button id="t-alt" type="button" class="tbtn" aria-label="${T('Tir secondaire', 'Alt-fire')}"><span class="jp" id="t-alt-kanji">槍</span></button>
   </div>
   <div id="cutin" hidden aria-hidden="true">
     <div class="cut-band"></div>
@@ -164,6 +166,7 @@ const TEMPLATE = `
         <div><dt>${T('Viser', 'Aim')}</dt><dd>${T('souris', 'mouse')}</dd></div>
         <div><dt>${T('Frapper (trois coups)', 'Attack (three-hit combo)')}</dt><dd><kbd>${T('Clic gauche', 'Left click')}</kbd> · <kbd>J</kbd></dd></div>
         <div><dt>${T('Tirer (maintenir)', 'Fire (hold)')}</dt><dd><kbd>${T('Clic droit', 'Right click')}</kbd> · <kbd>K</kbd></dd></div>
+        <div><dt>${T('Tir secondaire', 'Alt-fire')}</dt><dd><kbd>E</kbd> · <kbd>O</kbd> · <kbd>${T('Clic molette', 'Middle click')}</kbd></dd></div>
         <div><dt>${T('Ruée', 'Dash')}</dt><dd><kbd>${T('Espace', 'Space')}</kbd> · <kbd>${T('Maj', 'Shift')}</kbd> · <kbd>L</kbd></dd></div>
         <div><dt>${T('Ultime (jauge pleine)', 'Ultimate (full gauge)')}</dt><dd><kbd>F</kbd> · <kbd>I</kbd></dd></div>
         <div><dt>${T('Cartes', 'Cards')}</dt><dd><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> · <kbd>R</kbd> ${T('relance', 'reroll')}</dd></div>
@@ -172,7 +175,8 @@ const TEMPLATE = `
       <dl class="ctl-list" data-panel="pad" hidden>
         <div><dt>${T('Se déplacer', 'Move')}</dt><dd>${T('stick gauche · croix', 'left stick · D-pad')}</dd></div>
         <div><dt>${T('Viser', 'Aim')}</dt><dd>${T('stick droit', 'right stick')}</dd></div>
-        <div><dt>${T('Tirer (maintenir)', 'Fire (hold)')}</dt><dd><kbd>R2</kbd> · <kbd>Y</kbd></dd></div>
+        <div><dt>${T('Tirer (maintenir)', 'Fire (hold)')}</dt><dd><kbd>R2</kbd></dd></div>
+        <div><dt>${T('Tir secondaire', 'Alt-fire')}</dt><dd><kbd>Y</kbd></dd></div>
         <div><dt>${T('Frapper', 'Attack')}</dt><dd><kbd>X</kbd> · <kbd>L2</kbd></dd></div>
         <div><dt>${T('Ruée', 'Dash')}</dt><dd><kbd>A</kbd> · <kbd>R1</kbd></dd></div>
         <div><dt>${T('Ultime', 'Ultimate')}</dt><dd><kbd>L1</kbd></dd></div>
@@ -184,6 +188,7 @@ const TEMPLATE = `
         <div><dt>${T('Viser', 'Aim')}</dt><dd>${T('automatique', 'automatic')}</dd></div>
         <div><dt>${T('Frapper · tirer', 'Attack · fire')}</dt><dd>${T('boutons Frappe · Akimbo (maintenir)', 'Attack · Akimbo buttons (hold)')}</dd></div>
         <div><dt>${T('Ruée', 'Dash')}</dt><dd>${T('bouton Ruée', 'Dash button')}</dd></div>
+        <div><dt>${T('Tir secondaire', 'Alt-fire')}</dt><dd>${T('bouton au kanji, au-dessus d’Akimbo', 'kanji button, above Akimbo')}</dd></div>
         <div><dt>${T('Ultime', 'Ultimate')}</dt><dd>${T('bouton Ultime, quand il apparaît', 'Ult button, once it appears')}</dd></div>
       </dl>
       <p class="controls-touch" id="controls-touch" hidden></p>
@@ -191,6 +196,9 @@ const TEMPLATE = `
         <li>${T('<b>Estocade</b> : frapper pendant la ruée.', '<b>Lunge</b>: attack while dashing.')}</li>
         <li>${T('<b>Esquive parfaite</b> : une ruée au moment où une balle, un rayon, un coup ou une onde de choc allait toucher ralentit le temps ; le coup suivant est une riposte.', '<b>Perfect dodge</b>: dash just as a bullet, beam, blow or shockwave is about to hit and time slows down; your next attack is a riposte.')}</li>
         <li>${T("<b>Ondes de choc</b> : les anneaux rouges au sol se franchissent d'une ruée, ou par leur brèche.", '<b>Shockwaves</b>: cross the red rings on the ground with a dash, or slip through their gap.')}</li>
+        <li>${T('<b>Rechargement parfait</b> : chargeur vide, une barre apparaît au-dessus de Cayenne ; appuyez de nouveau sur Tirer quand le curseur traverse la zone dorée : chargeur plein aussitôt et tirs renforcés quatre secondes. Un seul essai.', '<b>Perfect reload</b>: when the magazine runs dry, a bar appears above Cayenne; press Fire again as the cursor crosses the golden zone for an instant full reload and stronger shots for four seconds. One try only.')}</li>
+        <li>${T('<b>Tir secondaire</b> : chaque arme de tir a le sien, sur une recharge de quelques secondes (lance de braise, plomb incendiaire, éventail de kunaï).', '<b>Alt-fire</b>: every ranged weapon has its own, on a few seconds’ cooldown (ember lance, incendiary slug, blade fan).')}</li>
+        <li>${T('<b>Parade</b> : la lame tranche les petits projectiles et nourrit l’Ultime ; grosses orbes et mines lui résistent, il faut les esquiver.', '<b>Parry</b>: the blade cuts small projectiles and feeds the Ultimate; big orbs and mines resist it, so dodge them.')}</li>
         <li>${T('<b>Adrénaline</b> : tous les trois ennemis abattus sans être touché, un niveau de plus (cinq au plus) ; tout est perdu au premier coup reçu.', "<b>Adrenaline</b>: every three kills without taking a hit, one more level (five at most); it's all lost the moment you get hit.")}</li>
       </ul>
       <div class="row"><button id="btn-controls-back" type="button" class="btn primary">${T('Retour', 'Back')}</button></div>
@@ -361,7 +369,7 @@ export class UI {
       img.style.setProperty('--h', String(ART_SIZE[name][1]));
     }
 
-    input.attachTouch(this.$('stick-zone'), this.$('stick-knob'), this.$('stick-base'), this.$('t-attack'), this.$('t-dash'), this.$('t-special'), this.$('t-ult'));
+    input.attachTouch(this.$('stick-zone'), this.$('stick-knob'), this.$('stick-base'), this.$('t-attack'), this.$('t-dash'), this.$('t-special'), this.$('t-ult'), this.$('t-alt'));
     if (window.matchMedia?.('(pointer: coarse)').matches) this.enableTouch();
   }
 
@@ -1204,8 +1212,20 @@ export class UI {
     this.set('dash-pips', 'n', `${p.dashMax}:${p.dashCharges}`, (el) => {
       el.innerHTML = Array.from({ length: p.dashMax }, (_, i) => `<i class="${i < p.dashCharges ? 'on' : ''}"></i>`).join('');
     });
-    const spec = p.ammo / p.ammoMax;
+    // Chargeur vidé : la jauge montre l'avancée du rechargement ; Surcharge : elle brille.
+    const spec = p.fullT > 0 ? 1 - p.fullT / p.fullDur : p.ammo / p.ammoMax;
     this.set('spec-fill', 'w', (spec * 100).toFixed(0), (el, v) => (el.style.width = v + '%'));
+    this.set('spec', 'st', p.fullT > 0 ? 'load' : p.surgeT > 0 ? 'surge' : '', (el, v) => {
+      el.classList.toggle('loading', v === 'load');
+      el.classList.toggle('surge', v === 'surge');
+    });
+    const alt = p.altCd > 0 ? 1 - p.altCd / p.ranged.alt.cd : 1;
+    this.set('alt-fill', 'h', (alt * 100).toFixed(0), (el, v) => (el.style.height = v + '%'));
+    this.set('alt', 'r', alt >= 1 ? '1' : '', (el, v) => el.classList.toggle('ready', !!v));
+    this.set('alt-kanji', 't', p.ranged.alt.kanji, (el, v) => (el.textContent = v));
+    this.set('t-alt-kanji', 't', p.ranged.alt.kanji, (el, v) => (el.textContent = v));
+    this.set('t-alt', 'r', alt >= 1 ? '1' : '', (el, v) => el.classList.toggle('ready', !!v));
+    this.set('alt', 'title', p.ranged.alt.name, (el, v) => (el.title = `${v} · E · Y`));
     this.set('spec', 'n', String(p.ammoMax), (el, v) => el.style.setProperty('--n', v));
     this.set('spec', 'r', p.ammo > 0 ? '1' : '', (el, v) => el.classList.toggle('ready', !!v));
     this.set('spec-name', 't', p.ranged.name, (el, v) => (el.textContent = v));

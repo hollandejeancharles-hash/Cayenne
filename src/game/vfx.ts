@@ -388,6 +388,22 @@ export class Vfx {
     }
   }
 
+  /** Lance de braise (tir secondaire des akimbo) : un trait de feu qui traverse l'écran. */
+  lance(x0: number, y0: number, x1: number, y1: number, color: string): void {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const a = Math.atan2(y1 - y0, x1 - x0);
+    const mx = (x0 + x1) / 2;
+    const my = (y0 + y1) / 2;
+    this.add({ tex: 'traceB', x: mx, y: my, vx: Math.cos(a) * 0.01, vy: Math.sin(a) * 0.01, stretch: 1, life: 0.28, s0: len, s1: len, aspect: 0.06, color: '#fff0c0', color2: color, alpha: 0.85 });
+    this.add({ tex: 'arc', x: mx, y: my, life: 0.2, s0: len * 1.05, aspect: 5, rot: a, color: '#ffe0a0', color2: color, alpha: 0.6, lamp: 110, lampI: 0.8 });
+    for (let i = 0; i < 5; i++) {
+      const t = (i + 0.5) / 5;
+      this.add({ tex: 'glow', x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, life: 0.3, s0: 14, s1: 6, color, alpha: 0.45, lamp: 50, lampI: 0.5 });
+    }
+    this.sparks(x1, y1, a, 0.6, 6, 220, color);
+    this.shock(x0, y0, 50, 0.3, 0.35);
+  }
+
   /** Éclair (Sichuan, Sanshō) entre deux points. */
   bolt(x0: number, y0: number, x1: number, y1: number, color: string): void {
     const dx = x1 - x0;
@@ -452,7 +468,7 @@ export class Vfx {
       if (p.lamp) r.light(x, y, p.lamp * (0.7 + 0.3 * (1 - k)), color, p.lampI * (1 - k) * fadeIn);
       if (p.stretch && (p.tex === 'trace' || p.tex === 'traceB')) {
         const v = Math.hypot(p.vx, p.vy);
-        r.streak(p.tex, x, y, Math.atan2(p.vy, p.vx), size + v * p.stretch, Math.max(0.8, size * 0.22), color, a);
+        r.streak(p.tex, x, y, Math.atan2(p.vy, p.vx), size + v * p.stretch, Math.max(0.8, size * 0.22 * p.aspect), color, a);
       } else if (p.ground) {
         r.sprite(p.tex, x, y, size, size * p.ground, p.rot, color, a, p.add);
       } else {

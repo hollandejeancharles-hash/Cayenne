@@ -236,6 +236,53 @@ kbd {
 .spec:not(.ready) span {
   color: var(--mist);
 }
+.spec.loading i {
+  background: #6a5a90;
+}
+.spec.surge i {
+  background: linear-gradient(#fff6c8, #ffd23f 40%, #ff9a3a);
+  animation: surge 0.4s steps(2) infinite;
+}
+@keyframes surge {
+  50% {
+    filter: brightness(1.35);
+  }
+}
+/* Tir secondaire : un carré qui se remplit de bas en haut, son kanji au milieu. */
+.alt {
+  position: relative;
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  margin-top: -0.2em;
+  margin-bottom: -0.2em;
+  background: #0c0714;
+  box-shadow: 0 0 0 1px #6a5a90;
+  overflow: hidden;
+}
+.alt i {
+  position: absolute;
+  inset: auto 0 0 0;
+  background: #5a3a7a;
+}
+.alt.ready {
+  box-shadow: 0 0 0 1px var(--ink), 0 0 0 2px var(--gold), 0 0 8px rgba(255, 200, 87, 0.7);
+}
+.alt.ready i {
+  background: linear-gradient(#ffd98a, var(--gold) 50%, #f08a2a);
+}
+.alt span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 0.78em;
+  line-height: 1;
+  color: var(--mist);
+}
+.alt.ready span {
+  color: var(--ink);
+}
 .wave {
   display: flex;
   flex-direction: column;
@@ -575,6 +622,19 @@ button {
   right: calc(max(22px, env(safe-area-inset-right, 0px)) + 44px);
   bottom: calc(128px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--gold);
+}
+#t-alt {
+  width: 50px;
+  height: 50px;
+  right: calc(max(22px, env(safe-area-inset-right, 0px)) + 56px);
+  bottom: calc(206px + env(safe-area-inset-bottom, 0px));
+  font-size: 20px;
+  opacity: 0.55;
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px #6a5a90;
+}
+#t-alt.ready {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--gold), 0 0 14px rgba(255, 200, 87, 0.7);
 }
 
 /* ── Écrans ──────────────────────────────────────────────────────── */

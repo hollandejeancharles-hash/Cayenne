@@ -1,7 +1,7 @@
 // Entrées unifiées : clavier (positions physiques, donc ZQSD comme WASD), souris, tactile, manette.
 //
 // Manette (disposition standard) : stick gauche bouger, stick droit viser, R2 (RT) tirer,
-// X / L2 (LT) frapper, A / R1 (RB) ruée, L1 (LB) Ultime, Y tirer aussi, Start pause. Dans les
+// X / L2 (LT) frapper, A / R1 (RB) ruée, L1 (LB) Ultime, Y tir secondaire, Start pause. Dans les
 // menus : croix ou stick gauche pour choisir, A pour valider, B pour revenir, Y pour relancer les
 // cartes. Vibrations : `rumble`.
 
@@ -58,6 +58,13 @@ export class Input {
   private rumbleEnd = 0;
   private rumbleMag = 0;
   private touchUlt = false;
+  private touchAlt = false;
+  /** Clic droit enfoncé depuis la dernière image, clic molette (tir secondaire). */
+  private rightTap = false;
+  private middleTap = false;
+  /** Tir tenu à l'image précédente (pour reconnaître un nouvel appui). */
+  private specialPrev = false;
+  private specialEdge = false;
   /** Manette branchée ou débranchée depuis la dernière image (pour l'annoncer). */
   padEvent: 'on' | 'off' | null = null;
   private padSeen = false;
@@ -96,7 +103,11 @@ export class Input {
       this.setMouse(e);
       this.usingMouse = true;
       if (e.button === 0) this.mouseDown = this.mouseTap = true;
-      if (e.button === 2) this.rightDown = true;
+      if (e.button === 2) this.rightDown = this.rightTap = true;
+      if (e.button === 1) {
+        this.middleTap = true;
+        e.preventDefault();
+      }
     });
     window.addEventListener('pointerup', (e) => {
       if (e.pointerType === 'touch') return;
@@ -123,7 +134,7 @@ export class Input {
   }
 
   /** Branche le stick virtuel et les boutons tactiles. */
-  attachTouch(zone: HTMLElement, knob: HTMLElement, base: HTMLElement, btnAttack: HTMLElement, btnDash: HTMLElement, btnSpecial: HTMLElement, btnUlt: HTMLElement): void {
+  attachTouch(zone: HTMLElement, knob: HTMLElement, base: HTMLElement, btnAttack: HTMLElement, btnDash: HTMLElement, btnSpecial: HTMLElement, btnUlt: HTMLElement, btnAlt?: HTMLElement): void {
     let id = -1;
     let ox = 0;
     let oy = 0;
@@ -195,6 +206,10 @@ export class Input {
     hold(btnUlt, (v) => {
       if (v) this.touchUlt = true;
     });
+    if (btnAlt)
+      hold(btnAlt, (v) => {
+        if (v) this.touchAlt = true;
+      });
   }
 
   /** À appeler une fois par image, avant la logique. */
@@ -228,7 +243,7 @@ export class Input {
       this.padAttack = b(PAD.X) || b(PAD.LT) || (p.buttons[PAD.LT]?.value ?? 0) > 0.5;
       if (this.padAttack && !this.padAttackPrev) this.padTap = true;
       this.padAttackPrev = this.padAttack;
-      this.padSpecial = b(PAD.RT) || (p.buttons[PAD.RT]?.value ?? 0) > 0.35 || b(PAD.Y);
+      this.padSpecial = b(PAD.RT) || (p.buttons[PAD.RT]?.value ?? 0) > 0.35;
       const dash = b(0) || b(5);
       if (dash && !this.padDashPrev) this.padDash = true;
       this.padDashPrev = dash;
@@ -246,6 +261,9 @@ export class Input {
     }
     // Navigation des menus : la croix donne un pas par appui ; le stick, un pas, puis un pas
     // toutes les 0,14 s tant qu'on le tient, après un premier délai.
+    const sp = this.specialHeld();
+    this.specialEdge = (sp && !this.specialPrev) || this.rightTap;
+    this.specialPrev = sp;
     this.navOut = this.padHit(PAD.UP) ? 'up' : this.padHit(PAD.DOWN) ? 'down' : this.padHit(PAD.LEFT) ? 'left' : this.padHit(PAD.RIGHT) ? 'right' : null;
     const sx = this.padMoveX;
     const sy = this.padMoveY;
@@ -307,7 +325,8 @@ export class Input {
     this.touchDash = false;
     this.padDash = false;
     this.mouseTap = this.touchTap = this.padTap = false;
-    this.touchUlt = false;
+    this.touchUlt = this.touchAlt = false;
+    this.rightTap = this.middleTap = false;
     this.navOut = null;
     this.padEvent = null;
   }
@@ -354,7 +373,17 @@ export class Input {
   }
 
   specialHeld(): boolean {
-    return this.rightDown || this.down('KeyK') || this.down('KeyE') || this.touchSpecial || this.padSpecial;
+    return this.rightDown || this.down('KeyK') || this.touchSpecial || this.padSpecial;
+  }
+
+  /** Nouvel appui sur Tirer à cette image (le rechargement parfait se joue d'un appui franc). */
+  firePressed(): boolean {
+    return this.specialEdge || this.hit('KeyK');
+  }
+
+  /** Tir secondaire : E (ou O à côté de J K L I), clic molette, Y à la manette, bouton tactile. */
+  altPressed(): boolean {
+    return this.hit('KeyE', 'KeyO') || this.middleTap || this.padHit(PAD.Y) || this.touchAlt;
   }
 
   /** Déclenche l'Ultime : F (ou I à côté de J K L), LB à la manette, bouton tactile. */

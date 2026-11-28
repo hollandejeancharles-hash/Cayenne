@@ -71,6 +71,14 @@ export interface Player extends HeroState {
   dodged: boolean;
   /** Après une esquive parfaite : le prochain coup d'épée est une riposte (coup critique). */
   riposteT: number;
+  /** Rechargement complet (chargeur vidé) : temps restant et durée, tentative de rechargement
+   * parfait déjà jouée, et « Surcharge » qui renforce les tirs après un rechargement parfait. */
+  fullT: number;
+  fullDur: number;
+  perfectTried: boolean;
+  surgeT: number;
+  /** Recharge du tir secondaire (s). */
+  altCd: number;
   /** Armes portées (arsenal). */
   melee: MeleeDef;
   ranged: RangedDef;
@@ -307,6 +315,8 @@ export const HIT_FPS = 14;
 /** Décors dont le feuillage réagit à la lame. */
 const LEAFY = /^(tree|grove|big_|bush|bamboo)/;
 const DASH_CD = 0.75;
+/** Zone claire de la barre de rechargement (fraction de sa durée) où l'appui est parfait. */
+export const PERFECT: [number, number] = [0.42, 0.62];
 const AMMO = 12;
 const BEST_KEY = 'cayenne.best.v1';
 const STORY_KEY = 'cayenne.story.v1';
@@ -452,9 +462,10 @@ export class Game {
       x: 0, y: 0, vx: 0, vy: 0, lx: 0, ly: 0, face: 1, view: 'front34', aim: 0, moving: false, dashing: false, dashX: 1, dashY: 0, anim: 0,
       swing: null, gunT: 0, gunSide: 0, gunKick: 0, cheerT: 0, hurtT: 0, fall: 0,
       hp: 100, maxHp: 100, dmgMult: 1, atkSpeed: 1, speedMult: 1, crit: 0.05, critMult: 1.8, rangeMult: 1, armor: 0, regen: 0,
-      dashMax: 1, dashCharges: 1, dashCd: 0, dashT: 0,
+      dashMax: 2, dashCharges: 2, dashCd: 0, dashT: 0,
       atkT: 0, combo: 0, comboT: 0, swingT: 0, ammo: AMMO, ammoMax: AMMO, gunCd: 0, reloadT: 0, reloadMult: 1,
       inv: 0, powers: {}, shieldUp: false, shieldT: 0, seedT: 1, boltT: 2, orbitA: 0, ghostT: 0, stepT: 0, trailT: 0, dashHit: false, dodgeT: 0, dodged: false, riposteT: 0,
+      fullT: 0, fullDur: 1, perfectTried: false, surgeT: 0, altCd: 0,
       melee: MELEE.katana, ranged: RANGED.akimbo, ult: 0, ultT: 0, ultFire: 0, ultNova: 0, adr: 0, adrKills: 0, dead: false,
     };
     this.equip();
@@ -478,6 +489,7 @@ export class Game {
     p.ammoMax = p.ranged.ammo + Math.ceil(p.ranged.ammo / 3) * this.lvl('moutarde');
     p.ammo = p.ammoMax;
     p.gunCd = 0;
+    p.fullT = 0;
   }
 
   /** Charge l'Ultime (le Piment d'Espelette l'accélère) ; annonce quand il est prêt. */
@@ -1241,6 +1253,8 @@ export class Game {
 
     if (this.state === 'play') {
       if (inp.ultPressed()) this.ultimate();
+      if (inp.altPressed()) this.altFire();
+      if (inp.firePressed()) this.perfectReload();
       if (inp.dashPressed()) this.bufDash = 0.16;
       if (inp.attackPressed()) this.bufAtk = 0.2;
       let dt = rdt;
@@ -1417,8 +1431,19 @@ export class Game {
     p.gunCd -= dt;
     p.gunT -= dt;
     p.gunKick -= dt;
-    // Le chargeur se regarnit balle après balle dès qu'on cesse de tirer.
-    if (p.ammo < p.ammoMax) {
+    p.surgeT -= dt;
+    p.altCd = Math.max(0, p.altCd - dt);
+    // Chargeur vidé : rechargement complet, que l'on peut réussir parfaitement (voir `perfectReload`).
+    if (p.fullT > 0) {
+      p.fullT -= dt;
+      if (p.fullT <= 0) {
+        p.fullT = 0;
+        p.ammo = p.ammoMax;
+        this.audio.sfx('reload');
+      }
+    }
+    // Sinon le chargeur se regarnit balle après balle dès qu'on cesse de tirer.
+    else if (p.ammo < p.ammoMax) {
       p.reloadT -= dt;
       if (p.reloadT <= 0) {
         p.ammo++;
@@ -1529,7 +1554,7 @@ export class Game {
         }
       }
     } else {
-      const sp = BASE_SPEED * p.speedMult * (p.adr >= 4 ? 1.1 : 1) * (p.swingT > 0 ? 0.5 : p.gunT > 0 ? p.ranged.move : 1);
+      const sp = BASE_SPEED * p.speedMult * (p.adr >= 4 ? 1.1 : 1) * (p.swingT > 0 ? 0.75 : p.gunT > 0 ? p.ranged.move : 1);
       const k = Math.min(1, 18 * dt);
       p.vx += (mx * sp - p.vx) * k;
       p.vy += (my * sp - p.vy) * k;
@@ -1780,19 +1805,28 @@ export class Game {
         });
       }
     }
-    // La lame tranche aussi les projectiles ennemis.
+    // La lame tranche aussi les petits projectiles ennemis, à l'instant du coup.
     let parried = 0;
+    let clanged = false;
     for (const b of this.bullets) {
       if (b.friendly || b.life <= 0) continue;
       const bx = b.x - x;
       const by = b.y - y;
       const d = Math.hypot(bx, by);
       if (d > range + 3 || Math.abs(angDiff(a, Math.atan2(by, bx))) > half) continue;
+      // Grosses orbes et mines sont trop lourdes pour la lame : elle ricoche, il faut les esquiver.
+      if (b.fam === 'big' || b.fam === 'mine') {
+        if (!clanged) this.vfx.impact(b.x, b.y, Math.atan2(by, bx) + Math.PI, '#c8d8ff', false, true);
+        clanged = true;
+        continue;
+      }
       b.life = 0;
       parried++;
       this.burst(b.x, b.y, b.shot.color, 4, 60);
     }
-    if (parried) this.audio.sfx('parry');
+    if (parried || clanged) this.audio.sfx('parry');
+    // Trancher un projectile nourrit l'Ultime (un peu, et pas plus de quatre par coup).
+    if (parried) this.charge(Math.min(parried, 4) * ULT.parry);
     // … et le décor : herbes hautes, pots, caisses, coffres.
     this.nearby.length = 0;
     this.world.interactive(x, y + 7, range + 6, this.nearby);
@@ -2003,14 +2037,137 @@ export class Game {
     this.faceAim();
     if (p.ammo <= 0) {
       p.gunCd = 0.22;
-      this.audio.sfx('empty');
+      if (p.fullT <= 0) this.audio.sfx('empty');
       return;
     }
     p.ammo--;
-    p.gunCd = p.ranged.rate;
+    p.gunCd = p.ranged.rate * (p.surgeT > 0 ? 0.8 : 1);
     p.reloadT = p.ranged.delay * p.reloadMult;
     this.shoot(p.aim);
+    if (p.ammo <= 0) {
+      // Chargeur vide : la barre de rechargement s'affiche au-dessus de Cayenne.
+      p.fullDur = (p.ranged.delay + p.ammoMax * p.ranged.reload) * 0.6 * p.reloadMult;
+      p.fullT = p.fullDur;
+      p.perfectTried = false;
+    }
     this.shake(p.ranged.kind === 'pellet' ? 2.5 : 0.9);
+  }
+
+  /** Rechargement parfait, façon Returnal : chargeur vidé, un nouvel appui sur Tirer quand le
+   * curseur de la barre passe dans la zone claire recharge d'un coup et lance la « Surcharge »
+   * (tirs plus forts et plus rapides pendant 4 s). Un appui à côté, et la chance est passée. */
+  private perfectReload(): void {
+    const p = this.player;
+    if (p.fullT <= 0 || p.perfectTried || p.dead) return;
+    p.perfectTried = true;
+    const k = 1 - p.fullT / p.fullDur;
+    if (k >= PERFECT[0] && k <= PERFECT[1]) {
+      p.fullT = 0;
+      p.ammo = p.ammoMax;
+      p.surgeT = 4;
+      this.charge(ULT.reload);
+      this.text(p.x, p.y - 32, T('Rechargement parfait', 'Perfect reload'), '#ffd23f', 9);
+      this.audio.sfx('ready');
+      this.audio.sfx('reload');
+      this.input.rumble(0.25, 0.5, 120);
+      this.vfx.sparkle(p.x, p.y - 12, '#ffd23f', 10);
+      this.ring(p.x, p.y - 10, 4, 22, '#ffd23f', 0.3);
+    } else {
+      this.text(p.x, p.y - 32, T('Raté', 'Missed'), '#a0a8c0', 7);
+      this.audio.sfx('empty');
+    }
+  }
+
+  /** Tir secondaire de l'arme de tir (E, Y, clic molette), sur une recharge de quelques secondes :
+   * lance de braise qui transperce tout (akimbo), plomb incendiaire qui explose (tromblons),
+   * éventail de kunaï. */
+  private altFire(): void {
+    const p = this.player;
+    if (p.dead || p.dashing) return;
+    if (p.altCd > 0) {
+      this.audio.sfx('empty');
+      return;
+    }
+    const R = p.ranged;
+    p.altCd = R.alt.cd;
+    this.faceAim();
+    const a = p.aim;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    p.gunT = 0.4;
+    p.gunKick = HeroRig.KICK;
+    this.setView(ca, sa);
+    const { x: ox, y: oy } = this.hero.muzzle(p);
+    const dmg = this.playerDamage() * (p.surgeT > 0 ? 1.3 : 1);
+    if (R.kind === 'shot') {
+      // Lance de braise : un trait de feu qui traverse tout sur 230 px.
+      const len = 230;
+      const ex = ox + ca * len;
+      const ey = oy + sa * len;
+      for (const e of this.enemies) {
+        if (!this.open(e)) continue;
+        const ty = e.y - 6 - e.z;
+        const t = Math.max(0, Math.min(len, (e.x - ox) * ca + (ty - oy) * sa));
+        if (Math.hypot(ox + ca * t - e.x, oy + sa * t - ty) < e.r + 7) {
+          this.damageEnemy(e, dmg * 3.2, { a, kb: 170, canCrit: true, color: '#ffd27a', stun: 0.25 });
+          this.vfx.burst(e.x, ty, 12, '#ffb347', 'flash', 0.15);
+        }
+      }
+      this.vfx.lance(ox, oy, ex, ey, '#ff8a3a');
+      this.muzzle = { x: ox + ca * 3, y: oy + sa * 3, t: 0.12 };
+      this.vfx.muzzle(ox + ca * 3, oy + sa * 3, a, '#ff9a3a', true);
+      p.lx -= ca * 60;
+      p.ly -= sa * 60;
+      this.kickCam(a + Math.PI, 3);
+      this.shake(3);
+      this.audio.sfx('blast');
+      this.input.rumble(0.5, 0.4, 140);
+    } else if (R.kind === 'pellet') {
+      // Plomb incendiaire : il file jusqu'au premier ennemi (ou 150 px) et explose en flammes.
+      let dist = 150;
+      for (const e of this.enemies) {
+        if (!this.open(e)) continue;
+        const ty = e.y - 6 - e.z;
+        const t = (e.x - ox) * ca + (ty - oy) * sa;
+        if (t > 0 && t < dist && Math.hypot(ox + ca * t - e.x, oy + sa * t - ty) < e.r + 5) dist = t;
+      }
+      const tx = ox + ca * dist;
+      const ty = oy + sa * dist;
+      const fly = dist / 360;
+      this.vfx.add({ tex: 'flameA', x: ox, y: oy, vx: ca * 360, vy: sa * 360, life: fly, s0: 12, s1: 14, aspect: 0.6, rot: a - Math.PI / 2, color: '#fff0b0', color2: '#ff7a2a', lamp: 40, lampI: 0.8 });
+      this.after(fly, () => {
+        this.explodeFx(tx, ty, 26, '#ff7a2a');
+        this.areaDamage(tx, ty, 40, dmg * 2.6, 230, '#ffb050');
+        for (const e of this.enemies) {
+          if (e.dead || Math.hypot(e.x - tx, e.y - ty) > 46) continue;
+          e.burn = Math.max(e.burn, 3);
+          e.burnDps = Math.max(e.burnDps, dmg * 0.35);
+        }
+        this.zones.push({ x: tx, y: ty + 4, r: 22, t: 2.4, tick: 0.1, dmg: dmg * 0.5 });
+      });
+      this.muzzle = { x: ox + ca * 3, y: oy + sa * 3, t: 0.1 };
+      this.vfx.muzzle(ox + ca * 3, oy + sa * 3, a, '#ff7a2a', true);
+      p.lx -= ca * 90;
+      p.ly -= sa * 90;
+      this.kickCam(a + Math.PI, 3.5);
+      this.shake(3);
+      this.audio.sfx('blast');
+      this.input.rumble(0.7, 0.4, 160);
+    } else {
+      // Éventail : neuf kunaï sur 80°, qui traversent chacun trois ennemis.
+      for (let i = 0; i < 9; i++) {
+        const off = (i / 8 - 0.5) * 1.4;
+        this.bullets.push({
+          x: ox, y: oy, vx: Math.cos(a + off) * R.speed, vy: Math.sin(a + off) * R.speed, r: 3, dmg: dmg * R.dmg * 1.2,
+          life: R.life, age: 0, friendly: true, pierce: 2, kind: 'kunai', shot: EMBER, hit: new Set(),
+        });
+      }
+      this.vfx.burst(ox, oy, 12, '#c8d8ff', 'starB', 0.18);
+      this.kickCam(a + Math.PI, 1.5);
+      this.audio.sfx('throw');
+      this.input.rumble(0.2, 0.3, 80);
+    }
+    this.text(p.x, p.y - 22, R.alt.name, '#ffc070', 7);
   }
 
   /** Un coup de l'arme de tir portée dans la direction `aim` (jeu, cinématiques, écran titre) :
@@ -2034,7 +2191,7 @@ export class Game {
       const off = n > 1 ? (k / (n - 1) - 0.5) * R.spread + this.rng.range(-0.06, 0.06) : this.rng.range(-R.spread / 2, R.spread / 2);
       const sp = R.speed * (n > 1 ? this.rng.range(0.85, 1.1) : 1);
       this.bullets.push({
-        x: ox, y: oy, vx: Math.cos(a + off) * sp, vy: Math.sin(a + off) * sp, r: R.kind === 'pellet' ? 2.5 : 3, dmg: this.playerDamage() * R.dmg,
+        x: ox, y: oy, vx: Math.cos(a + off) * sp, vy: Math.sin(a + off) * sp, r: R.kind === 'pellet' ? 2.5 : 3, dmg: this.playerDamage() * R.dmg * (p.surgeT > 0 ? 1.3 : 1),
         life: R.life * (n > 1 ? this.rng.range(0.8, 1.15) : 1), age: 0, friendly: true,
         pierce: R.kind === 'shot' && this.lvl('timut') ? 0 : R.pierce, kind: R.kind, shot: EMBER, hit: new Set(),
       });
