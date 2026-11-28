@@ -17,6 +17,9 @@ interface Frame {
   hands: number[][];
   /** Sommet de la chevelure, relatif à l'ancre : il monte et descend avec la foulée. */
   top: number;
+  /** Poses dessinées (fente, élan, recul) : de combien le buste s'est déplacé par rapport au
+   * dessin debout. Les épaules des bras que le jeu dessine suivent. */
+  bust?: number[];
 }
 
 type Arm = 'sword' | 'gun' | 'sheath';
@@ -33,13 +36,11 @@ const COL = heroIdx.colors;
 const GUN = heroIdx.gun;
 
 interface ViewDef {
-  /** Dessins debout, dessins de course et dessins de chute utilisés pour cette vue.
-   * Le profil debout est fabriqué à partir du ¾ face, dont il garde la chute. */
+  /** Dessins debout et dessins de course utilisés pour cette vue. */
   stand: string;
   run: string;
-  fall: string;
-  /** Les dessins debout n'ont pas de bras (profil fabriqué) : le jeu les dessine même au repos,
-   * et ajoute le fourreau quand les pistolets sont en main. */
+  /** Les dessins debout ont les bras le long du corps, fondus dans le manteau (profil) : le jeu
+   * dessine les siens même au repos. */
   bare?: boolean;
   /** Main qui tient l'épée (0 gauche, 1 droite) ; angle de la lame à l'arrêt, puis en course. */
   hand: number;
@@ -57,10 +58,9 @@ interface ViewDef {
   /** Pistolets de part et d'autre du corps (face, dos) : main dont l'arme est dessinée en miroir,
    * pour que les deux canons restent à l'extérieur des poings ; −1 : aucune. */
   mirror: number;
-  /** Fourreau porté dans le dos en course, pistolets en main : centre, angle, devant ou derrière le corps,
-   * la zone où le pommeau repasse devant (vues de face), et de combien il remonte quand Cayenne
-   * est debout (`still`, pour le profil dont le dessin ne le porte pas). */
-  sheath: { x: number; y: number; a: number; front: boolean; peek?: number[]; still?: number };
+  /** Fourreau porté dans le dos en course, pistolets en main (debout, le dessin le porte) : centre,
+   * angle, devant ou derrière le corps, et la zone où le pommeau repasse devant (vues de face). */
+  sheath: { x: number; y: number; a: number; front: boolean; peek?: number[] };
   /** De combien le buste est plus bas en course que debout, quand l'écart se voit : épaules,
    * mains et fourreau descendent d'autant (sinon une manche passerait devant le visage). */
   drop?: number;
@@ -68,34 +68,40 @@ interface ViewDef {
 
 const VIEWS: Record<View, ViewDef> = {
   front: {
-    stand: 'front', run: 'front', fall: 'front', hand: 0, idle: 3.55, runAngle: 2.2, away: false, aim: Math.PI / 2,
+    stand: 'front', run: 'front', hand: 0, idle: 3.55, runAngle: 2.2, away: false, aim: Math.PI / 2,
     shoulders: [[-5, -14.5], [4, -14.5]], guns: [[-7.5, -11.5], [6.5, -11.5]], far: [false, false], mirror: 0,
     sheath: { x: 3, y: -12.5, a: 2.2, front: false, peek: [6, -23, 7, 6] },
   },
   front34: {
-    stand: 'front34', run: 'front34', fall: 'front34', hand: 1, idle: 0.32, runAngle: 2.6, away: false, aim: 0.6,
+    stand: 'front34', run: 'front34', hand: 1, idle: 0.32, runAngle: 2.6, away: false, aim: 0.6,
     shoulders: [[-4.5, -13.5], [4.5, -14.5]], guns: [[2, -6.5], [8.5, -12.5]], far: [false, true], mirror: -1,
     sheath: { x: 2.5, y: -11.5, a: 2.2, front: false, peek: [5.5, -22, 7, 6] },
   },
   side: {
-    stand: 'side', run: 'side', fall: 'front34', bare: true, hand: 1, idle: 0.32, runAngle: 2.75, away: false, aim: 0,
+    stand: 'side', run: 'side', bare: true, hand: 1, idle: 0.32, runAngle: 2.75, away: false, aim: 0,
     shoulders: [[0, -13], [3, -14.5]], guns: [[6.5, -7.5], [8.5, -13.5]], far: [false, true], mirror: -1,
-    sheath: { x: -4.5, y: -12, a: 1.95, front: false, still: -2.5 },
+    sheath: { x: -4.5, y: -12, a: 1.95, front: false },
   },
   back34: {
-    stand: 'back34', run: 'back34', fall: 'back34', hand: 1, idle: -0.38, runAngle: 0.9, away: true, aim: -0.6,
+    stand: 'back34', run: 'back34', hand: 1, idle: -0.38, runAngle: 0.9, away: true, aim: -0.6,
     shoulders: [[-4, -14], [5, -15]], guns: [[7, -13.5], [9.5, -9.5]], far: [true, false], mirror: -1,
     sheath: { x: -2, y: -11.5, a: 2.2, front: true }, drop: 3,
   },
   back: {
-    stand: 'back', run: 'back', fall: 'back', hand: 1, idle: -0.38, runAngle: 0.9, away: true, aim: -Math.PI / 2,
+    stand: 'back', run: 'back', hand: 1, idle: -0.38, runAngle: 0.9, away: true, aim: -Math.PI / 2,
     shoulders: [[-4.5, -14.5], [5, -14.5]], guns: [[-8.5, -13], [9, -13]], far: [true, true], mirror: 1,
     sheath: { x: 0.5, y: -12, a: 2.2, front: true },
   },
 };
 
+/** Chute et bond de joie : les mêmes dessins dans toutes les vues. Le bond s'attarde au sommet
+ * et à la réception. */
+const FALL = FRAMES['fall'];
+const CHEER = FRAMES['cheer'];
+const HOP = [0, 1, 2, 2, 3, 4, 4];
+
 /** Nombre d'images de chaque animation (planche de sprites, cinématique). */
-const COUNTS: Record<Anim, number> = { idle: 4, run: 8, slash: 6, heavy: 8, thrust: 3, dash: 2, akimbo: 4, gunrun: 8, hurt: 3, cheer: 4, fall: 5 };
+const COUNTS: Record<Anim, number> = { idle: 4, run: 8, slash: 6, heavy: 8, thrust: 3, dash: 2, akimbo: 4, gunrun: 8, hurt: 3, cheer: 5, fall: 6 };
 
 /** Balayage d'épée en cours (angles en repère monde). */
 export interface Swing {
@@ -169,6 +175,8 @@ interface Pose {
   sheath: boolean;
   /** Décalage vertical des épaules et du fourreau : le buste monte et descend avec la foulée. */
   lift: number;
+  /** Décalage des épaules vers l'avant : le buste part avec la fente. */
+  lean: number;
 }
 
 export class HeroRig {
@@ -235,11 +243,12 @@ export class HeroRig {
   private pose(h: HeroState): Pose {
     const v = VIEWS[h.view];
     const st = (name: string, i = 0): Frame => FRAMES[`${v.stand}/${name}`][i];
-    const baked = (frame: Frame, sword: Pose['sword']): Pose => ({ frame, oy: 0, drawn: false, arms: false, hands: frame.hands as Pt[], sword, guns: null, sheath: false, lift: 0 });
+    const baked = (frame: Frame, sword: Pose['sword']): Pose => ({ frame, oy: 0, drawn: false, arms: false, hands: frame.hands as Pt[], sword, guns: null, sheath: false, lift: 0, lean: 0 });
     const running = h.moving || h.dashing;
     const aim = this.local(h.aim, h.face);
 
-    if (h.fall > 0) return baked(FRAMES[`${v.fall}/fall`][Math.min(4, Math.floor(h.fall * 5))], null);
+    // Chute : une seule suite dessinée, de trois quarts face, quelle que soit la vue.
+    if (h.fall > 0) return baked(FALL[Math.min(FALL.length - 1, Math.floor(h.fall * FALL.length))], null);
 
     // L'estocade se porte en pleine ruée : la lame pointe droit devant.
     if (h.dashing && h.swing) return baked(FRAMES[`${v.run}/dash`][Math.floor(h.anim * 20) % 2], { angle: this.swingAngle(h.swing, h.face), hand: 1, snap: true });
@@ -250,17 +259,19 @@ export class HeroRig {
       const frame = thrust ? st('strike') : k < 0.12 ? st('wind') : k < 0.5 ? st('strike') : k < 0.78 ? st('follow') : st('recover');
       const a = this.swingAngle(h.swing, h.face);
       // Le bras tourne autour de l'épaule : la main décrit un arc, la lame la prolonge.
+      // (Dans une fente dessinée, l'épaule est partie avec le buste.)
       const sh = v.shoulders[v.hand];
+      const [bx, by] = frame.bust ?? [0, 0];
       const reach = thrust ? 3 + 4 * Math.min(1, k * 4) : k < 0.12 ? 4 : 5.5;
       const hands: Pt[] = [
         [frame.hands[0][0], frame.hands[0][1]],
         [frame.hands[1][0], frame.hands[1][1]],
       ];
-      hands[v.hand] = [sh[0] * 0.5 + Math.cos(a) * reach, sh[1] + 2.5 + Math.sin(a) * reach * 0.8];
+      hands[v.hand] = [sh[0] * 0.5 + bx + Math.cos(a) * reach, sh[1] + 2.5 + by + Math.sin(a) * reach * 0.8];
       // L'autre bras fait contrepoids.
       const off = 1 - v.hand;
       hands[off] = [frame.hands[off][0] - Math.cos(a) * 1.6, frame.hands[off][1] - Math.sin(a) * 1.2];
-      return { frame, oy: 0, drawn: true, arms: true, hands, sword: { angle: a, hand: v.hand, snap: true }, guns: null, sheath: false, lift: 0 };
+      return { frame, oy: 0, drawn: true, arms: true, hands, sword: { angle: a, hand: v.hand, snap: true }, guns: null, sheath: false, lift: Math.round(by), lean: Math.round(bx) };
     }
 
     if (h.gunT > 0) {
@@ -275,7 +286,7 @@ export class HeroRig {
       // En course, bras et armes suivent le buste, qui monte et descend avec la foulée.
       const lift = running ? Math.round(frame.top - STRIDE[v.run]) + (v.drop ?? 0) : 0;
       for (const hand of hands) hand[1] += lift;
-      return { frame, oy: 0, drawn: true, arms: true, hands, sword: null, guns: angles, sheath: running || !!v.bare, lift };
+      return { frame, oy: 0, drawn: true, arms: true, hands, sword: null, guns: angles, sheath: running, lift, lean: 0 };
     }
 
     if (h.dashing) return baked(FRAMES[`${v.run}/dash`][Math.floor(h.anim * 20) % 2], { angle: v.runAngle + 0.2, hand: v.away ? 1 : 0, snap: false });
@@ -284,18 +295,12 @@ export class HeroRig {
       // Le coup le rejette en arrière, puis il se redresse.
       const frame = st('hurt', h.hurtT > 0.68 ? 0 : 1);
       const hands = frame.hands.map(([x, y]): Pt => [x - 1.5, y - 2.5]);
-      return { frame, oy: 0, drawn: true, arms: true, hands, sword: { angle: 1.25, hand: v.hand, snap: false }, guns: null, sheath: false, lift: 0 };
+      const [bx, by] = frame.bust ?? [0, 0];
+      return { frame, oy: 0, drawn: true, arms: true, hands, sword: { angle: 1.25, hand: v.hand, snap: false }, guns: null, sheath: false, lift: Math.round(by), lean: Math.round(bx) };
     }
 
-    if (h.cheerT > 0 && !h.moving) {
-      const i = Math.floor(h.anim * 7) % 4;
-      const frame = st('cheer', i);
-      const hands = frame.hands.map(([x, y]): Pt => [x, y]);
-      // La main de l'épée monte à côté de la tête.
-      const sh = v.shoulders[v.hand];
-      hands[v.hand] = [sh[0] * 2 + (v.hand ? 0.5 : -0.5), sh[1] - 5.5];
-      return { frame, oy: -[0, 3, 4, 1][i], drawn: true, arms: true, hands, sword: { angle: -Math.PI / 2 + (v.hand ? 0.22 : -0.22), hand: v.hand, snap: false }, guns: null, sheath: false, lift: 0 };
-    }
+    // Joie : il se tourne vers nous et bondit, l'épée levée (dessins complets, lame comprise).
+    if (h.cheerT > 0 && !h.moving) return baked(CHEER[HOP[Math.floor(h.anim * 9) % HOP.length]], null);
 
     if (running) {
       const i = this.runIndex(h, v);
@@ -309,7 +314,7 @@ export class HeroRig {
     const breath = Math.floor(h.anim * 3.2) % 4;
     const blink = FRAMES[`${v.stand}/blink`];
     const frame = blink && h.anim % 3.7 > 3.58 ? blink[breath] : st('idle', breath);
-    return { frame, oy: 0, drawn: true, arms: !!v.bare, hands: frame.hands as Pt[], sword: { angle: v.idle + Math.sin(h.anim * 2.2) * 0.05, hand: v.hand, snap: false }, guns: null, sheath: false, lift: 0 };
+    return { frame, oy: 0, drawn: true, arms: !!v.bare, hands: frame.hands as Pt[], sword: { angle: v.idle + Math.sin(h.anim * 2.2) * 0.05, hand: v.hand, snap: false }, guns: null, sheath: false, lift: 0, lean: 0 };
   }
 
   /** Image de course : huit de profil, quatre ailleurs, à la même cadence de pas. */
@@ -458,7 +463,7 @@ export class HeroRig {
     const item = (i: number): void => {
       const [x, y] = p.hands[i];
       const hy = y + p.oy;
-      if (p.arms) this.sleeve(v.shoulders[i], x, hy, p.oy + p.lift, i ? 1 : -1);
+      if (p.arms) this.sleeve([v.shoulders[i][0] + p.lean, v.shoulders[i][1]], x, hy, p.oy + p.lift, i ? 1 : -1);
       if (p.sword && p.sword.hand === i) {
         this.weapon('sword', this.sword, x, hy);
         if (shine >= 0) {
@@ -478,7 +483,7 @@ export class HeroRig {
     };
 
     const sh = v.sheath;
-    const shy = sh.y + p.lift + (h.moving || h.dashing ? 0 : (sh.still ?? 0));
+    const shy = sh.y + p.lift;
     if (p.sheath && !sh.front) this.weapon('sheath', sh.a, sh.x, shy);
     for (const i of [0, 1]) if (behind(i)) item(i);
     g.drawImage(this.sheet, f.x, f.y, CELL, CELL, CX - FX, CY - FY + p.oy, CELL, CELL);
@@ -529,7 +534,7 @@ export class HeroRig {
     } else if (anim === 'hurt') h.hurtT = 0.8 - k * 0.3;
     else if (anim === 'cheer') {
       h.cheerT = 1;
-      h.anim = (index + 0.5) / 7;
+      h.anim = (HOP.indexOf(index) + 0.5) / 9;
     } else h.fall = k;
     this.update(0, h, true);
     this.compose(h);

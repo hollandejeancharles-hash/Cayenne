@@ -61,7 +61,8 @@ npm run sheet         # régénère docs/cayenne-sprites.png (après un build)
 # Sprites de Cayenne, à partir de ses planches de dessins (art/cayenne/)
 python3 -I scripts/hero-sprites.py art/cayenne/course-profil.png \
   art/cayenne/course-face-dos-trois-quarts.png art/cayenne/poses.png \
-  art/cayenne/trois-quarts-dos.png
+  art/cayenne/trois-quarts-dos.png art/cayenne/profil-debout.png \
+  art/cayenne/chute.png art/cayenne/victoire.png art/cayenne/attaques.png
 
 # Ancienne cinématique vidéo (projet Remotion séparé ; le jeu ne la joue plus)
 node scripts/cinematic-assets.cjs        # décors et sprites relevés dans le jeu (après un build)
@@ -74,16 +75,20 @@ npm run typecheck
 
 ## Ce que contient le jeu
 
-- **Cayenne en sprites** : son corps vient de quatre planches de dessins (course de profil en
-  huit images, course de face, de dos et de ¾ en quatre images, poses debout l'épée en main puis
-  les pistolets en main, et une planche de ¾ dos, générée après coup d'après les trois autres :
-  deux poses et quatre images de course). `scripts/hero-sprites.py` les ramène à une vraie grille de pixels (couleur
-  dominante par pixel, palette commune), les recale, corrige l'écharpe vue de dos et en tire ce
-  qui manquait : les poses — respiration, clignement d'yeux, écharpe qui ondule, élan, fente,
-  recul, joie, ruée, chute — par petites retouches des dessins en haute définition ; le profil
-  debout, en posant la tête de profil de la course sur le corps de ¾ resserré ; et les courses
-  de face, de dos, de ¾ et de ¾ dos, doublées de quatre à huit images par interpolation entre
-  deux dessins. L'épée, les pistolets et le fourreau sont redessinés d'après les planches et tournés
+- **Cayenne en sprites** : son corps vient de huit planches de dessins. Trois d'origine (course
+  de profil en huit images, course de face, de dos et de ¾ en quatre images, poses debout l'épée
+  en main puis les pistolets en main), et cinq générées d'après elles : le ¾ dos (deux poses,
+  quatre images de course), le profil debout (repos, élan, fente, recul), la chute, le bond de
+  joie et les fentes des quatre autres vues. `scripts/hero-sprites.py` les ramène à une vraie
+  grille de pixels (couleur dominante par pixel, palette commune), les recale, retire armes et
+  bras (le jeu les anime), corrige l'écharpe vue de dos et en tire ce qui manque : la
+  respiration, le clignement d'yeux, l'écharpe qui ondule, l'élan, le recul et la ruée par
+  petites retouches des dessins en haute définition ; les fentes, en posant la tête du dessin
+  debout sur le corps dessiné en fente, pour que chevelure et visage ne changent pas pendant un
+  coup ; et les courses de face, de dos, de ¾ et de ¾ dos, doublées de quatre à huit images par
+  interpolation entre deux dessins. La chute et le bond de joie sont une seule suite dessinée
+  chacune : Cayenne se tourne vers nous pour tomber comme pour fêter une vague.
+  L'épée, les pistolets et le fourreau sont redessinés d'après les planches et tournés
   sur 32 angles. En jeu (`src/game/hero.ts`), le bras tourne autour de l'épaule pendant un coup
   d'épée, le coude plie, et le corps accompagne la fente sans que la tête se déforme ; pistolets
   en main, les deux bras se tendent vers la cible et suivent la foulée, l'arme qui tire recule,

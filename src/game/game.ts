@@ -1006,7 +1006,7 @@ export class Game {
     } else if (this.state === 'over') {
       // Cayenne s'affaisse, puis se dissipe en braises.
       if (!p.dead) {
-        p.fall = Math.min(1, p.fall + rdt * 1.5);
+        p.fall = Math.min(1, p.fall + rdt * 1.2);
         p.anim += rdt;
         p.swing = null;
         p.moving = false;

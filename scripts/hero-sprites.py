@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Fabrique la planche de sprites de Cayenne à partir de ses quatre planches de dessins.
+"""Fabrique la planche de sprites de Cayenne à partir de ses planches de dessins.
 
 Les dessins d'origine imitent le pixel art mais n'ont pas de grille régulière (un « pixel »
 y fait 8 à 20 px d'écran) et changent d'échelle d'une planche à l'autre. La fabrication travaille
 donc en deux temps :
 
-1. en haute définition, sur les dessins : découpe, retrait des armes tenues en main (le jeu les
-   anime lui-même), correction de l'écharpe vue de dos, puis synthèse de ce qui manque :
-   les poses (respiration, élan, fente, recul, chute…) par petites déformations, le profil
-   debout par assemblage de la tête de profil et du corps de trois quarts, et les images
-   intermédiaires des courses à quatre images par interpolation entre deux dessins ;
+1. en haute définition, sur les dessins : découpe, retrait des armes tenues en main et des bras
+   (le jeu les anime lui-même), correction de l'écharpe vue de dos, puis synthèse de ce qui
+   manque : les petites poses (respiration, clignement, élan, retour, recul) par déformation du
+   dessin debout, les fentes en posant la tête du dessin debout sur un corps dessiné en fente,
+   et les images intermédiaires des courses à quatre images par interpolation ;
 2. re-pixellisation : chaque pixel du jeu prend la couleur dominante de sa zone, dans une palette
    commune ; les images sont recalées sur les pieds et le centre de la chevelure.
 
@@ -19,9 +19,13 @@ L'épée, les pistolets et le fourreau sont redessinés d'après les mêmes plan
 Le trois quarts dos a été dessiné après coup, sur sa propre planche (une rangée sans grille : deux
 poses, puis quatre images de course). Il prend la palette des trois premières planches.
 
+Quatre autres planches générées complètent le jeu : le profil debout (repos, élan, fente, recul),
+la chute, le bond de joie, et les fentes des quatre autres vues.
+
 Usage : python3 -I scripts/hero-sprites.py <course profil> <course face/dos/trois-quarts> <poses>
-        <trois quarts dos> [--debug dossier]   (planche de contrôle agrandie, avec ancres et mains)
-        Les quatre planches sont dans art/cayenne/.
+        <trois quarts dos> <profil debout> <chute> <victoire> <attaques> [--debug dossier]
+        (--debug : planche de contrôle agrandie, avec ancres et mains)
+        Les huit planches sont dans art/cayenne/.
 Sortie : src/assets/hero/cayenne.png et cayenne.json
 Dépendances : numpy, Pillow ; opencv-python-headless pour les images intermédiaires de course
 (sans lui, les courses de face, de dos et de trois quarts gardent leurs quatre images).
@@ -63,11 +67,12 @@ def load(paths):
     return out
 
 
-def figures(path, n):
+def figures(path, n, scale_on=None):
     """Planche sans grille : `n` personnages côte à côte sur fond
     transparent. Chacun est isolé par les colonnes vides qui le séparent de ses voisins, puis posé
     dans une case de même largeur sans changer de hauteur : le sol reste commun à la rangée.
-    L'échelle se mesure sur la largeur des chevelures, comme pour les planches d'origine."""
+    L'échelle se mesure sur la largeur des chevelures, comme pour les planches d'origine
+    (`scale_on` : sur ces personnages seulement, quand les autres ont la tête penchée ou couchée)."""
     im = np.array(Image.open(path).convert("RGBA"))
     used = list((im[..., 3] > 128).sum(0) > 2) + [False]
     runs, start = [], None
@@ -93,6 +98,8 @@ def figures(path, n):
         cells.append(cell)
         cols = np.where(is_hair(cell).sum(0) > 3)[0]
         hair.append(cols.max() - cols.min() + 1)
+    if scale_on is not None:
+        hair = [hair[i] for i in scale_on]
     return {"k": HAIR / float(np.median(hair)), "cells": [cells]}
 
 
@@ -385,24 +392,74 @@ def strip_arms(base, torso):
     return base.copy(a)
 
 
+def any_fists(base):
+    """Toute peau sous le visage, où qu'elle soit : en course ou dans une fente, un poing peut
+    passer devant le corps ou s'en écarter beaucoup."""
+    lp = base.lp
+    skin = is_skin(base.a)
+    skin[int(base.floor - 4 * lp) :] = False
+    # Le visage reste : il touche les yeux (blanc, rouge vif) ou se tient sous la frange.
+    r, g, b = rgb(base.a)
+    eyes = (base.a[..., 3] > 128) & ((np.minimum(np.minimum(r, g), b) > 205) | ((r > 140) & (g < 80) & (b < 90)))
+    m = int(1.3 * lp)
+    return [
+        c for c in blobs(skin, int(1.0 * lp * lp))
+        if c[2] > base.hair_bottom + 1.2 * lp and c[0] < 15 * lp * lp and eyes[max(0, c[4] - m) : c[6] + m, max(0, c[3] - m) : c[5] + m].sum() <= 0.2 * lp * lp
+    ]
+
+
+def strip_spread_arms(base):
+    """Retire deux bras écartés du corps, dans une pose où le tronc ne se mesure pas aux hanches
+    (fente, jambes fléchies) : de chaque poing, on remonte la manche vers le corps jusqu'à ce
+    qu'elle s'épaississe d'un coup — c'est le tronc — et l'on coupe là."""
+    a, lp = base.a.copy(), base.lp
+    H, W = a.shape[:2]
+    ys, xs = np.mgrid[0:H, 0:W]
+    for c in any_fists(base):
+        side = 1 if c[1] > base.cx else -1
+        solid = (a[..., 3] > 128) & ~is_red(a) & ~is_hair(a)
+        y, x = int(c[2]), int(c[3] if side > 0 else c[5])
+        bound = None
+        for _ in range(int(12 * lp)):
+            x -= side
+            if not 0 <= x < W:
+                break
+            col = solid[:, x]
+            if not col[y]:
+                y0 = max(0, y - int(2 * lp))
+                near = np.where(col[y0 : y + int(2 * lp)])[0]
+                if not len(near):
+                    break
+                y = y0 + int(near[np.abs(near - (y - y0)).argmin()])
+            top = bot = y
+            while top > 0 and col[top - 1]:
+                top -= 1
+            while bot < H - 1 and col[bot + 1]:
+                bot += 1
+            if bot - top + 1 > 5.0 * lp:
+                bound = x + side
+                break
+            y = (top + bot) // 2
+        if bound is None:
+            continue
+        zone = ((xs - bound) * side >= 0) & (ys > min(c[2], y) - 4.0 * lp) & (ys < max(c[2], y) + 3.0 * lp) & (a[..., 3] > 128) & ~is_red(a) & ~is_hair(a)
+        fy, fx = np.where(c[7] & zone)
+        arm = flood(zone, list(zip(fy, fx)))
+        if not arm.any():
+            continue
+        a[arm] = 0
+        inside = (xs - bound) * side
+        seam = arm.any(1)[:, None] & (inside < 0) & (inside >= -1.0 * lp) & (a[..., 3] > 128) & ~is_red(a)
+        a[seam] = (*OUTLINE, 255)
+    return base.copy(a)
+
+
 def hide_fists(base, every=False):
     """Remplace les poings par un bout de manche : le jeu dessine les mains lui-même, pour qu'elles
     accompagnent la lame et visent avec les pistolets. Les poignets restent notés dans `hands`.
     `every` : en course, un poing peut passer devant le corps ; on prend alors toute peau sous le visage."""
     a = base.a.copy()
-    found = base.fists()
-    if every:
-        lp = base.lp
-        skin = is_skin(base.a)
-        skin[int(base.floor - 4 * lp) :] = False
-        # Le visage reste : il touche les yeux (blanc, rouge vif) ou se tient sous la frange.
-        r, g, b = rgb(base.a)
-        eyes = (base.a[..., 3] > 128) & ((np.minimum(np.minimum(r, g), b) > 205) | ((r > 140) & (g < 80) & (b < 90)))
-        m = int(1.3 * lp)
-        found = [
-            c for c in blobs(skin, int(1.0 * lp * lp))
-            if c[2] > base.hair_bottom + 1.2 * lp and c[0] < 15 * lp * lp and eyes[max(0, c[4] - m) : c[6] + m, max(0, c[3] - m) : c[5] + m].sum() <= 0.2 * lp * lp
-        ]
+    found = any_fists(base) if every else base.fists()
     for c in found:
         a[c[7]] = (*SLEEVE, 255)
     return base.copy(a)
@@ -447,25 +504,6 @@ def chin_line(base):
     return max(faces, key=lambda c: c[0])[6] + 1 if faces else base.hair_bottom
 
 
-def profile(body, run, hands, narrow=0.85, forward=0.6, drop=0.4):
-    """Profil debout, qu'aucune planche ne montre : la tête de profil d'une image de course (chevelure,
-    visage, écharpe au vent), posée menton sur menton sur le corps de trois quarts, lui-même
-    resserré pour se présenter de côté. `hands` : mains au repos, en pixels du jeu depuis l'ancre."""
-    lp = body.lp
-    cut_b, cut_r = int(chin_line(body) + drop * lp), int(chin_line(run) + drop * run.lp)
-    a = body.a.copy()
-    a[:cut_b] = 0
-    a = affine(a, about(body.cx, body.floor, scale(narrow, 1.0)))
-    dx, dy = int(round(body.cx - run.cx + forward * lp)), cut_b - cut_r
-    ys, xs = np.where(run.a[:cut_r, :, 3] > 128)
-    ty, tx = ys + dy, xs + dx
-    ok = (ty >= 0) & (ty < a.shape[0]) & (tx >= 0) & (tx < a.shape[1])
-    a[ty[ok], tx[ok]] = run.a[ys[ok], xs[ok]]
-    out = body.copy(a, [[body.cx + x * lp, body.floor + y * lp] for x, y in hands])
-    out.hair_bottom = run.hair_bottom + dy
-    return out
-
-
 def compact(base, f):
     """Ramasse le corps sous le menton (facteur `f`, pieds fixes) et descend la tête d'autant, sans
     la déformer. Les courses d'origine sont dessinées plus trapues que les poses debout ; une vue
@@ -480,6 +518,132 @@ def compact(base, f):
     a[dy : cut + dy][solid] = head[solid]
     out = base.copy(a, [[h[0], base.floor - (base.floor - h[1]) * f if h[1] >= cut else h[1] + dy] for h in base.hands])
     out.hair_bottom = base.hair_bottom + dy
+    return out
+
+
+def row_bases(sheet):
+    """Les dessins d'une rangée, posés sur un sol commun (le point le plus bas de la rangée)."""
+    cells = sheet["cells"][0]
+    floor = max(np.where(c[..., 3] > 128)[0].max() + 1 for c in cells)
+    return [Base(c, sheet["k"], floor) for c in cells]
+
+
+def feet_mid(b):
+    """Milieu des appuis : le centre de ce qui touche le sol."""
+    xs = np.where((b.a[int(b.floor - 2.5 * b.lp) : int(b.floor), :, 3] > 128).any(0))[0]
+    return (xs.min() + xs.max()) / 2
+
+
+def head_height(b):
+    """Hauteur du sommet de la chevelure au-dessus du sol, en pixels du jeu."""
+    return (b.floor - np.where(is_hair(b.a))[0].min()) * b.k
+
+
+def fit_pose(stand, drawn, lead_max=4.0):
+    """Cale un dessin de pose (élan, fente, recul) sur le dessin debout de la même vue. L'ancre
+    d'un dessin est sa chevelure ; ici la tête part réellement vers l'avant ou l'arrière, de ce
+    que le dessin montre par rapport aux pieds (au plus `lead_max` pixels du jeu : les appuis
+    absorbent le reste). `bust` note de combien le buste s'est déplacé : le jeu y accroche les
+    épaules des bras qu'il dessine, et les mains au repos suivent."""
+    b, lp = drawn.copy(), drawn.lp
+    lead = (b.cx - feet_mid(b)) * b.k - (stand.cx - feet_mid(stand)) * stand.k
+    lead = max(-lead_max, min(lead_max, lead))
+    drop = head_height(stand) - head_height(b)
+    b.cx -= lead * lp
+    b.bust = (lead, drop)
+    b.hands = [[b.cx + ((h[0] - stand.cx) * stand.k + lead) * lp, b.floor + ((h[1] - stand.floor) * stand.k + drop) * lp] for h in stand.hands]
+    return b
+
+
+def eased(b, f):
+    """La même pose, à mi-retour : la tête n'est plus qu'à la fraction `f` de son avancée."""
+    lead, drop = b.bust
+    out = b.copy()
+    out.cx += lead * (1 - f) * b.lp
+    out.bust = (lead * f, drop)
+    return out
+
+
+def rehead(body, stand, drop=0.4):
+    """Tête du dessin debout posée, menton sur menton, sur le corps d'une pose : dans une vue,
+    toutes les images gardent ainsi la même chevelure et le même visage."""
+    f = stand.k / body.k  # les deux dessins n'ont pas la même échelle
+    cut_b, cut_s = int(chin_line(body) + drop * body.lp), int(chin_line(stand) + drop * stand.lp)
+    head = stand.a[:cut_s]
+    head = np.array(Image.fromarray(head, "RGBA").resize((round(head.shape[1] * f), round(cut_s * f)), Image.NEAREST))
+    a = body.a.copy()
+    a[:cut_b] = 0
+    dx, dy = int(round(body.cx - stand.cx * f)), cut_b - head.shape[0]
+    hy, hx = np.where(head[..., 3] > 128)
+    ty, tx = hy + dy, hx + dx
+    ok = (ty >= 0) & (ty < a.shape[0]) & (tx >= 0) & (tx < a.shape[1])
+    a[ty[ok], tx[ok]] = head[hy[ok], hx[ok]]
+    return Base(a, body.k, body.floor)
+
+
+def lunge_frames(path, stands):
+    """Fentes dessinées (face, trois quarts face, trois quarts dos, dos), bras écartés et poings
+    vides : la planche montre pour chaque vue un élan puis une fente. On en garde les fentes : le
+    corps, sans ses bras, reçoit la tête du dessin debout `stands[vue]` (lui-même sans bras) ; de
+    face et de dos la tête ne part pas de côté. L'échelle de chaque vue se règle sur la chevelure
+    de son élan, dessiné droit."""
+    cells = figures(path, 8)["cells"][0]
+    floor = max(np.where(c[..., 3] > 128)[0].max() + 1 for c in cells)
+    width = lambda a: float(np.ptp(np.where(is_hair(a).sum(0) > 3)[0]) + 1)
+    out = {}
+    for i, (view, lead) in enumerate((("front", 0.0), ("front34", 3.0), ("back34", 3.0), ("back", 0.0))):
+        stand = stands[view]
+        k = width(stand.a) * stand.k / width(cells[2 * i])
+        body = strip_spread_arms(Base(cells[2 * i + 1], k, floor))
+        out[view] = fit_pose(stand, rehead(body, stand), lead)
+    return out
+
+
+def side_frames(path, rest, squash=0.9):
+    """Profil debout, dessiné : au repos (pistolets aux étuis), au repos l'épée au fourreau (pour
+    les pistolets en main), l'élan, la fente et le recul. Les bras y pendent le long du corps et
+    se fondent dans le manteau : le jeu dessine les siens par-dessus. Le corps est dessiné un peu
+    plus grand que dans les autres vues : on le ramasse sous le menton, la tête garde sa taille.
+    `rest` : mains au repos, en pixels du jeu depuis l'ancre."""
+    figs = [hide_fists(compact(b, squash), every=True) for b in row_bases(figures(path, 6))]
+    for b in figs[:2]:
+        b.hands = [[b.cx + x * b.lp, b.floor + y * b.lp] for x, y in rest]
+    stand, guns = figs[0], figs[1]
+    wind, lunge, recoil = (fit_pose(stand, b) for b in figs[2:5])
+    return stand, guns, wind, lunge, recoil
+
+
+def ko_frames(path, stand):
+    """Chute dessinée, de trois quarts face : touché, genoux qui cèdent, à genoux, bascule, impact,
+    au sol. La tête y est renversée, baissée puis couchée : l'échelle se règle sur la surface de la
+    chevelure (celle du dessin debout `stand`), qui ne dépend pas de son inclinaison. L'ancre suit
+    les pieds tant qu'il tient debout ; une fois à terre, les bottes restent en arrière de l'ancre
+    et la tête part vers l'avant."""
+    sheet = figures(path, 6)
+    hair = float(np.median([is_hair(c).sum() for c in sheet["cells"][0]]))
+    sheet["k"] = stand.k * math.sqrt(is_hair(stand.a).sum() / hair)
+    out = row_bases(sheet)
+    for i, b in enumerate(out):
+        rows = np.where((b.a[..., 3] > 128).any(1))[0]
+        low = b.a[int(rows.max() - (2.5 * b.lp if i < 3 else 0.4 * (rows.max() - rows.min()))) : rows.max() + 1, :, 3] > 128
+        xs = np.where(low.any(0))[0]
+        b.cx = (xs.min() + xs.max()) / 2 if i < 3 else xs.min() + 10 * b.lp
+    return out
+
+
+def cheer_frames(path, room=41.0):
+    """Bond de joie dessiné, de face, l'épée en main : élan, départ, sommet, descente, réception.
+    Le saut est tassé juste ce qu'il faut pour que l'épée levée tienne dans la case (`room` pixels
+    du jeu au-dessus du sol)."""
+    out = row_bases(figures(path, 5))
+    spans = []
+    for b in out:
+        rows = np.where((b.a[..., 3] > 128).any(1))[0]
+        spans.append((b.floor - rows.min(), b.floor - rows.max() - 1))  # hauteur atteinte, décollage
+    over = max((top * b.k - room) / (lift * b.k) for (top, lift), b in zip(spans, out) if lift * out[0].k > 0.5)
+    squeeze = min(1.0, max(0.0, over))
+    for (top, lift), b in zip(spans, out):
+        b.floor -= lift * squeeze
     return out
 
 
@@ -730,7 +894,7 @@ def main():
     if "--debug" in sys.argv:
         debug = Path(sys.argv[sys.argv.index("--debug") + 1])
         args.remove(str(debug))
-    if len(args) != 4:
+    if len(args) != 8:
         sys.exit(__doc__)
     sheets = load(args[:3])
     pal, weights = build_palette(sheets)
@@ -769,9 +933,9 @@ def main():
     # d'interpoler, sinon l'image intermédiaire en garde la moitié.
     frames["back34/grun"] = inbetween([hide_fists(b, every=True) for b in run34])
 
-    def poses(view, lateral, stand, act, guns, fallen):
+    def poses(view, lateral, stand, act, guns):
         """Toutes les poses debout d'une vue. `stand` : le dessin au repos ; `act`, `guns` : le corps
-        sans bras, épée ou pistolets en main ; `fallen` : le dessin complet, pour la chute."""
+        sans bras, épée ou pistolets en main."""
         lp = stand.lp
         # Respiration : le haut du corps descend d'un demi-pixel, puis d'un pixel.
         # L'écharpe ondule au même rythme ; quand on voit son visage, il cligne des yeux.
@@ -805,26 +969,11 @@ def main():
             frames[f"{view}/recover"] = [act.settle(0.4)]
             frames[f"{view}/hurt"] = [act.settle(1.4).warp(scale(1.05, 0.95)), act.settle(0.5)]
             frames[f"{view}/kick"] = [guns.settle(0.9)]
-        # Joie : il se ramasse, bondit en s'étirant, retombe.
-        frames[f"{view}/cheer"] = [act.settle(1.4).warp(scale(1.05, 0.95)), act.warp(scale(0.96, 1.06)), act.warp(scale(0.98, 1.03)), act.settle(0.8)]
-        if fallen is None:
-            return
-        # Chute : il chancelle, ses genoux cèdent, il bascule, touche le sol et y reste étendu.
-        # (Les poings dessinés reviennent : plus rien ne les anime. Le corps étendu est tourné
-        # d'un quart de tour exact, ce qui garde ses pixels intacts.)
-        hip = move(0, -13 * lp)
-        unhip = np.linalg.inv(hip)
-        frames[f"{view}/fall"] = [
-            fallen.settle(1.0).lean(-1.3),
-            fallen.settle(3.6).lean(-2.4),
-            fallen.settle(2.0).warp(move(0, 5 * lp) @ hip @ rot(-45) @ unhip),
-            fallen.warp(move(4 * lp, 2.4 * lp) @ hip @ rot(-90) @ unhip),
-            fallen.warp(move(4 * lp, 4 * lp) @ hip @ rot(-90) @ unhip),
-        ]
 
     # Poses debout. Rangée du haut : l'épée en main (pistolets aux étuis) ; rangée du bas : les
     # pistolets en main (l'épée au fourreau, en travers du dos). Les armes tenues sont retirées.
     views = ["front", "back", "front34"]
+    acts = {}  # corps debout sans bras de chaque vue : les fentes en reprennent la tête
     sword_side = {"front": -1, "back": 1, "front34": 1}
     pose = sheets["pose"]
     for i, view in enumerate(views):
@@ -838,21 +987,35 @@ def main():
         stand = hide_fists(b)  # au repos : le dessin d'origine, bras compris
         act = strip_arms(b, torso)  # en action : le jeu dessine les bras
         guns = strip_arms(g, torso)
-        poses(view, view == "front34", stand, act, guns, b)
-        if view == "front34":
-            # Le profil debout se fabrique à partir du trois quarts : le jeu en dessine les bras,
-            # même au repos, et y ajoute le fourreau quand les pistolets sont en main.
-            head = frames["side/run"][1]
-            rest = [[-1.0, -8.5], [8.0, -10.5]]
-            side = profile(act, head, rest)
-            poses("side", True, side, side, profile(guns, head, rest), None)
+        poses(view, view == "front34", stand, act, guns)
+        acts[view] = act
     # Trois quarts dos : comme sur la planche des poses, l'épée puis les pistolets en main.
     b, g = (Base(c, sheets["pose34"]["k"]) for c in sheets["pose34"]["cells"][0])
     b = cut_weapon(b, 1, 5.5, 3.0)
     g = cut_weapon(cut_weapon(g, -1, 5.0, 2.6, 3.4), 1, 5.0, 2.6, 3.4)
     torso = torso_bounds(g)
     b.hands, g.hands = b.find_hands(), g.find_hands()
-    poses("back34", True, hide_fists(b), strip_arms(b, torso), strip_arms(g, torso), b)
+    acts["back34"] = strip_arms(b, torso)
+    poses("back34", True, hide_fists(b), acts["back34"], strip_arms(g, torso))
+
+    # Profil debout : dessiné, bras le long du corps (le jeu dessine les siens, même au repos).
+    # Son élan, sa fente et son recul sont de vrais dessins, là où les autres vues se penchent.
+    side, side_guns, wind, lunge, recoil = side_frames(args[4], [[-1.0, -8.5], [8.0, -10.5]])
+    poses("side", True, side, side, side_guns)
+    frames["side/wind"] = [flutter(wind, 0.4)]
+    frames["side/hurt"] = [flutter(recoil, 1.2), frames["side/hurt"][1]]
+    acts["side"] = side
+
+    # Fentes : dans chaque vue, le coup porté et son prolongement sont un corps dessiné.
+    lunges = {"side": lunge, **lunge_frames(args[7], acts)}
+    for view, b in lunges.items():
+        frames[f"{view}/strike"] = [flutter(b, 2.0)]
+        frames[f"{view}/follow"] = [flutter(eased(b, 0.6), 3.4)]
+
+    # Chute et bond de joie : une seule suite dessinée chacune, que toutes les vues jouent
+    # (Cayenne se tourne vers nous pour tomber comme pour fêter une vague).
+    frames["fall"] = ko_frames(args[5], Base(pose["cells"][0][2], pose["k"]))
+    frames["cheer"] = cheer_frames(args[6])
 
     # Ruée : la plus grande foulée de chaque course, étirée vers l'avant (avec et sans poings).
     for view, pick in (("side", (3, 7)), ("front34", (0, 2)), ("back34", (0, 2)), ("front", (0, 2)), ("back", (0, 2))):
@@ -883,6 +1046,8 @@ def main():
             hands = [[round((h[0] - b.cx) * b.k, 2), round((h[1] - b.floor) * b.k, 2)] for h in b.hands]
             top = np.where((img[..., 3] > 0).any(1))[0]
             index[name].append({"x": x0, "y": y0, "hands": hands, "top": int(top.min()) - AY if len(top) else 0})
+            if getattr(b, "bust", None):
+                index[name][-1]["bust"] = [round(v, 2) for v in b.bust]
             k += 1
 
     # Armes : tournées sur 32 angles ; pointées vers la gauche, elles sont retournées

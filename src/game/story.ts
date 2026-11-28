@@ -483,7 +483,9 @@ export function opening(): Scene[] {
         g.iris = Math.min(1, g.iris + dt * 1.6);
         if (c.n === 1 && c.t > 3.5) {
           // Il se relève : la chute, jouée à l'envers.
+          // (Sa première image est le recul du coup reçu : on ne la rejoue pas.)
           p.fall = Math.max(0, p.fall - dt * 1.25);
+          if (p.fall < 0.17) p.fall = 0;
           if (p.fall <= 0) {
             c.n = 2;
             g.bubble('…', 1.5);
