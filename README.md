@@ -56,7 +56,11 @@ npm run dev        # serveur local avec rechargement à chaud
 | Menus             | souris, `Tab`, flèches      | croix ou stick, `A` valider, `B` retour | toucher |
 | Histoire, dialogues | `Entrée` avance, `Échap` passe | `A` avance, `Start` passe | toucher · « Passer » |
 
-Les commandes ont leur écran (accueil et pause), avec un onglet par appareil.
+Les commandes ont leur écran (accueil et pause), avec un onglet par appareil. Un **entraînement**
+(bouton « Entraînement » de l'écran titre, proposé aussi avant la toute première partie) les
+enseigne un à un dans la Forêt de Jade, sur des bambous qui encaissent sans riposter et un champi
+qui lance des orbes lentes : dix gestes, chacun validé par une action réussie, avec des consignes
+écrites pour l'appareil en main (`src/game/dojo.ts`).
 
 **Attaques ennemies, façon « bullet hell ».** Chaque espèce a sa signature de tir
 (`src/game/patterns.ts`), en projectiles très lisibles, rangés en quatre familles : orbes

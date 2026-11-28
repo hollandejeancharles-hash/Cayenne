@@ -89,6 +89,10 @@ function serve() {
   await page.waitForFunction(() => window.__cayenne.cine && window.__cayenne.cine.i === 1 && !window.__cayenne.cine.busy, null, { timeout: 15000 });
   check(true, 'Entrée passe au tableau suivant (transition en mosaïque)');
   await page.keyboard.press('Escape');
+  // Avant la vague 1 de la toute première partie, le jeu propose l'entraînement : « Plus tard ».
+  await page.waitForSelector('#dojo-ask', { timeout: 15000 });
+  check(/Apprendre les gestes/.test(await page.textContent('#dojo-ask')), "la première partie propose l'entraînement");
+  await page.click('#dojo-ask .btn:not(.primary)');
   await page.waitForFunction(() => window.__cayenne.state === 'play' && !window.__cayenne.cine, null, { timeout: 15000 });
   check(await page.isHidden('#cine'), 'Échap passe le prologue et lance la partie');
 
