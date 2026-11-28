@@ -1,15 +1,16 @@
-// Portraits de dialogue en pixel art : les douze humeurs de Cayenne, sa vignette du HUD et les
-// neuf gardiens (fabriqués par `scripts/portraits.py`), intégrés au bundle comme les planches
-// de sprites.
+// Portraits de dialogue en pixel art : les douze humeurs de Cayenne et les neuf gardiens
+// (fabriqués par `scripts/portraits.py`), intégrés au bundle comme les planches de sprites.
 
 const files = import.meta.glob('../assets/portraits/**/*.png', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
 
 export type Mood = 'calm' | 'smile' | 'laugh' | 'surprised' | 'sad' | 'shout' | 'pout' | 'shy' | 'fierce' | 'hurt' | 'yawn' | 'cry';
 export const MOODS: Mood[] = ['calm', 'smile', 'laugh', 'surprised', 'sad', 'shout', 'pout', 'shy', 'fierce', 'hurt', 'yawn', 'cry'];
 
-/** Côté d'un portrait et de la vignette du HUD, en pixels du dessin. */
+/** Côté d'un portrait, en pixels du dessin. */
 export const PORTRAIT = 128;
-export const ICON = 36;
+/** Milieu du visage de Cayenne dans son portrait (entre les yeux et la bouche) : la vignette du
+ * HUD est ce portrait, recadré autour de ce point. */
+export const FACE = { x: 66, y: 57 };
 
 const URLS: Record<string, string> = {};
 const GUARDIANS: Record<string, string> = {};
@@ -23,9 +24,6 @@ for (const [path, url] of Object.entries(files)) {
 export function portraitUrl(mood: Mood): string {
   return URLS[mood] ?? URLS.calm;
 }
-
-/** Vignette du HUD : le visage de Cayenne, à plus gros pixels. */
-export const hudUrl: string = URLS.hud;
 
 /** Portrait d'un gardien, par identifiant ; rien s'il n'en a pas. */
 export function guardianUrl(id: string): string | null {

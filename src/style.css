@@ -113,13 +113,15 @@ kbd {
   background: radial-gradient(circle at 50% 60%, #3d2a66, #1a112d);
   box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px var(--gold);
 }
-/* Le visage en pixel art, agrandi par multiples entiers de pixels (voir UI.fitFaces) */
+/* Le portrait en pixel art, recadré autour du visage, par multiples entiers de pixels
+   (voir UI.fitFaces) */
 .portrait img {
   position: absolute;
-  width: calc(36 * var(--hp, 2px));
-  height: calc(36 * var(--hp, 2px));
-  left: var(--ho, -9px);
-  top: var(--ho, -9px);
+  max-width: none;
+  width: calc(128 * var(--hp, 1px));
+  height: calc(128 * var(--hp, 1px));
+  left: var(--hx, -41px);
+  top: var(--hy, -32px);
   image-rendering: pixelated;
 }
 .bars {

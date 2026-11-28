@@ -4,7 +4,7 @@ import type { AudioSys } from '../core/audio';
 import type { Input } from '../core/input';
 import { MUTATIONS, roman } from '../game/director';
 import type { Game } from '../game/game';
-import { ICON, PORTRAIT, hudUrl, portraitUrl, preloadPortraits, type Mood } from '../game/portrait';
+import { FACE, PORTRAIT, portraitUrl, preloadPortraits, type Mood } from '../game/portrait';
 import { LAST_WORDS } from '../game/story';
 import { RARITIES, UPGRADE_BY_ID, type UpgradeDef } from '../game/upgrades';
 
@@ -235,7 +235,7 @@ export class UI {
     this.game = game;
     this.input = input;
     this.audio = audio;
-    this.$<HTMLImageElement>('portrait').src = hudUrl;
+    this.$<HTMLImageElement>('portrait').src = portraitUrl('calm');
     this.pixel(game.r.scale, game.r.dpr);
 
     const click = (id: string, f: () => void) =>
@@ -687,12 +687,15 @@ export class UI {
     // Vignette de secours (gardien sans portrait) : son sprite, agrandi lui aussi par multiples entiers.
     const ps = Math.max(2, Math.min(6, Math.floor((h * 0.24) / 38), Math.floor((w * 0.3) / 38)));
     this.$('talk').style.setProperty('--ps', String(ps));
-    // HUD : le visage remplit le cadre, centré au pixel près.
+    // HUD : le portrait calme, recadré autour du visage. Le cadre montre au moins 64 pixels du
+    // dessin quand l'écran est assez fin pour cela (téléphone), sinon le visage seul, pixel pour pixel.
     const box = this.$('portrait').parentElement!.clientWidth;
     if (box > 0) {
-      const n = Math.max(1, Math.round((box * d) / 28));
+      const n = Math.max(1, Math.floor((box * d) / 64));
+      const at = (c: number): string => Math.round((box / 2 - (c * n) / d) * d) / d + 'px';
       css.setProperty('--hp', n / d + 'px');
-      css.setProperty('--ho', Math.round(((box - (ICON * n) / d) / 2) * d) / d + 'px');
+      css.setProperty('--hx', at(FACE.x));
+      css.setProperty('--hy', at(FACE.y));
     }
     // Écran de fin : le buste entier, au plus près de la taille prévue par la mise en page.
     const over = this.$('over-face');

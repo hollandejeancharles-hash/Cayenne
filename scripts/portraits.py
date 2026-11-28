@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Fabrique les portraits de dialogue en pixel art : les douze humeurs de Cayenne, sa vignette
-du HUD et les neuf gardiens.
+"""Fabrique les portraits de dialogue en pixel art : les douze humeurs de Cayenne et les neuf
+gardiens.
 
 Les planches (art/cayenne/portraits-1.png et -2.png : 3 × 2 bustes chacune ; art/gardiens/
 portraits.png : 3 × 3) imitent le pixel art sans grille régulière. Chaque portrait est ramené à
@@ -13,7 +13,7 @@ visage. Les têtes sont d'abord recalées les unes sur les autres (elles n'ont p
 d'une planche à l'autre).
 
 Usage : python3 -I scripts/portraits.py [--debug dossier]
-Sortie : src/assets/portraits/<humeur>.png, hud.png et gardiens/<gardien>.png
+Sortie : src/assets/portraits/<humeur>.png et gardiens/<gardien>.png
 """
 import sys
 from pathlib import Path
@@ -25,7 +25,6 @@ ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "art"
 OUT = ROOT / "src" / "assets" / "portraits"
 SIZE = 128  # côté d'un portrait, en pixels du jeu
-ICON = 36  # côté de la vignette du HUD : le visage seul, à plus gros pixels
 
 # Ordre de lecture des planches : de gauche à droite, de haut en bas.
 MOODS = [
@@ -223,18 +222,11 @@ def hero(debug):
         old.unlink()
     for mood, img in out.items():
         Image.fromarray(img, "RGBA").save(OUT / f"{mood}.png", optimize=True)
-    # Vignette du HUD : le visage calme, re-pixellisé plus gros, centré sur la peau.
-    ys, xs = np.where(largest(skin))
-    cx, cy = left + (xs.min() + xs.max() + 1) / 2 * pitch, (ys.min() + ys.max() + 1) / 2 * pitch
-    coarse = (xs.max() - xs.min() + 1) * pitch / 26  # le visage fait 26 pixels de large
-    icon = pixelize(calm, cx - ICON / 2 * coarse, cy - ICON * 0.56 * coarse, coarse, pal, weights, ICON)
-    Image.fromarray(icon, "RGBA").save(OUT / "hud.png", optimize=True)
-    print(f"Cayenne : {len(out)} portraits de {SIZE} × {SIZE}, vignette de {ICON} × {ICON}, {len(pal)} couleurs")
+    print(f"Cayenne : {len(out)} portraits de {SIZE} × {SIZE}, {len(pal)} couleurs")
     if debug:
         sheet(debug / "cayenne.png", [out[m] for m in MOODS[0] + MOODS[1]], 6, 3)
         sheet(debug / "cayenne-brut.png", [pixels[m] for m in MOODS[0] + MOODS[1]], 6, 3)
         Image.fromarray((face * 255).astype(np.uint8)).resize((SIZE * 4, SIZE * 4), Image.NEAREST).save(debug / "visage.png")
-        Image.fromarray(icon, "RGBA").resize((ICON * 8, ICON * 8), Image.NEAREST).save(debug / "hud.png")
 
 
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
