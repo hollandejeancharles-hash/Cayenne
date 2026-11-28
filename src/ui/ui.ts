@@ -1268,7 +1268,7 @@ export class UI {
       row.append(input, out);
       list.appendChild(row);
     };
-    const toggle = (key: 'hitstop' | 'aim' | 'numbers', label: string, on: string, off: string) => {
+    const toggle = (key: 'hitstop' | 'aim' | 'numbers' | 'cues', label: string, on: string, off: string) => {
       const row = document.createElement('div');
       row.className = 'set-row';
       const b = document.createElement('button');
@@ -1296,6 +1296,7 @@ export class UI {
     toggle('hitstop', T('Arrêts sur impact et ralentis', 'Hit-stop and slow-mo'), T('Complets', 'Full'), T('Réduits', 'Reduced'));
     toggle('aim', T('Aide à la visée', 'Aim assist'), T('Activée', 'On'), T('Désactivée', 'Off'));
     toggle('numbers', T('Chiffres de dégâts', 'Damage numbers'), T('Affichés', 'Shown'), T('Masqués', 'Hidden'));
+    toggle('cues', T("Signaux d'attaque", 'Attack cues'), T('Activés', 'On'), T('Désactivés', 'Off'));
     {
       // Densité des projectiles : douce (tactile, découverte), normale, intense.
       const steps: [number, string][] = [

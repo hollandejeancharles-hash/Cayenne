@@ -57,17 +57,21 @@ export function trackFor(name: string): string {
 
 /** Couches de musique. À côté de « <piste>.ogg », une piste peut avoir des couches
  * « <piste>-<couche>.ogg » de même longueur exacte, composées sur le même tampon et les mêmes
- * mesures (scripts/music.py). Elles démarrent au même instant et bouclent ensemble, chacune sur
+ * mesures (scripts/music.py). Elles bouclent ensemble, calées à l'échantillon près, chacune sur
  * son gain : l'ambiance suit l'intensité du combat (`setIntensity`), le gardien sa phase
- * (`setBossPhase`). Une couche absente, illisible ou d'une autre longueur est omise : la piste de
- * base joue seule. `tau` : constante de temps (s) avec laquelle le gain rejoint sa cible. */
+ * (`setBossPhase`). Une couche ne se décode que lorsqu'elle va servir (`need`) et rejoint alors
+ * la piste en cours, en fondu. Une couche absente, illisible ou d'une autre longueur est omise :
+ * la piste de base joue seule. `tau` : constante de temps (s) avec laquelle le gain rejoint sa
+ * cible. `goal` : l'intensité demandée par le jeu, avant lissage (elle annonce la montée). */
 interface MusicState {
   intensity: number;
+  goal: number;
   phase: number;
 }
 interface LayerRule {
   gain: (s: MusicState) => number;
   tau: number;
+  need: (s: MusicState) => boolean;
 }
 /** De 0 à 1 entre `a` et `b`, en douceur. */
 const ramp = (v: number, a: number, b: number): number => {
@@ -77,48 +81,99 @@ const ramp = (v: number, a: number, b: number): number => {
 const LAYERS: Record<string, Record<string, LayerRule>> = {
   // La couche combat entre dès les premiers ennemis et donne tout vers la moitié de l'échelle ;
   // la tension ne vient qu'au plus fort. L'intensité est déjà lissée : les gains la suivent.
+  // Chacune se décode un peu avant son seuil, d'après l'intensité demandée (qui devance la
+  // valeur lissée) : le combat dès qu'elle bouge, la tension quand elle dépasse 0,4.
   ambiance: {
-    combat: { gain: (s) => ramp(s.intensity, 0.05, 0.5), tau: 0.05 },
-    tension: { gain: (s) => ramp(s.intensity, 0.55, 0.95), tau: 0.05 },
+    combat: { gain: (s) => ramp(s.intensity, 0.05, 0.5), tau: 0.05, need: (s) => s.goal > 0.02 },
+    tension: { gain: (s) => ramp(s.intensity, 0.55, 0.95), tau: 0.05, need: (s) => s.goal > 0.4 },
   },
-  // Chaque phase ajoute sa couche à celles d'avant, en fondu d'une seconde environ.
+  // Chaque phase ajoute sa couche à celles d'avant, en fondu d'une seconde environ. La phase II
+  // se décode dès que le combat de gardien commence, la phase III dès la phase II.
   gardien: {
-    phase2: { gain: (s) => (s.phase >= 2 ? 1 : 0), tau: 0.3 },
-    phase3: { gain: (s) => (s.phase >= 3 ? 1 : 0), tau: 0.3 },
+    phase2: { gain: (s) => (s.phase >= 2 ? 1 : 0), tau: 0.3, need: () => true },
+    phase3: { gain: (s) => (s.phase >= 3 ? 1 : 0), tau: 0.3, need: (s) => s.phase >= 2 },
   },
 };
+/** Pistes oubliées dès qu'elles ne jouent plus, qu'on n'entend qu'en passant : le gardien (base
+ * et phases) ne revient que cinq vagues plus loin ; le thème du titre, le prologue et la défaite
+ * entre deux parties. L'ambiance et le choix des épices, qui alternent à chaque vague, restent. */
+const RELEASE_ON_LEAVE = new Set(['gardien', 'title', 'prologue', 'defaite']);
 /** Lissage de l'intensité (constantes de temps, s) : elle monte en ~0,6 s, retombe en ~2,5 s. */
 const INTENSITY_UP = 0.2;
 const INTENSITY_DOWN = 0.8;
 /** Fondu enchaîné entre deux pistes (constantes de temps, s) : la sortante s'éteint en ~1 s. */
 const FADE_OUT = 0.35;
 const FADE_IN = 0.08;
-/** Mémoire réservée aux pistes décodées. Une piste en trois couches de 2 min 40 occupe ~185 Mo à
- * 48 kHz : sur ordinateur, l'ambiance, le gardien et les épices tiennent ensemble ; sur un écran
- * tactile (téléphone, tablette), on garde moins et l'on recharge plus souvent. */
+/** Mémoire de la musique. Décodée, une couche de l'ambiance (2 min 40, stéréo) occupe ~61 Mo à
+ * 48 kHz, une du gardien ~39 Mo. Sur un appareil modeste (écran tactile, ou 4 Go de mémoire ou
+ * moins annoncés par le navigateur), les musiques se décodent à 22 050 Hz : moitié moins de
+ * mémoire, et seul l'extrême aigu s'en va, qu'un haut-parleur de téléphone ne rend pas. Sous
+ * 2 Go, une piste n'ajoute qu'une couche (combat, phase II) à sa base. */
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const CACHE_BYTES = COARSE ? 240e6 : 360e6;
-/** Pendant l'ambiance, la musique du gardien se prépare en arrière-plan (sauf sur écran tactile,
- * faute de mémoire) : elle part à l'heure quand il paraît. */
-const PREPARE: Record<string, string> = COARSE ? {} : { ambiance: 'gardien' };
+const DEVICE_MEM = typeof navigator === 'object' ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory : undefined;
+const MODEST = COARSE || (typeof DEVICE_MEM === 'number' && DEVICE_MEM <= 4);
+const MUSIC_RATE = MODEST ? 22050 : 0;
+const TINY = typeof DEVICE_MEM === 'number' && DEVICE_MEM <= 2;
+const LAYER_CAP = TINY ? 1 : 8;
+/** Mémoire réservée aux pistes décodées (celle qui joue n'est jamais oubliée) : au-delà, les
+ * couches des pistes les moins récemment servies s'en vont d'abord, puis ces pistes entières.
+ * L'ambiance complète et le choix des épices, qui alternent à chaque vague, y tiennent ensemble. */
+const CACHE_BYTES = TINY ? 70e6 : MODEST ? 110e6 : 200e6;
+/** Fichiers de musique gardés compressés (une couche oubliée se redécode sans retéléchargement),
+ * et ceux qu'on va chercher d'avance : pendant l'ambiance, le gardien (il part ainsi à l'heure). */
+const RAW_BYTES = MODEST ? 6e6 : 10e6;
+const PREFETCH: Record<string, string[]> = { ambiance: ['gardien', 'gardien-phase2', 'gardien-phase3'] };
+/** Nappes d'ambiance décodées gardées (la terre en cours, et la précédente sur ordinateur). */
+const BEDS_KEPT = MODEST ? 1 : 2;
 
-/** Une piste décodée : la base et ses couches, toutes de même longueur. */
+/** Octets d'un tampon décodé (32 bits par échantillon et par voie). */
+const bytesOf = (b: AudioBuffer): number => b.length * b.numberOfChannels * 4;
+
+/** Plus grand commun diviseur de deux fréquences d'échantillonnage. */
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+
+/** `decodeAudioData` en promesse, même là où il ne connaît que les rappels (anciens Safari). */
+function decodeWith(c: BaseAudioContext, data: ArrayBuffer): Promise<AudioBuffer> {
+  return new Promise((ok, ko) => {
+    const p = c.decodeAudioData(data, ok, ko) as Promise<AudioBuffer> | undefined;
+    p?.then(ok, ko);
+  });
+}
+
+/** Une piste décodée : la base et les couches décodées, toutes de même longueur ; les couches en
+ * cours de décodage, et celles qui n'ont pas pu l'être (on ne les redemande pas). `epoch` change
+ * quand les couches sont oubliées : un décodage parti avant n'est plus attendu. */
 interface TrackSet {
   base: AudioBuffer;
   layers: Map<string, AudioBuffer>;
-  bytes: number;
+  busy: Set<string>;
+  bad: Set<string>;
+  epoch: number;
 }
-/** Une piste qui joue : ses sources, parties ensemble à `t0` ; le gain de son fondu (`out`) et
+/** Une piste qui joue : ses sources, la base partie à `t0` ; le gain de son fondu (`out`) et
  * celui de chaque couche, avec la dernière cible envoyée ; `ready` : la piste suivante probable
- * a été préparée. */
+ * a été cherchée d'avance. */
 interface Voice {
   name: string;
   t0: number;
   ready: boolean;
   out: GainNode;
   srcs: AudioBufferSourceNode[];
-  layers: { name: string; rule: LayerRule; gain: GainNode; sent: number }[];
+  layers: { name: string; rule: LayerRule; gain: GainNode; sent: number; src: AudioBufferSourceNode }[];
 }
+
+/** Signaux d'attaque ennemie (voir `cue`) : « cue-<sorte>-n », et « cue-boss-<sorte>-n » pour
+ * les gardiens (scripts/sfx.py). */
+export type Cue = 'cone' | 'line' | 'circle' | 'charge' | 'hazard' | 'mine';
+/** Volume de chaque signal (les fichiers sont au même niveau ressenti) : de près, ~6 dB sous le
+ * coup qui porte de Cayenne ; au plus présent, gardien compris, encore ~2,5 dB dessous. La mine
+ * est à peine là. */
+const CUE_GAIN: Record<Cue, number> = { cone: 0.2, line: 0.2, circle: 0.2, charge: 0.2, hazard: 0.18, mine: 0.1 };
+/** Un même signal ne se répète pas plus d'une fois par intervalle (s). */
+const CUE_GAP = 0.12;
+const CUE_GAP_MINE = 0.2;
+/** Faute d'échantillon : une note brève qui monte, synthétisée (hauteur de départ, en Hz). */
+const CUE_TONE: Record<Cue, number> = { cone: 220, line: 330, circle: 110, charge: 392, hazard: 294, mine: 440 };
 
 /** Bruitages d'interface, qu'on entend aussi sur l'écran d'accueil. */
 const UI_SFX = new Set<Sfx>(['hover', 'start', 'pick', 'reroll']);
@@ -159,6 +214,19 @@ export class AudioSys {
   /** Pistes décodées, de la moins récemment servie à la plus récente. */
   private tracks = new Map<string, TrackSet>();
   private loading = new Map<string, Promise<TrackSet | null>>();
+  /** Fichiers de musique compressés gardés (par adresse), du moins au plus récent. */
+  private raw = new Map<string, ArrayBuffer>();
+  private fetching = new Map<string, Promise<ArrayBuffer | null>>();
+  /** Les décodages de musique passent un par un : jamais deux pistes en cours à la fois. */
+  private queue: Promise<unknown> = Promise.resolve();
+  /** Contexte hors ligne qui décode à fréquence réduite (appareil modeste). */
+  private offline: BaseAudioContext | null = null;
+  /** Dernière terre demandée : quand elle change, ses couches de combat sont oubliées. */
+  private land: string | null = null;
+  /** Terre dont les bruits ponctuels sont chargés. */
+  private evtLand: string | null = null;
+  /** Signaux d'attaque joués, par nom (débogage et tests). */
+  cueCount: Record<string, number> = {};
   /** Gain commun de la musique (retenue dans les menus) ; chaque piste a en plus le sien. */
   private trackGain: GainNode | null = null;
   private voice: Voice | null = null;
@@ -226,18 +294,38 @@ export class AudioSys {
   }
 
   private async loadSamples(): Promise<void> {
+    // Les nappes d'ambiance (longues) et les bruits ponctuels des terres se chargent à la
+    // demande, ceux de la terre en cours seulement ; tout le reste (~10 Mo décodés) d'emblée.
+    const all = { ...SFX_URLS, ...Object.fromEntries(Object.entries(SOUND_URLS).filter(([k]) => !k.startsWith('amb-') && !k.startsWith('evt-'))) };
+    await this.loadSampleSet(Object.entries(all));
+  }
+
+  /** Décode des bruitages ; `still` dit, à l'arrivée, s'ils servent encore. */
+  private async loadSampleSet(list: [string, string][], still: () => boolean = () => true): Promise<void> {
     const ctx = this.ctx!;
-    // Les nappes d'ambiance (longues) se chargent à la demande ; tout le reste d'emblée.
-    const all = { ...SFX_URLS, ...Object.fromEntries(Object.entries(SOUND_URLS).filter(([k]) => !k.startsWith('amb-'))) };
     await Promise.all(
-      Object.entries(all).map(async ([name, url]) => {
+      list.map(async ([name, url]) => {
+        if (this.samples.has(name)) return;
         try {
           const data = await (await fetch(url)).arrayBuffer();
-          this.samples.set(name, await ctx.decodeAudioData(data));
+          const buf = await ctx.decodeAudioData(data);
+          if (still()) this.samples.set(name, buf);
         } catch {
           /* échantillon indisponible : la synthèse prend le relais */
         }
       }),
+    );
+  }
+
+  /** Les bruits ponctuels d'une terre se chargent quand on y entre ; ceux des autres s'oublient. */
+  private loadEvents(biome: string | null): void {
+    if (!this.ctx || biome === this.evtLand) return;
+    this.evtLand = biome;
+    const ofLand = (k: string): boolean => (EVENTS[biome ?? ''] ?? []).some(([n]) => k === n || k.startsWith(n + '-'));
+    for (const k of [...this.samples.keys()]) if (k.startsWith('evt-') && !ofLand(k)) this.samples.delete(k);
+    void this.loadSampleSet(
+      Object.entries(SOUND_URLS).filter(([k]) => k.startsWith('evt-') && ofLand(k)),
+      () => this.evtLand === biome,
     );
   }
 
@@ -248,7 +336,14 @@ export class AudioSys {
   }
 
   music(track: string | null, calm = false): void {
+    const asked = track;
     if (track) track = trackFor(track);
+    // Une autre terre : les couches de combat de la précédente ne servent plus d'ici le premier
+    // combat (elles se redécoderont alors).
+    if (asked && track && LANDS.has(asked) && asked !== this.land) {
+      if (this.land) this.releaseLayers(track);
+      this.land = asked;
+    }
     // Une autre piste : le gardien qui viendra commencera à sa première phase.
     if (track !== this.wantTrack) this.phase = 1;
     this.wantTrack = track;
@@ -284,10 +379,12 @@ export class AudioSys {
   setBossPhase(n: 1 | 2 | 3): void {
     this.phase = Math.max(1, Math.min(3, Math.round(n) || 1));
     this.applyLayers();
+    this.wantLayers();
   }
 
   /** État de la musique, pour les tests et le débogage : piste qui joue, intensité lissée, phase,
-   * gain courant de chaque couche (la base n'y figure pas : elle est toujours à 1). */
+   * gain courant de chaque couche jointe à la piste (la base n'y figure pas : elle est toujours
+   * à 1 ; une couche pas encore décodée non plus). */
   musicState(): { track: string | null; intensity: number; phase: number; layers: Record<string, number> } {
     const v = this.voice;
     return {
@@ -296,6 +393,42 @@ export class AudioSys {
       phase: this.phase,
       layers: Object.fromEntries((v?.layers ?? []).map((l) => [l.name, l.gain.gain.value])),
     };
+  }
+
+  /** Mémoire de l'audio décodé, en octets (longueur × voies × 4 de chaque tampon gardé) : musique
+   * (base et couches de chaque piste gardée, détaillées dans `tracks`), bruitages, nappes
+   * d'ambiance ; à part, les fichiers de musique gardés compressés. `rate` : fréquence à laquelle
+   * la musique se décode. Pour le débogage : `__cayenne.audio.memory()`. */
+  memory(): {
+    total: number;
+    music: number;
+    sfx: number;
+    beds: number;
+    compressed: number;
+    tracks: Record<string, Record<string, number>>;
+    rate: number;
+    modest: boolean;
+  } {
+    const tracks: Record<string, Record<string, number>> = {};
+    let music = 0;
+    for (const [name, set] of this.tracks) {
+      const row: Record<string, number> = { base: bytesOf(set.base) };
+      for (const [k, b] of set.layers) row[k] = bytesOf(b);
+      tracks[name] = row;
+      for (const n of Object.values(row)) music += n;
+    }
+    let sfx = 0;
+    for (const b of this.samples.values()) sfx += bytesOf(b);
+    let beds = 0;
+    for (const b of this.beds.values()) beds += bytesOf(b);
+    let compressed = 0;
+    for (const b of this.raw.values()) compressed += b.byteLength;
+    const rate = MUSIC_RATE && this.ctx && MUSIC_RATE < this.ctx.sampleRate ? MUSIC_RATE : (this.ctx?.sampleRate ?? 0);
+    return { total: music + sfx + beds, music, sfx, beds, compressed, tracks, rate, modest: MODEST };
+  }
+
+  private state(): MusicState {
+    return { intensity: this.intensity, goal: this.intensityGoal, phase: this.phase };
   }
 
   private async syncTrack(): Promise<void> {
@@ -321,8 +454,8 @@ export class AudioSys {
     this.trim();
   }
 
-  /** Une piste décodée, base et couches, depuis la mémoire ou les fichiers (un seul chargement à
-   * la fois par piste). */
+  /** La base d'une piste, décodée, depuis la mémoire ou le fichier (un seul chargement à la fois
+   * par piste) ; ses couches viennent ensuite, quand elles vont servir (`wantLayers`). */
   private load(name: string): Promise<TrackSet | null> {
     const have = this.tracks.get(name);
     if (have) {
@@ -332,9 +465,12 @@ export class AudioSys {
     }
     let p = this.loading.get(name);
     if (!p) {
-      p = this.decodeSet(name).then((set) => {
+      p = this.decodeMusic(MUSIC_URLS[name]).then((base) => {
         this.loading.delete(name);
-        if (set) {
+        if (!base) return null;
+        const set: TrackSet = { base, layers: new Map(), busy: new Set(), bad: new Set(), epoch: 0 };
+        // Une piste de passage arrivée après qu'on l'a quittée ne se garde pas.
+        if (!RELEASE_ON_LEAVE.has(name) || this.playing === name) {
           this.tracks.set(name, set);
           this.trim(name);
         }
@@ -345,81 +481,229 @@ export class AudioSys {
     return p;
   }
 
-  private async decodeSet(name: string): Promise<TrackSet | null> {
-    const ctx = this.ctx!;
-    const url = MUSIC_URLS[name];
-    if (!url) return null;
-    const names = Object.keys(LAYERS[name] ?? {}).filter((k) => MUSIC_URLS[`${name}-${k}`]);
-    const decode = async (u: string): Promise<AudioBuffer | null> => {
-      try {
-        return await ctx.decodeAudioData(await (await fetch(u)).arrayBuffer());
-      } catch {
-        return null;
-      }
-    };
-    const [base, ...extra] = await Promise.all([url, ...names.map((k) => MUSIC_URLS[`${name}-${k}`])].map(decode));
-    if (!base) return null;
-    const layers = new Map<string, AudioBuffer>();
-    extra.forEach((b, i) => {
-      if (b && b.length === base.length && b.sampleRate === base.sampleRate) layers.set(names[i], b);
-      else if (b) console.warn(`musique : la couche « ${name}-${names[i]} » n'a pas la longueur de la piste, elle est ignorée`);
+  /** Un fichier de musique décodé (à 22 050 Hz sur appareil modeste), ou null. Les
+   * téléchargements partent ensemble, les décodages passent un par un : le pic de mémoire reste
+   * celui d'un seul fichier. */
+  private decodeMusic(url: string | undefined): Promise<AudioBuffer | null> {
+    if (!url) return Promise.resolve(null);
+    const bytes = this.fetchMusic(url);
+    const job = this.queue.then(async () => {
+      const data = await bytes;
+      return data ? this.decodeBytes(data) : null;
     });
-    let bytes = 0;
-    for (const b of [base, ...layers.values()]) bytes += b.length * b.numberOfChannels * 4;
-    return { base, layers, bytes };
+    this.queue = job.catch(() => null);
+    return job;
   }
 
-  /** Garde les pistes décodées sous `CACHE_BYTES` en oubliant d'abord les moins récemment
-   * servies ; jamais celle qui joue, celle qu'on attend, ni `keep`. */
-  private trim(keep?: string): void {
-    let total = 0;
-    for (const s of this.tracks.values()) total += s.bytes;
-    for (const [k, s] of this.tracks) {
-      if (total <= CACHE_BYTES) break;
-      if (k === keep || k === this.voice?.name || k === this.playing) continue;
-      this.tracks.delete(k);
-      total -= s.bytes;
+  /** Un fichier de musique compressé : depuis la réserve (`RAW_BYTES`), sinon téléchargé. */
+  private fetchMusic(url: string): Promise<ArrayBuffer | null> {
+    const have = this.raw.get(url);
+    if (have) {
+      this.raw.delete(url);
+      this.raw.set(url, have);
+      return Promise.resolve(have);
+    }
+    let p = this.fetching.get(url);
+    if (!p) {
+      p = (async () => {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) return null;
+          const data = await res.arrayBuffer();
+          this.raw.set(url, data);
+          let total = 0;
+          for (const b of this.raw.values()) total += b.byteLength;
+          for (const [k, b] of this.raw) {
+            if (total <= RAW_BYTES) break;
+            if (k === url) continue;
+            this.raw.delete(k);
+            total -= b.byteLength;
+          }
+          return data;
+        } catch {
+          return null;
+        } finally {
+          this.fetching.delete(url);
+        }
+      })();
+      this.fetching.set(url, p);
+    }
+    return p;
+  }
+
+  /** Décode une copie du fichier (le décodeur s'approprie le tampon qu'on lui donne) ; sur
+   * appareil modeste, dans un contexte hors ligne à 22 050 Hz, qui rééchantillonne en décodant.
+   * Si ce contexte est refusé, décodage ordinaire. */
+  private async decodeBytes(data: ArrayBuffer): Promise<AudioBuffer | null> {
+    const ctx = this.ctx;
+    if (!ctx) return null;
+    if (MUSIC_RATE && MUSIC_RATE < ctx.sampleRate) {
+      try {
+        if (!this.offline) {
+          const OAC: typeof OfflineAudioContext | undefined =
+            window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+          this.offline = new OAC!(2, 1, MUSIC_RATE);
+        }
+        return await decodeWith(this.offline, data.slice(0));
+      } catch {
+        /* fréquence réduite refusée : décodage ordinaire */
+      }
+    }
+    try {
+      return await decodeWith(ctx, data.slice(0));
+    } catch {
+      return null;
     }
   }
 
-  /** Démarre une piste et ses couches au même instant du même contexte : de même longueur, elles
-   * restent calées à l'échantillon près, boucle après boucle. */
+  /** Décode les couches de la piste qui joue qui vont servir (selon `need`) et ne le sont pas
+   * encore ; sous 2 Go de mémoire, seulement la première. */
+  private wantLayers(): void {
+    const v = this.voice;
+    const set = v && this.tracks.get(v.name);
+    if (!v || !set) return;
+    const state = this.state();
+    Object.entries(LAYERS[v.name] ?? {}).forEach(([layer, rule], i) => {
+      if (i >= LAYER_CAP || set.layers.has(layer) || set.busy.has(layer) || set.bad.has(layer)) return;
+      if (!MUSIC_URLS[`${v.name}-${layer}`] || !rule.need(state)) return;
+      void this.loadLayer(v.name, set, layer);
+    });
+  }
+
+  private async loadLayer(name: string, set: TrackSet, layer: string): Promise<void> {
+    set.busy.add(layer);
+    const epoch = set.epoch;
+    const buf = await this.decodeMusic(MUSIC_URLS[`${name}-${layer}`]);
+    // Oubliée pendant le décodage (autre terre, gardien quitté, mémoire reprise) : rien à faire.
+    if (set.epoch !== epoch || this.tracks.get(name) !== set) return;
+    set.busy.delete(layer);
+    if (!buf || buf.length !== set.base.length || buf.sampleRate !== set.base.sampleRate) {
+      set.bad.add(layer);
+      if (buf) console.warn(`musique : la couche « ${name}-${layer} » n'a pas la longueur de la piste, elle est ignorée`);
+      return;
+    }
+    set.layers.set(layer, buf);
+    const v = this.voice;
+    if (v && v.name === name && !v.layers.some((l) => l.name === layer)) this.joinLayer(v, layer, buf, true);
+    this.trim();
+  }
+
+  /** Oublie les couches d'une piste (sa base reste) ; si elle joue, elles s'éteignent en fondu. */
+  private releaseLayers(name: string): void {
+    const set = this.tracks.get(name);
+    if (set) {
+      set.layers.clear();
+      set.busy.clear();
+      set.bad.clear();
+      set.epoch++;
+    }
+    const ctx = this.ctx;
+    const v = this.voice;
+    if (!ctx || !v || v.name !== name) return;
+    const t = ctx.currentTime;
+    for (const l of v.layers) {
+      l.gain.gain.cancelScheduledValues(t);
+      l.gain.gain.setTargetAtTime(0, t, 0.15);
+      try {
+        l.src.stop(t + 1);
+      } catch {
+        /* déjà arrêtée */
+      }
+      l.src.onended = () => l.gain.disconnect();
+    }
+    v.srcs = v.srcs.filter((s) => !v.layers.some((l) => l.src === s));
+    v.layers = [];
+  }
+
+  /** Garde la musique décodée sous `CACHE_BYTES` : s'en vont d'abord les couches des pistes les
+   * moins récemment servies, puis ces pistes entières ; jamais celle qui joue, celle qu'on
+   * attend, ni `keep`. */
+  private trim(keep?: string): void {
+    const size = (s: TrackSet): number => {
+      let n = bytesOf(s.base);
+      for (const b of s.layers.values()) n += bytesOf(b);
+      return n;
+    };
+    const spare = (k: string): boolean => k !== keep && k !== this.voice?.name && k !== this.playing;
+    let total = 0;
+    for (const s of this.tracks.values()) total += size(s);
+    for (const [k, s] of this.tracks) {
+      if (total <= CACHE_BYTES) return;
+      if (!spare(k) || !s.layers.size) continue;
+      total -= size(s) - bytesOf(s.base);
+      s.layers.clear();
+      s.busy.clear();
+      s.epoch++;
+    }
+    for (const [k, s] of this.tracks) {
+      if (total <= CACHE_BYTES) return;
+      if (!spare(k)) continue;
+      this.tracks.delete(k);
+      total -= size(s);
+    }
+  }
+
+  /** Démarre une piste, et ses couches déjà décodées, au même instant du même contexte : de même
+   * longueur, elles restent calées à l'échantillon près, boucle après boucle. */
   private startVoice(name: string, set: TrackSet): Voice {
     const ctx = this.ctx!;
-    const t0 = ctx.currentTime + 0.05;
+    // Départ calé sur un échantillon (les couches qui rejoindront la piste s'y repèrent).
+    const t0 = Math.ceil((ctx.currentTime + 0.05) * ctx.sampleRate) / ctx.sampleRate;
     const out = ctx.createGain();
     out.gain.value = 0;
     out.gain.setTargetAtTime(1, t0, FADE_IN);
     out.connect(this.trackGain!);
-    const voice: Voice = { name, t0, ready: false, out, srcs: [], layers: [] };
-    const add = (buf: AudioBuffer, to: AudioNode): void => {
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      src.connect(to);
-      voice.srcs.push(src);
-    };
-    add(set.base, out);
-    const rules = LAYERS[name] ?? {};
-    const state = { intensity: this.intensity, phase: this.phase };
-    for (const [layer, buf] of set.layers) {
-      const rule = rules[layer];
-      const g = ctx.createGain();
-      g.gain.value = rule.gain(state);
-      g.connect(out);
-      add(buf, g);
-      voice.layers.push({ name: layer, rule, gain: g, sent: g.gain.value });
-    }
-    for (const s of voice.srcs) s.start(t0);
+    const src = ctx.createBufferSource();
+    src.buffer = set.base;
+    src.loop = true;
+    src.connect(out);
+    src.start(t0);
+    const voice: Voice = { name, t0, ready: false, out, srcs: [src], layers: [] };
+    for (const [layer, buf] of set.layers) this.joinLayer(voice, layer, buf, false);
     return voice;
   }
 
-  /** La piste qui joue s'éteint en fondu, puis ses sources s'arrêtent. */
+  /** Joint une couche à une piste : dès son départ, ou en cours de route (`late`), à la même
+   * position de la boucle que la base, et en fondu. */
+  private joinLayer(v: Voice, layer: string, buf: AudioBuffer, late: boolean): void {
+    const ctx = this.ctx!;
+    const rule = LAYERS[v.name]?.[layer];
+    if (!rule) return;
+    const g = ctx.createGain();
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(g);
+    g.connect(v.out);
+    const target = rule.gain(this.state());
+    if (late) {
+      // Le navigateur arrondit l'instant de départ et la position dans le tampon à l'échantillon :
+      // la couche entre donc un nombre entier d'échantillons du contexte, et du tampon, après la
+      // base (tous les `step` échantillons du contexte, quelques millisecondes au plus).
+      const sr = ctx.sampleRate;
+      const step = sr / gcd(Math.round(sr), Math.round(buf.sampleRate));
+      const k = Math.ceil(((ctx.currentTime + 0.05 - v.t0) * sr) / step) * step;
+      const when = v.t0 + k / sr;
+      const dur = buf.length / buf.sampleRate;
+      g.gain.value = 0;
+      g.gain.setTargetAtTime(target, when, Math.max(rule.tau, 0.4));
+      src.start(when, (k / sr) % dur);
+    } else {
+      g.gain.value = target;
+      src.start(v.t0);
+    }
+    v.srcs.push(src);
+    v.layers.push({ name: layer, rule, gain: g, sent: target, src });
+  }
+
+  /** La piste qui joue s'éteint en fondu, puis ses sources s'arrêtent ; une piste de passage
+   * (`RELEASE_ON_LEAVE`) est oubliée. */
   private fadeVoice(): void {
     const ctx = this.ctx;
     const v = this.voice;
     if (!ctx || !v) return;
     this.voice = null;
+    if (RELEASE_ON_LEAVE.has(v.name)) this.tracks.delete(v.name);
     const t = ctx.currentTime;
     v.out.gain.cancelScheduledValues(t);
     v.out.gain.setTargetAtTime(0, t, FADE_OUT);
@@ -434,7 +718,8 @@ export class AudioSys {
   }
 
   /** Toutes les 25 ms : l'intensité rejoint en douceur celle que le jeu demande, les couches
-   * suivent ; pendant l'ambiance, la piste suivante probable se prépare. */
+   * suivent (et se décodent quand elles vont servir) ; pendant l'ambiance, les fichiers du
+   * gardien se téléchargent d'avance. */
   private tickLayers(): void {
     const ctx = this.ctx;
     if (!ctx) return;
@@ -444,11 +729,12 @@ export class AudioSys {
     const goal = this.intensityGoal;
     this.intensity += (goal - this.intensity) * (1 - Math.exp(-dt / (goal > this.intensity ? INTENSITY_UP : INTENSITY_DOWN)));
     this.applyLayers();
+    this.wantLayers();
     const v = this.voice;
-    const next = v && PREPARE[v.name];
-    if (next && !v.ready && now - v.t0 > 8 && MUSIC_URLS[next]) {
+    const next = v && PREFETCH[v.name];
+    if (next && !v.ready && now - v.t0 > 8) {
       v.ready = true;
-      void this.load(next);
+      for (const n of next) if (MUSIC_URLS[n]) void this.fetchMusic(MUSIC_URLS[n]);
     }
   }
 
@@ -457,7 +743,7 @@ export class AudioSys {
     const ctx = this.ctx;
     const v = this.voice;
     if (!ctx || !v) return;
-    const state = { intensity: this.intensity, phase: this.phase };
+    const state = this.state();
     for (const l of v.layers) {
       const g = l.rule.gain(state);
       if (Math.abs(g - l.sent) < 0.002) continue;
@@ -536,6 +822,7 @@ export class AudioSys {
       if (biome) void this.startBed(biome);
       this.eventT = {};
     }
+    if (biome) this.loadEvents(biome);
     if (calm !== this.ambCalm) {
       this.ambCalm = calm;
       this.ambGain?.gain.setTargetAtTime(calm ? 0.35 : 1, ctx.currentTime, 0.3);
@@ -554,7 +841,7 @@ export class AudioSys {
         return;
       }
       this.beds.set(biome, buf);
-      if (this.beds.size > 2) this.beds.delete(this.beds.keys().next().value as string);
+      if (this.beds.size > BEDS_KEPT) this.beds.delete(this.beds.keys().next().value as string);
     }
     if (this.ambName !== biome || this.ambSrc) return;
     const src = ctx.createBufferSource();
@@ -797,6 +1084,25 @@ export class AudioSys {
         this.tone('sawtooth', 110, 41, 1.2, 0.2, 0.7);
         break;
     }
+  }
+
+  /** Signal d'une attaque ennemie qui s'annonce (façon Returnal) : on l'entend venir, et l'on
+   * reconnaît sa sorte à l'oreille. `pan` le place (−1 à 1), `gain` le dose (distance, présence),
+   * `boss` prend la variante grave des gardiens (la zone d'impact et la mine n'en ont pas). Un
+   * même signal ne se répète pas plus d'une fois toutes les 0,12 s. Rend vrai s'il a joué. */
+  cue(kind: Cue, pan = 0, gain = 1, boss = false): boolean {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || this.hush) return false;
+    const name = boss && kind !== 'hazard' && kind !== 'mine' ? `cue-boss-${kind}` : `cue-${kind}`;
+    const now = ctx.currentTime;
+    if (now - (this.last[name] ?? -1) < (kind === 'mine' ? CUE_GAP_MINE : CUE_GAP)) return false;
+    this.last[name] = now;
+    this.cueCount[name] = (this.cueCount[name] ?? 0) + 1;
+    const g = CUE_GAIN[kind] * gain * (boss ? 1.2 : 1);
+    if (this.playBuf(this.pick(name), g, pan, 0.03)) return true;
+    const f = CUE_TONE[kind] * (boss ? 2 / 3 : 1);
+    this.tone('triangle', f, f * 1.5, kind === 'mine' ? 0.08 : 0.2, 0.25 * g);
+    return true;
   }
 
   /** Compose une nouvelle mélodie (une par acte). */
