@@ -90,6 +90,14 @@ export interface Particle {
   size: number;
   grav: number;
   glow: boolean;
+  /** Étincelle : dessinée comme un trait couché sur sa vitesse, long d'au plus `len` pixels. */
+  len?: number;
+  /** Hauteur du sol : la particule y rebondit puis s'y pose. */
+  floor?: number;
+  /** S'efface en fondu (poussière, fumée) au lieu de rétrécir. */
+  fade?: boolean;
+  /** Frottement de l'air (3 par défaut). */
+  drag?: number;
 }
 
 export interface FloatText {
@@ -123,6 +131,8 @@ export interface Ring {
   t: number;
   dur: number;
   color: string;
+  /** Couchée sur le sol (ride sur l'eau, onde de choc) : dessinée en ellipse, sous les personnages. */
+  flat?: boolean;
 }
 
 export interface Bolt {
@@ -1193,6 +1203,8 @@ export class Game {
       p.dashY = dy / len;
       p.dashT = 0.17;
       p.dashHit = false;
+      this.dust(p.x, p.y, 7, -p.dashX * 46, -p.dashY * 30);
+      this.wave(p.x, p.y, 3, 15, 'rgba(255,255,255,0.5)', 0.22);
       if (p.dashCharges === p.dashMax) p.dashCd = DASH_CD;
       p.dashCharges--;
       p.inv = Math.max(p.inv, 0.26);
@@ -1213,6 +1225,14 @@ export class Game {
         p.ghostT = 0.05;
         const img = this.hero.silhouette('#4dffa0', this.ghostPool.pop() ?? makeCanvas(HeroRig.SIZE, HeroRig.SIZE));
         this.ghosts.push({ x: p.x, y: p.y, img, flip: p.face < 0, t: 0.26 });
+        // Traits de vitesse : ils filent en sens inverse, de part et d'autre du corps.
+        for (let i = 0; i < 2; i++) {
+          const o = this.rng.range(-9, 9);
+          this.parts.push({
+            x: p.x - p.dashY * o, y: p.y - 8 + p.dashX * o * 0.7, vx: -p.dashX * 230, vy: -p.dashY * 230,
+            life: 0.16, max: 0.16, color: '#c8ffe2', size: 1, grav: 0, glow: true, len: 9, drag: 1,
+          });
+        }
       }
       const trail = this.lvl('paprika');
       if (trail) {
@@ -1252,13 +1272,15 @@ export class Game {
         p.stepT -= dt;
         if (p.stepT <= 0) {
           p.stepT = 0.31;
-          for (let i = 0; i < 3; i++) {
-            const life = this.rng.range(0.16, 0.3);
-            this.parts.push({
-              x: p.x - mx * 4 + this.rng.range(-3, 3), y: p.y - this.rng.range(0, 2.5), vx: -mx * 18 + this.rng.range(-10, 10), vy: -my * 14 - this.rng.range(6, 18),
-              life, max: life, color: 'rgba(240,232,214,0.34)', size: i ? 1 : 2, grav: 24, glow: false,
-            });
-          }
+          // Chaque foulée marque le sol : une ride dans l'eau, des étincelles sur la braise,
+          // un peu de poussière ailleurs.
+          const pool = this.world.surface(p.x, p.y) === 2 ? this.world.poolStyle : '';
+          if (pool === 'water') {
+            this.wave(p.x, p.y + 1, 2, 10, 'rgba(214,238,255,0.8)', 0.5);
+            this.sparks(p.x, p.y - 1, -Math.PI / 2, 0.7, 2, 70, '#d6eeff');
+          } else if (pool === 'embers' || pool === 'rift' || pool === 'crystal') {
+            this.sparks(p.x, p.y - 1, -Math.PI / 2, 0.9, 3, 90, pool === 'embers' ? '#ffb347' : this.world.poolGlow);
+          } else this.dust(p.x - mx * 4, p.y, 3, -mx * 18, -my * 10, pool === 'ice' ? '#f0f8ff' : '#e2d8c6');
         }
       } else p.stepT = 0.1;
       // Orientation : la visée pendant un coup, sinon le déplacement.
@@ -1323,6 +1345,12 @@ export class Game {
     const color = third ? '#ffb347' : '#ff3b5c';
     const dur = p.swingT * 1.5;
     this.slashes.push({ x: 0, y: 0, follow: true, a: p.aim, r: range, half, t: dur * 0.3, dur, dir, color });
+    // La lame arrache quelques étincelles, projetées dans le sens du geste.
+    for (let i = 0; i < (third ? 6 : 3); i++) {
+      const a = p.aim + dir * half * this.rng.range(-0.2, 1);
+      this.sparks(p.x + Math.cos(a) * range * 0.95, p.y - 7 + Math.sin(a) * range * 0.95, a + (dir * Math.PI) / 2, 0.35, 1, third ? 170 : 130, third ? '#ffe2a8' : '#ffd0d8');
+    }
+    if (third) this.dust(p.x + Math.cos(p.aim) * 10, p.y, 5, Math.cos(p.aim) * 30, Math.sin(p.aim) * 20);
     this.audio.sfx(third ? 'slash3' : 'slash');
     const dmg = this.playerDamage() * (third ? 1.7 : 1);
     this.strike(p.x, p.y - 7, p.aim, range, half, dmg, third);
@@ -1486,8 +1514,9 @@ export class Game {
     // La douille saute sur le côté.
     this.parts.push({
       x: p.x - ca * 2, y: p.y - 10, vx: -sa * side * 46 - ca * 24 + this.rng.range(-12, 12), vy: -78 + this.rng.range(-14, 14),
-      life: 0.42, max: 0.42, color: '#ffc857', size: 1, grav: 420, glow: false,
+      life: 0.8, max: 0.8, color: '#ffc857', size: 1, grav: 420, glow: false, floor: p.y + this.rng.range(-1, 4), drag: 1,
     });
+    this.sparks(ox + ca * 3, oy + sa * 3, a, 0.4, 3, 200, '#ffe08a');
     this.muzzle = { x: ox + ca * 3, y: oy + sa * 3, t: 0.05 };
     this.audio.sfx('gun');
   }
@@ -1623,7 +1652,11 @@ export class Game {
     const armored = e.armor < 1;
     this.text(e.x + this.rng.range(-5, 5), top, String(Math.max(1, Math.round(dmg))), armored ? '#a0a8c0' : crit ? '#ffd23f' : (o.color ?? '#ffffff'), crit ? 11 : o.quiet || armored ? 6 : 8);
     if (!o.quiet) {
-      this.burst(e.x, e.y - 6 - e.z, armored ? '#a0a8c0' : crit ? '#ffd23f' : '#ffffff', crit ? 7 : 3, 70);
+      const tint = armored ? '#a0a8c0' : crit ? '#ffd23f' : '#ffffff';
+      // Les étincelles partent dans le sens du coup ; sans direction, elles éclatent en rond.
+      if (o.a !== undefined) this.sparks(e.x, e.y - 6 - e.z, o.a, 0.85, crit ? 9 : 5, crit ? 210 : 160, tint);
+      else this.burst(e.x, e.y - 6 - e.z, tint, crit ? 7 : 3, 70);
+      if (crit) this.wave(e.x, e.y, 3, e.r * 2.4, '#ffd23f', 0.22);
       this.audio.sfx(armored ? 'parry' : crit ? 'crit' : 'hit');
       if (o.melee) this.fx(crit ? 'spark' : 'cut', e.x, e.y - 7 - e.z, { fps: 22, glow: true, scale: crit ? 1 : 0.8 });
     }
@@ -1699,15 +1732,11 @@ export class Game {
     e.dead = true;
     this.kills++;
     const cols = this.palette(e);
-    const n = e.boss ? 70 : e.elite ? 20 : 10;
-    for (let i = 0; i < n; i++) {
-      const a = this.rng.angle();
-      const sp = this.rng.range(20, e.boss ? 200 : 110);
-      this.parts.push({
-        x: e.x + this.rng.range(-e.r, e.r), y: e.y - 6 - e.z + this.rng.range(-e.r, e.r), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30,
-        life: this.rng.range(0.3, 0.7), max: 0.7, color: this.rng.pick(cols), size: this.rng.chance(0.4) ? 2 : 1, grav: 220, glow: false,
-      });
-    }
+    // Il vole en éclats, qui retombent et rebondissent ; un souffle court le long du sol.
+    this.debris(e.x, e.y - 7 - e.z, e.y + 1, cols, e.boss ? 70 : e.elite ? 22 : 12, e.boss ? 200 : 110);
+    this.sparks(e.x, e.y - 7 - e.z, 0, Math.PI, e.boss ? 18 : 6, e.boss ? 240 : 150, '#ffffff');
+    this.wave(e.x, e.y, e.r * 0.6, e.r * (e.boss ? 5 : 2.8), 'rgba(255,255,255,0.75)', e.boss ? 0.5 : 0.24);
+    this.dust(e.x, e.y, e.boss ? 14 : 4);
     this.fx('smoke', e.x, e.y - 7 * e.scale - e.z, { fps: 14, scale: e.boss ? 2.4 : e.scale });
     if (!silent) {
       this.audio.sfx('kill');
@@ -1989,6 +2018,8 @@ export class Game {
             b.hit!.add(e.id);
             const shot = b.kind === 'shot';
             this.damageEnemy(e, b.dmg, { a: Math.atan2(b.vy, b.vx), kb: shot ? 26 : 70, canCrit: true, color: shot ? '#ffe6a0' : b.kind === 'ember' ? '#ffc070' : '#ffffff', quiet: shot });
+            // La balle fait gicler quelques étincelles vers l'arrière.
+            if (shot) this.sparks(b.x, b.y, Math.atan2(b.vy, b.vx) + Math.PI, 1, 3, 120, '#ffe6a0');
             if (shot) this.gunHit(b, e);
             if (--b.pierce < 0) {
               b.life = 0;
@@ -2081,11 +2112,23 @@ export class Game {
     for (const q of this.parts) {
       q.life -= dt;
       q.vy += q.grav * dt;
-      q.vx -= q.vx * Math.min(1, 3 * dt);
-      q.vy -= q.vy * Math.min(1, 3 * dt);
+      const drag = Math.min(1, (q.drag ?? 3) * dt);
+      q.vx -= q.vx * drag;
+      q.vy -= q.vy * drag;
       q.x += q.vx * dt;
       q.y += q.vy * dt;
+      if (q.floor !== undefined && q.y > q.floor && q.vy > 0) {
+        // Rebond : l'éclat perd de l'élan à chaque fois, puis reste au sol.
+        q.y = q.floor;
+        q.vy *= -0.45;
+        q.vx *= 0.6;
+        if (q.vy > -16) {
+          q.vx = q.vy = 0;
+          q.grav = 0;
+        }
+      }
     }
+    this.ambient(dt);
     for (const s of this.slashes) s.t += dt;
     for (const r of this.rings) r.t += dt;
     for (const b of this.bolts) b.t -= dt;
@@ -2134,6 +2177,68 @@ export class Game {
         x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: this.rng.range(0.18, 0.45), max: 0.45,
         color, size: this.rng.chance(0.3) ? 2 : 1, grav: 0, glow: true,
       });
+    }
+  }
+
+  /** Gerbe d'étincelles : de courts traits lumineux projetés dans un cône autour de l'angle `a`. */
+  sparks(x: number, y: number, a: number, spread: number, n: number, speed: number, color: string): void {
+    if (this.parts.length > 700) return;
+    for (let i = 0; i < n; i++) {
+      const d = a + this.rng.range(-spread, spread);
+      const sp = this.rng.range(speed * 0.45, speed);
+      const life = this.rng.range(0.12, 0.3);
+      this.parts.push({ x, y, vx: Math.cos(d) * sp, vy: Math.sin(d) * sp, life, max: life, color, size: 1, grav: 150, glow: true, len: 6, drag: 4.5 });
+    }
+  }
+
+  /** Éclats projetés en l'air, qui retombent et rebondissent sur le sol à la hauteur `floor`. */
+  debris(x: number, y: number, floor: number, colors: string[], n: number, speed: number): void {
+    if (this.parts.length > 700) return;
+    for (let i = 0; i < n; i++) {
+      const a = this.rng.angle();
+      const sp = this.rng.range(speed * 0.25, speed);
+      const life = this.rng.range(0.5, 1);
+      this.parts.push({
+        x: x + this.rng.range(-3, 3), y: y + this.rng.range(-3, 3), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6 - this.rng.range(40, 120),
+        life, max: life, color: this.rng.pick(colors), size: this.rng.chance(0.35) ? 2 : 1, grav: 420, glow: false, floor: floor + this.rng.range(-3, 4), drag: 1.2,
+      });
+    }
+  }
+
+  /** Bouffée de poussière : de petits carrés pâles qui s'élèvent et s'effacent. */
+  dust(x: number, y: number, n: number, dx = 0, dy = 0, color = '#e2d8c6'): void {
+    if (this.parts.length > 700) return;
+    for (let i = 0; i < n; i++) {
+      const life = this.rng.range(0.22, 0.5);
+      this.parts.push({
+        x: x + this.rng.range(-4, 4), y: y - this.rng.range(0, 3), vx: dx + this.rng.range(-16, 16), vy: dy - this.rng.range(4, 20),
+        life, max: life * 2.2, color, size: this.rng.chance(0.4) ? 2 : 1, grav: 10, glow: false, fade: true, drag: 2.4,
+      });
+    }
+  }
+
+  /** Onde couchée sur le sol : ride à la surface de l'eau, souffle d'un impact. */
+  wave(x: number, y: number, r0: number, r1: number, color: string, dur: number): void {
+    this.rings.push({ x, y, r0, r1, t: 0, dur, color, flat: true });
+  }
+
+  /** Vie des bassins : braises qui montent de la lave, éclats du cristal, reflets sur l'eau. */
+  private ambT = 0;
+  private ambient(dt: number): void {
+    this.ambT -= dt;
+    if (this.ambT > 0 || this.parts.length > 500) return;
+    this.ambT = 0.04;
+    const x = this.cam.x + this.rng.range(-0.55, 0.55) * this.r.vw;
+    const y = this.cam.y + this.rng.range(-0.55, 0.55) * this.r.vh;
+    if (this.world.surface(x, y) !== 2) return;
+    const kind = this.world.poolStyle;
+    if (kind === 'embers' || kind === 'rift') {
+      const life = this.rng.range(0.6, 1.3);
+      this.parts.push({ x, y, vx: this.rng.range(-6, 6), vy: -this.rng.range(14, 34), life, max: life, color: kind === 'embers' ? this.rng.pick(['#ff7a2a', '#ffc457', '#ff9a3a']) : this.world.poolGlow, size: 1, grav: -6, glow: true, drag: 0.6 });
+    } else if (this.rng.chance(0.5)) {
+      // Un reflet s'allume un instant.
+      const life = this.rng.range(0.25, 0.5);
+      this.parts.push({ x, y, vx: 0, vy: 0, life, max: life, color: kind === 'crystal' ? this.world.poolGlow : '#e8f6ff', size: 1, grav: 0, glow: kind === 'crystal', fade: true });
     }
   }
 

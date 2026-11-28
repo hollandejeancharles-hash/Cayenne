@@ -6,7 +6,7 @@ import type { Assets } from '../core/assets';
 import { ctxOf, hexToRgb, hueShift, makeCanvas, type Sprite } from '../core/pixel';
 import { fbm2, hash2, TAU, valueNoise } from '../core/rng';
 import type { Art } from './art';
-import { Terrain, type Ground, type Look } from './terrain';
+import { Terrain, type Look } from './terrain';
 
 type Tri = [string, string, string];
 export type MoteKind = 'firefly' | 'petal' | 'leaf' | 'ember' | 'dust' | 'snow' | 'rain';
@@ -251,6 +251,8 @@ interface Chunk {
   canvas: HTMLCanvasElement;
   /** Calque lumineux du sol (veines de braise, de cristal…), ou rien. */
   glow: HTMLCanvasElement | null;
+  /** Matière de chaque pixel : 0 terre, 1 chemin, 2 bassin. */
+  mat: Uint8Array;
   decor: Decor[];
 }
 
@@ -572,7 +574,7 @@ export class World {
         } else push(this.make(name, x, y, flip));
       }
     }
-    return { canvas, glow: ground.glow, decor };
+    return { canvas, glow: ground.glow, mat: ground.mat, decor };
   }
 
   /** Dessine le sol couvrant le rectangle monde donné. */
@@ -584,6 +586,23 @@ export class World {
     for (let cy = cy0; cy <= cy1; cy++) {
       for (let cx = cx0; cx <= cx1; cx++) g.drawImage(this.chunk(cx, cy).canvas, cx * CHUNK, cy * CHUNK);
     }
+  }
+
+  /** Nature des bassins du biome (eau, glace, braises…) et couleur de leurs lueurs. */
+  get poolStyle(): string {
+    return (LOOKS[this.biome.id] ?? LOOKS.forest).pool;
+  }
+
+  get poolGlow(): string {
+    return this.poolStyle === 'crystal' ? this.biome.crystal[1] : this.biome.glow;
+  }
+
+  /** Matière sous le point donné : 0 terre, 1 chemin, 2 bassin (0 hors des chunks déjà fabriqués). */
+  surface(x: number, y: number): number {
+    const cx = Math.floor(x / CHUNK);
+    const cy = Math.floor(y / CHUNK);
+    const c = this.chunks.get(cx + ',' + cy);
+    return c ? c.mat[(Math.floor(y) - cy * CHUNK) * CHUNK + Math.floor(x) - cx * CHUNK] : 0;
   }
 
   /** Dessine le calque lumineux du sol (à additionner à la scène). */

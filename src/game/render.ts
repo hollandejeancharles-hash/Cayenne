@@ -136,23 +136,52 @@ export function renderGame(g: Game): void {
     } else drawFire(g, h.x, h.y, h.r, Math.min(1, (h.warn + h.linger - h.t) / 0.3));
   }
 
+  // Ondes couchées sur le sol : rides sur l'eau, souffle d'un impact.
+  for (const ri of g.rings) {
+    if (!ri.flat) continue;
+    const k = ri.t / ri.dur;
+    const rad = ri.r0 + (ri.r1 - ri.r0) * (1 - (1 - k) * (1 - k));
+    s.globalAlpha = (1 - k) * 0.9;
+    s.strokeStyle = ri.color;
+    s.lineWidth = 1;
+    s.beginPath();
+    s.ellipse(Math.round(ri.x), Math.round(ri.y), rad, rad * 0.46, 0, 0, TAU);
+    s.stroke();
+    s.globalAlpha = 1;
+  }
+
+  // Portails : le sol s'ouvre en tourbillon, des filaments s'en élèvent.
   for (const q of g.portals) {
     const k = q.t / q.dur;
     const col = q.boss ? '#ff3b5c' : '#c06bff';
-    const rx = q.r * (0.5 + 0.5 * Math.min(1, k * 2));
-    s.strokeStyle = col;
-    s.lineWidth = 1;
-    s.globalAlpha = 0.9;
+    const rx = q.r * (0.35 + 0.65 * Math.min(1, k * 2.2));
+    const ry = rx * 0.5;
+    const x = Math.round(q.x);
+    const y = Math.round(q.y);
+    s.fillStyle = 'rgba(12,4,24,0.6)';
     s.beginPath();
-    s.ellipse(Math.round(q.x), Math.round(q.y), rx, rx * 0.5, 0, 0, TAU);
-    s.stroke();
-    s.globalAlpha = 1;
-    s.fillStyle = '#ffffff';
-    for (let i = 0; i < 4; i++) {
-      const a = g.clock * 5 + (i / 4) * TAU;
-      s.fillRect(Math.round(q.x + Math.cos(a) * rx), Math.round(q.y + Math.sin(a) * rx * 0.5), 1, 1);
-      s.fillRect(Math.round(q.x + Math.cos(a * 1.7) * rx * 0.7), Math.round(q.y - ((k * 30 + i * 6) % 18)), 1, 2);
+    s.ellipse(x, y, rx, ry, 0, 0, TAU);
+    s.fill();
+    // Deux anneaux en pointillés tournent en sens contraires.
+    s.lineWidth = 1;
+    for (const [scale, dir, n] of [[1, 1, 7], [0.62, -1, 5]] as const) {
+      s.strokeStyle = scale === 1 ? col : '#ffffff';
+      s.globalAlpha = scale === 1 ? 0.95 : 0.7;
+      for (let i = 0; i < n; i++) {
+        const a = dir * g.clock * 4.5 + (i / n) * TAU;
+        s.beginPath();
+        s.ellipse(x, y, rx * scale, ry * scale, 0, a, a + (TAU / n) * 0.55);
+        s.stroke();
+      }
     }
+    for (let i = 0; i < 7; i++) {
+      const ph = (g.clock * 1.5 + i / 7 + q.x * 0.13) % 1;
+      const a = i * 2.4 + q.x;
+      s.globalAlpha = 1 - ph;
+      s.fillStyle = i & 1 ? '#ffffff' : col;
+      s.fillRect(Math.round(x + Math.cos(a) * rx * 0.8), Math.round(y + Math.sin(a) * ry * 0.8 - ph * (8 + 16 * k)), 1, 2 + (i & 1));
+    }
+    s.globalAlpha = 1;
     r.glow(q.x, q.y - 6, q.r * 2.6, col, 0.25 + 0.6 * k);
     r.light(q.x, q.y - 4, q.r * 4, col, 0.5 * k);
   }
@@ -383,11 +412,33 @@ export function renderGame(g: Game): void {
   }
 
   for (const q of g.parts) {
-    const sz = q.life < q.max * 0.3 ? 1 : q.size;
+    const k = q.life / q.max;
     const x = Math.round(q.x);
     const y = Math.round(q.y);
+    if (q.len) {
+      // Étincelle : un trait couché sur sa vitesse, qui raccourcit en s'éteignant.
+      const sp = Math.hypot(q.vx, q.vy);
+      const len = Math.min(q.len, sp * 0.04) * (0.35 + 0.65 * k);
+      if (len < 1.2 || sp < 1) {
+        s.fillStyle = q.color;
+        s.fillRect(x, y, 1, 1);
+      } else {
+        const ex = q.x - (q.vx / sp) * len;
+        const ey = q.y - (q.vy / sp) * len;
+        pxLine(s, q.x, q.y, ex, ey, q.color);
+        if (q.glow) pxLine(gl, q.x, q.y, ex, ey, q.color);
+      }
+      if (q.glow) {
+        gl.fillStyle = q.color;
+        gl.fillRect(x - 1, y - 1, 3, 3);
+      }
+      continue;
+    }
+    const sz = q.life < q.max * 0.3 && !q.fade ? 1 : q.size;
+    if (q.fade) s.globalAlpha = Math.min(1, k * 1.4);
     s.fillStyle = q.color;
     s.fillRect(x, y, sz, sz);
+    if (q.fade) s.globalAlpha = 1;
     if (q.glow) {
       gl.fillStyle = q.color;
       gl.fillRect(x - 1, y - 1, sz + 2, sz + 2);
@@ -417,6 +468,7 @@ export function renderGame(g: Game): void {
   }
 
   for (const ri of g.rings) {
+    if (ri.flat) continue;
     const k = ri.t / ri.dur;
     const rad = ri.r0 + (ri.r1 - ri.r0) * (1 - (1 - k) * (1 - k));
     for (const [ctx, w] of [[s, 1 + (1 - k) * 1.5], [gl, 3]] as const) {
@@ -785,38 +837,49 @@ function drawSlash(g: Game, sl: Slash): void {
   const cx = sl.follow ? p.x : sl.x;
   const cy = sl.follow ? p.y - 7 : sl.y;
   const k = sl.t / sl.dur;
-  const sweep = Math.min(1, k * 1.7);
+  // La lame balaie l'arc ; le coup porté, la traînée se résorbe de la queue vers la pointe.
+  const head = Math.min(1, k * 1.9);
+  const tail = k < 0.38 ? 0 : ((k - 0.38) / 0.62) * head * 0.96;
+  const fade = k < 0.8 ? 1 : 1 - (k - 0.8) / 0.2;
   const a0 = sl.a - sl.dir * sl.half;
-  const a1 = a0 + sl.dir * 2 * sl.half * sweep;
-  const fade = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55;
+  const span = sl.dir * 2 * sl.half;
   const R = sl.r;
-  const N = 12;
-  const path = (ctx: CanvasRenderingContext2D, inner: number, outer = 1) => {
+  const N = 14;
+  // Croissant effilé à la queue, épais au dernier tiers, pointu en tête.
+  const crescent = (ctx: CanvasRenderingContext2D, thick: number, out: number): void => {
     ctx.beginPath();
     for (let i = 0; i <= N; i++) {
-      const a = a0 + ((a1 - a0) * i) / N;
-      ctx.lineTo(cx + Math.cos(a) * R * outer, cy + Math.sin(a) * R * outer);
+      const a = a0 + span * (tail + ((head - tail) * i) / N);
+      ctx.lineTo(cx + Math.cos(a) * R * out, cy + Math.sin(a) * R * out);
     }
     for (let i = N; i >= 0; i--) {
-      const u = i / N;
-      const a = a0 + (a1 - a0) * u;
-      const rr = R * outer * (1 - inner * u);
+      const v = i / N;
+      const a = a0 + span * (tail + (head - tail) * v);
+      const rr = R * out * (1 - thick * Math.sin(Math.PI * Math.pow(v, 1.7)));
       ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
     }
     ctx.closePath();
     ctx.fill();
   };
   const s = r.s;
-  s.globalAlpha = fade;
-  s.fillStyle = sl.color;
-  path(s, 0.45);
-  s.fillStyle = '#ffffff';
-  path(s, 0.2, 0.97);
-  s.globalAlpha = 1;
   const gl = r.g;
+  // Halo, corps coloré, cœur blanc : trois croissants emboîtés.
+  s.globalAlpha = 0.34 * fade;
+  s.fillStyle = sl.color;
+  crescent(s, 0.66, 1.05);
+  s.globalAlpha = fade;
+  crescent(s, 0.46, 1);
+  s.fillStyle = '#ffffff';
+  crescent(s, 0.2, 0.975);
+  s.globalAlpha = 1;
   gl.globalAlpha = fade;
   gl.fillStyle = sl.color;
-  path(gl, 0.55);
+  crescent(gl, 0.58, 1.03);
   gl.globalAlpha = 1;
+  // Éclat à la pointe de la lame tant qu'elle avance.
+  if (k < 0.55) {
+    const a = a0 + span * head;
+    r.glow(cx + Math.cos(a) * R * 0.96, cy + Math.sin(a) * R * 0.96, 7, '#ffffff', 0.9);
+  }
   r.light(cx + Math.cos(sl.a) * R * 0.6, cy + Math.sin(sl.a) * R * 0.6, R * 2.4, sl.color, 0.5 * fade);
 }

@@ -50,6 +50,8 @@ export interface Ground {
   /** Côté et marge des deux tableaux ci-dessus. */
   n: number;
   m: number;
+  /** Matière de chaque pixel du chunk : 0 terre, 1 chemin, 2 bassin. */
+  mat: Uint8Array;
 }
 
 type RGB = number[];
@@ -166,17 +168,21 @@ export class Terrain {
         const w10 = tx * (1 - ty);
         const w01 = (1 - tx) * ty;
         const w11 = tx * ty;
-        const lerp = (g: Float32Array): number => g[k] * w00 + g[k + 1] * w10 + g[k + gn] * w01 + g[k + gn + 1] * w11;
-        // Pente : différences centrées sur la grille, interpolées elles aussi.
-        const slope = (g: Float32Array, a: number): number =>
-          ((g[k + a] - g[k - a]) * w00 + (g[k + 1 + a] - g[k + 1 - a]) * w10 + (g[k + gn + a] - g[k + gn - a]) * w01 + (g[k + gn + 1 + a] - g[k + gn + 1 - a]) * w11) / (2 * STEP);
+        const k1 = k + 1;
+        const k2 = k + gn;
+        const k3 = k2 + 1;
         const wx = x0 + px;
         const jit = valueNoise(wx / 6, wy / 6, seed + 5) - 0.5;
-        const hw = 6 + 5 * lerp(gridW);
-        const p = lerp(gridP);
-        let a = hw - Math.abs(p - 0.5) / Math.max(0.0017, Math.hypot(slope(gridP, 1), slope(gridP, gn))) + jit * 2.6;
-        const q = lerp(gridQ);
-        let b = (q - look.wet) / Math.max(0.002, Math.hypot(slope(gridQ, 1), slope(gridQ, gn))) + jit * 3.4;
+        const hw = 6 + 5 * (gridW[k] * w00 + gridW[k1] * w10 + gridW[k2] * w01 + gridW[k3] * w11);
+        // Valeur et pente de chaque bruit lent : différences centrées sur la grille, interpolées.
+        const p = gridP[k] * w00 + gridP[k1] * w10 + gridP[k2] * w01 + gridP[k3] * w11;
+        const px1 = (gridP[k + 1] - gridP[k - 1]) * w00 + (gridP[k1 + 1] - gridP[k1 - 1]) * w10 + (gridP[k2 + 1] - gridP[k2 - 1]) * w01 + (gridP[k3 + 1] - gridP[k3 - 1]) * w11;
+        const py1 = (gridP[k + gn] - gridP[k - gn]) * w00 + (gridP[k1 + gn] - gridP[k1 - gn]) * w10 + (gridP[k2 + gn] - gridP[k2 - gn]) * w01 + (gridP[k3 + gn] - gridP[k3 - gn]) * w11;
+        let a = hw - Math.abs(p - 0.5) / Math.max(0.0017, Math.hypot(px1, py1) / (2 * STEP)) + jit * 2.6;
+        const q = gridQ[k] * w00 + gridQ[k1] * w10 + gridQ[k2] * w01 + gridQ[k3] * w11;
+        const qx1 = (gridQ[k + 1] - gridQ[k - 1]) * w00 + (gridQ[k1 + 1] - gridQ[k1 - 1]) * w10 + (gridQ[k2 + 1] - gridQ[k2 - 1]) * w01 + (gridQ[k3 + 1] - gridQ[k3 - 1]) * w11;
+        const qy1 = (gridQ[k + gn] - gridQ[k - gn]) * w00 + (gridQ[k1 + gn] - gridQ[k1 - gn]) * w10 + (gridQ[k2 + gn] - gridQ[k2 - gn]) * w01 + (gridQ[k3 + gn] - gridQ[k3 - gn]) * w11;
+        let b = (q - look.wet) / Math.max(0.002, Math.hypot(qx1, qy1) / (2 * STEP)) + jit * 3.4;
         // Lieux remarquables : une placette irrégulière, et pas d'eau à leurs pieds.
         for (const s of all) {
           const d = Math.hypot(wx - s.x, (wy - s.y) * 1.25);
@@ -187,7 +193,7 @@ export class Terrain {
         const o = py * n + px;
         dPath[o] = a;
         dPool[o] = b;
-        tone[o] = lerp(gridT);
+        tone[o] = gridT[k] * w00 + gridT[k1] * w10 + gridT[k2] * w01 + gridT[k3] * w11;
         width[o] = hw;
       }
     }
@@ -206,6 +212,7 @@ export class Terrain {
       glowImg = ctxOf(glowC).createImageData(size, size);
     }
     const inPool = (o: number): boolean => dPool[o] > 0 && dPath[o] <= 0;
+    const mat = new Uint8Array(size * size);
     let any = false;
     let i = 0;
     for (let py = 0; py < size; py++) {
@@ -215,9 +222,12 @@ export class Terrain {
         const o = (py + M) * n + px + M;
         let c: RGB | null = null;
         this.em = null;
-        if (dPath[o] > 0) c = this.shadePath(wx, wy, dPath[o], width[o]);
-        else if (dPool[o] > 0) {
+        if (dPath[o] > 0) {
+          mat[i >> 2] = 1;
+          c = this.shadePath(wx, wy, dPath[o], width[o]);
+        } else if (dPool[o] > 0) {
           const d = dPool[o];
+          mat[i >> 2] = 2;
           if (flush) c = this.shadePool(wx, wy, d, tone[o]);
           // Bassin en creux : la berge du haut se voit de face, celle du bas porte un liseré.
           else if (!inPool(o - n)) c = this.E;
@@ -248,7 +258,7 @@ export class Terrain {
     }
     g.putImageData(img, 0, 0);
     if (glowC && glowImg && any) ctxOf(glowC).putImageData(glowImg, 0, 0);
-    return { canvas, glow: any ? glowC : null, path: dPath, pool: dPool, n, m: M };
+    return { canvas, glow: any ? glowC : null, path: dPath, pool: dPool, n, m: M, mat };
   }
 
   /** Terre du biome : de grandes plages de trois ou quatre tons, puis sa texture propre. */
@@ -444,8 +454,3 @@ export class Terrain {
 const LILY: RGB = [47, 106, 58];
 const LILY_HI: RGB = [112, 178, 96];
 const EMBER_HOT: RGB = [255, 210, 122];
-
-/** Dessine le calque lumineux tel quel (le rendu l'additionne à la scène). */
-export function drawGroundGlow(g: CanvasRenderingContext2D, ground: Ground, x: number, y: number): void {
-  if (ground.glow) g.drawImage(ground.glow, x, y);
-}

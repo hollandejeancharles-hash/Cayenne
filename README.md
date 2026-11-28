@@ -117,6 +117,15 @@ npm run typecheck
   avec sa météo, sa musique et son bestiaire, puis des échos recolorés à l'infini.
 - **38 espèces d'ennemis** pilotées par 19 comportements (bondisseur, nuée, piqué, chargeur,
   tireur d'élite, mortier, fouisseur, soigneur, invocateur…) et **9 gardiens** animés.
+- **Cartes procédurales** (`src/game/terrain.ts`) : des chemins sinueux bordés de lanternes
+  relient des placettes ; chaque biome a ses bassins, creusés dans le sol (eau à nénuphars,
+  glace à reflets, braises et failles aux veines lumineuses, cristal, cour dallée) et sa terre
+  (herbe, cailloux, terre craquelée, dalles de roche, congères) ; la végétation se serre en
+  fourrés et s'ouvre en clairières. Le sol réagit : rides sous les pas dans l'eau, étincelles
+  sur la braise, braises qui montent de la lave.
+- **Effets** : arc d'épée en couches dont la traînée se résorbe vers la pointe, étincelles en
+  traits dans le sens du coup, ennemis qui volent en éclats rebondissants, douilles qui
+  roulent, souffle au sol, traits de vitesse et poussière en ruée, portails en tourbillon.
 - **Vagues qui évoluent** : chaque vague dévoile une espèce du biome et ajoute une mutation
   cumulative (Carapace, Vélocité, Frénésie, Champions…).
 - **33 cartes d'épices** en quatre raretés.
@@ -130,7 +139,8 @@ src/core/      moteur : aléatoire et bruit, outils pixel art, chargement des pl
                rendu, entrées, audio
 src/game/      hero.ts (Cayenne : sprites du corps, épée, pistolets), portrait.ts (ses portraits),
                story.ts (prologue, générique, dialogues), enemies.ts (bestiaire et comportements), bosses.ts (gardiens),
-               world.ts (biomes, chunks, lieux remarquables), director.ts (vagues,
+               world.ts (biomes, chunks, lieux remarquables), terrain.ts (sol : chemins,
+               bassins, textures), director.ts (vagues,
                mutations), upgrades.ts (cartes), game.ts (combat et cinématiques),
                render.ts (dessin d'une image), art.ts (icônes et décors lumineux)
 src/ui/        HUD, bannières, cartes, écrans
