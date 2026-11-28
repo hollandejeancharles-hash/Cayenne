@@ -347,33 +347,78 @@ def hide_fists(base, every=False):
     return base.copy(a)
 
 
-def fix_back_scarf(base, torso):
-    """De dos, le dessin montrait quatre pans d'écharpe : deux qui pendent dans le dos et deux
-    « ailes » qui dépassaient de chaque côté. On retire les ailes : restent le tour de cou, le nœud
-    et les deux pans. `torso` : bords du tronc ; rien n'est coupé en deçà."""
+def spread(mask, n, within=None):
+    """Étend `mask` de `n` pixels (4 voisins), sans sortir de `within`."""
+    out = mask.copy()
+    for _ in range(n):
+        g = out.copy()
+        g[1:] |= out[:-1]
+        g[:-1] |= out[1:]
+        g[:, 1:] |= out[:, :-1]
+        g[:, :-1] |= out[:, 1:]
+        out = g if within is None else g & within
+    return out
+
+
+def fix_back_scarf(base, torso, drop=2.6, top=1.0):
+    """De dos, le dessin nouait l'écharpe au milieu du dos : un grand X, deux pans vers les épaules
+    et deux vers les hanches. On la remet dans le même sens que de face : un tour de cou sous la
+    chevelure, et les deux pans qui partent de chaque côté. Le nœud et les pans qui pendaient sont
+    effacés (le manteau reprend sa place) ; les étuis et l'épée au fourreau sont préservés.
+    `drop`, `top` : bas et haut du tour de cou, en pixels du jeu sous la chevelure."""
     a, lp = base.a.copy(), base.lp
     H, W = a.shape[:2]
     ys, xs = np.mgrid[0:H, 0:W]
     hb = base.hair_bottom
-    left, right = base.cx + torso[0] - 0.6 * lp, base.cx + torso[1] + 0.6 * lp
-    side = (xs < left) | (xs > right)
-    rows = (ys > hb - 8 * lp) & (ys < hb + 5 * lp)
-    red = side & rows & is_red(a)
-    if not red.any():
+    opaque = a[..., 3] > 128
+    r, g, b = rgb(a)
+    mx = np.maximum(np.maximum(r, g), b)
+    # Le tissu de l'écharpe (rouge franc) et son cerne (bordeaux sombre) ; ni l'or ni le cuir.
+    cloth = opaque & (r > g + 40) & (b >= g - 6) & (r > 96)
+    hem = opaque & ~cloth & (r > g + 12) & (r > b + 5) & (mx < 100) & (mx >= 52)
+    ink = opaque & (mx < 52)
+    back = (xs > base.cx + torso[0] - 0.5 * lp) & (xs < base.cx + torso[1] + 0.5 * lp)
+    rows = (ys >= hb + drop * lp) & (ys < hb + 12.5 * lp)
+
+    # Le fourreau : son corps brun donne l'axe, que les ors (pommeau, bouterolle) prolongent.
+    keep = np.zeros((H, W), bool)
+    gold = opaque & (r > 150) & (g > 105) & (b < 120)
+    wood = opaque & back & (ys > hb - 3 * lp) & (ys < hb + 12 * lp) & ~cloth & ~hem & ~ink & ~is_hair(a) & ~is_skin(a) & ~gold & (r - b > 6)
+    bars = blobs(wood, int(6 * lp * lp))
+    if bars:
+        py, px = np.where(bars[0][7])
+        pts = np.stack([px, py], 1).astype(float)
+        mid = pts.mean(0)
+        axis = np.linalg.svd(pts - mid, full_matrices=False)[2][0]
+        along = (pts - mid) @ axis
+        wide = np.percentile(np.abs((pts - mid) @ np.array([-axis[1], axis[0]])), 98)
+        u = (xs - mid[0]) * axis[0] + (ys - mid[1]) * axis[1]
+        v = np.abs(-(xs - mid[0]) * axis[1] + (ys - mid[1]) * axis[0])
+        if wide < 2.4 * lp and along.max() - along.min() > 5 * lp:  # une barre longue et étroite
+            tips = u[gold & (v < wide + 1.0 * lp) & (ys > hb - 3 * lp)]
+            lo = min(along.min(), tips.min()) if len(tips) else along.min()
+            hi = max(along.max(), tips.max()) if len(tips) else along.max()
+            keep = (u > lo - 1.3 * lp) & (u < hi + 1.3 * lp) & (v < wide + 1.3 * lp)
+
+    low = cloth & back & rows & ~keep
+    if not low.any():
         return base
-    zone = side & rows & (is_red(a) | is_dark(a)) & ~is_hair(a)
-    grow = red.copy()
-    for _ in range(int(1.5 * lp)):
-        g = grow.copy()
-        g[1:] |= grow[:-1]
-        g[:-1] |= grow[1:]
-        g[:, 1:] |= grow[:, :-1]
-        g[:, :-1] |= grow[:, 1:]
-        grow = g & zone
-    a[grow] = 0
-    # Le bord de l'écharpe est refermé là où l'aile a été coupée.
-    inner = ((xs >= left) & (xs < left + 1.0 * lp)) | ((xs <= right) & (xs > right - 1.0 * lp))
-    a[inner & rows & is_red(a) & grow.any(1)[:, None]] = (*OUTLINE, 255)
+    plain = opaque & back & rows & ~cloth & ~hem & ~ink & ~keep & ~gold & (r - b <= 6)
+    coat = np.median(a[plain][:, :3], axis=0).astype(np.uint8) if plain.any() else np.array(SLEEVE, np.uint8)
+    tone = np.median(a[cloth][:, :3], axis=0).astype(np.uint8)
+    # Le rouge sous le tour de cou et son cerne redeviennent du manteau ; le contour du corps reste.
+    rim = spread(~opaque, int(1.0 * lp))
+    zone = back & (ys >= hb + (drop - 0.2) * lp) & (cloth | hem | ink) & ~keep & ~rim
+    gone = spread(low, int(1.5 * lp), zone)
+    a[gone, :3] = coat
+
+    # Tour de cou : une bande rouge qui relie les deux pans, sous le bord de la chevelure.
+    y0, y1 = int(hb + top * lp), int(hb + drop * lp)
+    cols = np.where((cloth & back)[y0:y1].any(0))[0]
+    if len(cols):
+        span = (xs >= cols.min()) & (xs <= cols.max()) & opaque & ~keep
+        a[span & (ys >= y0) & (ys < y1) & ~is_hair(a), :3] = tone
+        a[span & (ys >= y1) & (ys < y1 + int(0.9 * lp)) & ~rim, :3] = OUTLINE
     return base.copy(a)
 
 
