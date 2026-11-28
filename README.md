@@ -246,16 +246,29 @@ dans `scripts/hero-sprites.py`, son icône dans `src/game/art.ts` ; sa carte se 
 
 ## Musique
 
-Le thème de l'écran titre, « Quest for the Crystal Peak », est de Mothzr ; il accompagne aussi le
-prologue. La bande originale reste sobre : une seule **musique d'ambiance** pour toutes les terres
-(`src/assets/music/ambiance.ogg`) et, si elle existe, une musique de **gardien** (`gardien.ogg`).
-Tant qu'elles manquent, le jeu joue celles du pack Ninja Adventure (`src/core/audio.ts`,
-`trackFor`). Une terre peut recevoir plus tard son propre morceau (`foret.ogg`, `marais.ogg`…), qui
-passe alors avant l'ambiance ; de même `epices.ogg` (choix des épices), `defaite.ogg` (écran de
-défaite) et `echo.ogg` (interlude). Prompts Suno : [`docs/bande-originale.md`](docs/bande-originale.md).
+| Piste | Moment | Auteur |
+| ----- | ------ | ------ |
+| `title` — « Quest for the Crystal Peak » | écran titre (et l'interlude de l'Écho) | Mothzr |
+| `prologue` | prologue et générique | Mothzr |
+| `ambiance` | les huit terres, toutes les vagues | `scripts/music.py` |
+| `gardien` | combats de gardiens | `scripts/music.py` |
+| `epices` | choix des épices | `scripts/music.py` |
+| `defaite` | écran de défaite | `scripts/music.py` |
 
-Les fichiers sont en Ogg Vorbis (`ffmpeg -i piste.wav -c:a libvorbis -q:a 5 piste.ogg`) ; ils
-tournent en boucle.
+`scripts/music.py` compose et synthétise ses morceaux sans échantillon : koto par synthèse
+modale, shakuhachi soufflé, taiko, ondes de console à bande limitée, nappes, cloches FM, chœur à
+formants, réverbération par convolution. Tout est en mi mineur, comme les deux thèmes de Mothzr,
+autour d'un même motif ; chaque morceau est une boucle sans couture, puis égalisé vers le spectre
+moyen des thèmes de Mothzr pour en prendre la couleur.
+
+```bash
+python3 -I scripts/music.py              # les quatre morceaux → src/assets/music/*.ogg
+python3 -I scripts/music.py gardien      # un seul
+```
+
+Une terre peut recevoir plus tard son propre morceau (`foret.ogg`, `marais.ogg`…), qui passe
+alors avant l'ambiance (`src/core/audio.ts`, `trackFor`). Fichiers en Ogg Vorbis
+(`ffmpeg -i piste.wav -c:a libvorbis -q:a 5 piste.ogg`), joués en boucle.
 
 ## Assets et licences
 

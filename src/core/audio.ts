@@ -22,20 +22,17 @@ const SAMPLES: Partial<Record<Sfx, [string[], number]>> = {
   coin: [['coin'], 0.45], break: [['hit7'], 0.45], chest: [['gold'], 0.6], cut: [['impact'], 0.25],
 };
 
-/** Bande originale, sobre : le thème de l'écran titre, une seule musique d'ambiance pour toutes
- * les terres (« ambiance »), et, si elle existe, une musique de gardien. Une terre peut quand même
- * recevoir son propre morceau plus tard (« foret.ogg »…) : il passe alors avant l'ambiance.
- * Tant que l'ambiance manque, chaque terre garde la musique du pack Ninja Adventure. */
+/** Bande originale : le thème de l'écran titre et le prologue de Mothzr ; l'ambiance des terres,
+ * le gardien, le choix des épices et la défaite composés par scripts/music.py. Une terre peut
+ * recevoir plus tard son propre morceau (« foret.ogg »…) : il passe alors avant l'ambiance.
+ * L'interlude de l'Écho reprend le thème titre. */
 const LANDS = new Set(['foret', 'marais', 'ruines', 'jardin', 'cendre', 'cristal', 'neige', 'neant']);
-const FALLBACK: Record<string, string> = {
-  foret: 'fight', marais: 'cave', ruines: 'ruins', jardin: 'temple', cendre: 'castle', cristal: 'cave', neige: 'temple', neant: 'castle',
-  gardien: 'boss', prologue: 'title', echo: 'title',
-};
+const FALLBACK: Record<string, string> = { echo: 'title', prologue: 'title' };
 
-/** La piste demandée si le jeu l'a, sinon celle qui la remplace en attendant. */
+/** La piste demandée si le jeu l'a, sinon celle qui la remplace. */
 export function trackFor(name: string): string {
   if (MUSIC_URLS[name]) return name;
-  if (LANDS.has(name) && MUSIC_URLS.ambiance) return 'ambiance';
+  if (LANDS.has(name)) return 'ambiance';
   return FALLBACK[name] ?? name;
 }
 

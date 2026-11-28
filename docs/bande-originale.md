@@ -1,71 +1,52 @@
-# Bande originale de Cayenne — prompts Suno
+# Bande originale de Cayenne
 
-Choix retenu : une bande originale sobre. Le thème de l'écran titre, **« Quest for the Crystal
-Peak »** (Mothzr), est en place (2 min 18, autour de 128 BPM, probablement en mi mineur, son
-brillant — estimations automatiques). Il reste :
+| Piste | Moment | Auteur | Tempo, durée |
+| ----- | ------ | ------ | ------------ |
+| `title` — « Quest for the Crystal Peak » | écran titre, interlude de l'Écho | Mothzr | ~128 BPM, 2 min 18 |
+| `prologue` | toute la cinématique d'ouverture | Mothzr | ~153 BPM, 2 min 58 |
+| `ambiance` — Brume et braises | les huit terres, toutes les vagues | `scripts/music.py` | 96 BPM, 2 min 40 en boucle |
+| `gardien` | combats de gardiens | `scripts/music.py` | 150 BPM, 1 min 42 en boucle |
+| `epices` | choix des épices entre deux vagues | `scripts/music.py` | 84 BPM, 1 min 09 en boucle |
+| `defaite` — Braises éteintes | écran de défaite | `scripts/music.py` | 60 BPM, 40 s en boucle |
 
-| Fichier | Rôle | Priorité |
-| ------- | ---- | -------- |
-| `ambiance.ogg` | toutes les terres, toutes les vagues | indispensable |
-| `gardien.ogg` | combats de gardiens (sinon : musique de boss du pack) | recommandée |
+Les deux thèmes de Mothzr sont en mi mineur ; les quatre autres morceaux aussi, et partagent un
+même motif de deux mesures (« le motif de Cayenne » : si, ré, mi, ré, si, la, sol, la, si), joué au
+koto, au shakuhachi ou en onde carrée selon le morceau.
 
-Les fichiers se déposent dans `src/assets/music/` (en `.ogg`, ou en `.wav` à convertir) ; le jeu
-les utilise aussitôt. Ils tournent en boucle : une fin en fondu se corrige à l'intégration.
+## Ce que fait `scripts/music.py`
 
-Dans Suno : mode instrumental activé, le bloc **Style** dans le champ de style, la **Structure**
-dans le champ des paroles. Si Suno le propose, exclure : `vocals, singing, lyrics, EDM drop,
-dubstep, trap`. Pour garder le son du thème titre, ajouter au début du style les étiquettes qui
-avaient servi pour lui. Viser 3 à 4 minutes (fonction « Extend » au besoin), sans conclusion.
+- **Instruments**, tous synthétisés : koto (synthèse modale d'une corde pincée), shakuhachi
+  (attaque soufflée qui monte vers la note, vibrato tardif, souffle), taiko et « ka » (bord du
+  tambour), grosse caisse, charleston de console, shaker, basse triangle, ondes carrées à bande
+  limitée (arpèges et mélodies 16 bits), nappes désaccordées, cloches FM, chœur à formants, coups
+  d'orchestre, vent.
+- **Écriture** : les lignes de basse avancent par degrés dans la gamme de chaque accord (mi
+  mineur naturel, phrygien pour les passages tendus, mineur harmonique sur si majeur) ; un peu
+  d'humanité dans le placement et l'intensité des notes.
+- **Boucles sans couture** : la piste est un tampon circulaire, les notes et la réverbération qui
+  débordent de la fin retombent sur le début.
+- **Couleur** : chaque morceau est égalisé vers le spectre moyen des deux thèmes de Mothzr, puis
+  amené à son niveau (l'ambiance et les épices un peu en retrait, pour laisser la place aux
+  bruitages) et limité en douceur.
 
-## `ambiance` — Musique d'ambiance
+## Structure des morceaux
 
-On l'entend pendant des dizaines de minutes : peu de mélodie, une pulsation régulière, des
-couleurs qui évoluent lentement, une tension discrète. Elle doit aller de la forêt au néant.
+**Ambiance** : introduction (nappes, cloches, battement de taiko) ; la pulsation s'installe
+(basse, grosse caisse, arpèges discrets) et le koto pose le motif ; le shakuhachi répond ; une
+montée de tension en mode phrygien (charleston en doubles-croches, taiko plus serré) ; une
+respiration où le koto égrène l'accord ; retour de la pulsation, seconde tension où une onde
+carrée reprend le motif ; la fin rejoint l'introduction.
 
-Style (version conseillée, posée) :
-```
-Instrumental atmospheric background music for a roguelite video game, 16-bit JRPG chiptune blended with traditional Japanese instruments, E minor, 100 BPM, steady low taiko pulse and soft muted kick, slow evolving warm pads, sparse koto and shakuhachi phrases, gentle arpeggiated chip synths, subtle tension, mysterious and adventurous, minimal melody so it never gets tiring, same sound palette as the main theme Quest for the Crystal Peak, long evolving piece, seamless loop, no fade-out, no ending, no vocals
-```
+**Gardien** : alarme (roulement de taiko, coups d'orchestre mi–fa) ; trois phases comme au
+combat — pulsation et basse en doubles-croches avec le motif au premier plan ; chœur, flûte et
+seconde voix ; un ton plus haut, coups d'orchestre et arpèges rapides — puis une respiration à
+demi-temps avant la relance.
 
-Style (variante plus rythmée, si la première paraît trop calme en combat) :
-```
-Instrumental atmospheric combat background music for a roguelite video game, 16-bit JRPG chiptune blended with traditional Japanese instruments, E minor, 112 BPM, driving but understated groove, deep pulsing bass, tight taiko and hand percussion, shimmering chip arpeggios, distant koto and shinobue motifs, dark evolving pads, focused tension, minimal melody, same sound palette as the main theme Quest for the Crystal Peak, long evolving piece, seamless loop, no fade-out, no ending, no vocals
-```
+**Épices** : sol majeur balancé, koto en arpèges, piano de console sur les contretemps, shaker, la
+flûte chante le motif.
 
-Structure :
-```
-[Instrumental]
-[Intro: soft pads]
-[Ambient pulse]
-[Variation: sparse koto]
-[Build: subtle tension]
-[Breakdown: pads and bells]
-[Ambient pulse]
-[Loop]
-```
+**Défaite** : la nappe s'assombrit, le koto rejoue lentement le motif puis la cadence, deux
+cloches ; la dernière note rejoint le début.
 
-## `gardien` — Combat de gardien (recommandée)
-
-Le contraste avec l'ambiance fait monter l'enjeu ; elle s'intensifie comme les trois phases.
-
-Style :
-```
-Instrumental 16-bit JRPG boss battle theme, same sound palette as the ambient track and the main theme Quest for the Crystal Peak, E minor, 150 BPM, epic and furious, thundering taiko, fast shamisen and square-wave lead, orchestral hits, driving bass, quotes the main title melody, builds into a more intense final phase, seamless loop, no fade-out, no vocals
-```
-
-Structure :
-```
-[Instrumental]
-[Intro: warning]
-[Phase I]
-[Phase II: more intense]
-[Phase III: furious climax]
-[Loop]
-```
-
-## Plus tard, si l'envie vient
-
-Le jeu sait aussi jouer, s'ils existent : `epices.ogg` (choix des épices entre deux vagues),
-`defaite.ogg` (écran de défaite, aujourd'hui en silence), `echo.ogg` (interlude quand le monde
-recommence) et un morceau propre à une terre (`foret`, `marais`, `ruines`, `jardin`, `cendre`,
-`cristal`, `neige`, `neant`), qui passe alors avant l'ambiance.
+Pour retoucher un morceau : modifier sa fonction dans `scripts/music.py`, puis
+`python3 -I scripts/music.py <nom>`.

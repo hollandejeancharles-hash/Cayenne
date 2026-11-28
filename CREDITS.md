@@ -4,7 +4,7 @@ Un jeu de **Mothzr**.
 
 ## Ninja Adventure Asset Pack — CC0 1.0
 
-Créatures, gardiens, personnages, décors, effets, objets, musiques et bruitages viennent du
+Créatures, gardiens, personnages, décors, effets, objets et bruitages viennent du
 **Ninja Adventure Asset Pack** de [Pixel-boy](https://pixel-boy.itch.io/) et
 [AAA](https://www.instagram.com/challenger.aaa/), publié sous licence
 [Creative Commons Zero (CC0 1.0)](https://creativecommons.org/publicdomain/zero/1.0/) :
@@ -18,7 +18,6 @@ Seuls les éléments utilisés sont versionnés, regroupés par `scripts/extract
 | Dossier                | Contenu                                                              |
 | ---------------------- | -------------------------------------------------------------------- |
 | `src/assets/atlas/`    | planches de sprites : monstres, personnages, gardiens, décors, effets |
-| `src/assets/music/`    | 7 pistes : Adventure Begin, Fight, Temple, The Cave, Dark Castle, Ruins, Tension |
 | `src/assets/sfx/`      | 29 bruitages (combat, menus)                                          |
 
 Certaines teintes sont modifiées à l'exécution (feuillages d'automne, variantes d'ennemis,
@@ -59,11 +58,12 @@ complète.
 
 ## Musique
 
-Le thème de l'écran titre, **« Quest for the Crystal Peak »**, est de Mothzr
-(`src/assets/music/title.ogg`, converti du WAV d'origine) ; il accompagne aussi le prologue.
-Les autres musiques viennent du pack Ninja Adventure (voir plus haut), en attendant la musique
-d'ambiance (`ambiance.ogg`) et celle des gardiens (`gardien.ogg`), à déposer dans
-`src/assets/music/`.
+- **« Quest for the Crystal Peak »** (écran titre) et le **prologue** sont de Mothzr
+  (`src/assets/music/title.ogg`, `prologue.ogg`, convertis des WAV d'origine).
+- L'**ambiance** des terres, le **gardien**, le **choix des épices** et la **défaite**
+  (`ambiance.ogg`, `gardien.ogg`, `epices.ogg`, `defaite.ogg`) sont composés et synthétisés par
+  `scripts/music.py` (koto, shakuhachi, taiko, chiptune, nappes, cloches, chœur, sans aucun
+  échantillon), en mi mineur comme les deux thèmes de Mothzr, et égalisés vers leur couleur.
 
 ## Cinématique d'ouverture
 
