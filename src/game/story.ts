@@ -1,12 +1,14 @@
 // L'histoire de Cayenne : prologue en tableaux animés, générique de début, dialogues avec les
-// gardiens, mémoire de chaque terre, et l'interlude qui explique pourquoi le monde recommence.
+// gardiens, mémoire de chaque terre, l'interlude qui explique pourquoi le monde recommence, et la
+// fin : la descente au Cœur de la Fadeur, l'épilogue et le générique de fin.
 // Les tableaux sont joués par le moteur du jeu lui-même (mêmes biomes, mêmes créatures).
 
 import { T } from '../core/i18n';
 import { TAU } from '../core/rng';
 import type { Enemy } from './enemies';
 import type { Game } from './game';
-import type { Mood } from './portrait';
+import { guardianUrl, type Mood } from './portrait';
+import { HEART_ACT } from './world';
 
 /** Nom affiché au générique sous « Un jeu de » ; laissé vide, le carton n'apparaît pas. */
 export const AUTHOR = 'Mothzr';
@@ -202,6 +204,16 @@ export const TALKS: Record<string, { meet: Line[][]; freed: Line[][] }> = {
       [T('La sève revient… Elle brûle un peu.', 'The sap returns… It burns a little.'), C(T('C’est normal. C’est moi.', 'That’s normal. That’s me.'), 'laugh')],
       [T('Va. La forêt tiendra un tour de plus.', 'Go. The forest will hold for one more turn.'), C(T('C’est tout ce que je demande.', 'That’s all I ask.'))],
     ],
+  ),
+  // La Fadeur parle peu, d'une voix sans relief. Vaincue, elle n'a plus rien à dire.
+  fadeur: guardian(
+    'fadeur',
+    [
+      [T('Tu es venu jusqu’ici. Cela n’a aucune importance.', 'You came all this way. It does not matter.'), C(T('Pour toi, rien n’a d’importance. C’est bien ça, ton problème.', 'Nothing matters to you. That’s exactly your problem.'), 'fierce'), T('Le goût brûle. Le goût passe. Moi, je reste.', 'Flavor burns. Flavor fades. I remain.'), C(T('Alors goûte-moi ça.', 'Then have a taste of this.'), 'shout')],
+      [T('Encore toi.', 'You again.'), C(T('Toujours moi. Et toujours aussi épicé.', 'Still me. Still just as spicy.'), 'smile')],
+      [T('Rien ne change.', 'Nothing changes.'), C(T('Moi, si. Je reviens chaque fois plus relevé.', 'I do. I come back hotter every time.'), 'fierce')],
+    ],
+    [],
   ),
 };
 
@@ -635,6 +647,8 @@ export function echo(): Scene[] {
       zoom: [1.2, 1.0],
       gray: [0, 0.8],
       setup: (g, c) => {
+        // Après la victoire sur la Fadeur, le monde recommence pour qui a encore faim.
+        if (g.finale.won) c.scenes[c.i].text = ECHO_AFTER;
         hideHero(g);
         c.focus = { x: 0, y: 0 };
         for (let i = 0; i < 10; i++) {
@@ -662,4 +676,285 @@ export function echo(): Scene[] {
       },
     },
   ];
+}
+
+// ── Le Cœur de la Fadeur, l'épilogue et le générique de fin ──
+
+/** Narration de l'Écho quand Cayenne choisit d'y continuer après sa victoire. */
+const ECHO_AFTER = [T('La Fadeur n’est plus. Mais le monde garde son écho…', 'The Blandness is gone. But the world keeps its echo…'), T('…des terres plus pâles, plus affamées, pour qui a encore faim.', '…paler, hungrier lands, for anyone still hungry.')];
+
+/** Couleur de l'épice que chaque gardien gardait (elle s'échappe de la Fadeur quand elle tombe). */
+export const SPICE_COLOR: Record<string, string> = {
+  king: '#9adf5a', // poivre vert
+  frog: '#c8f070', // wasabi
+  shogun: '#ffb347', // safran
+  tanuki: '#ff9ab8', // gingembre rose
+  brasier: '#ff4a3a', // piment
+  cyclop: '#f4f8ff', // sel
+  esprit: '#7affd8', // menthe
+  daitengu: '#c06bff', // les épices du Néant
+  ancient: '#9adf5a',
+};
+
+/** Les huit gardiens du premier tour des terres, si la partie n'en a pas gardé la liste. */
+const EIGHT = ['king', 'frog', 'shogun', 'tanuki', 'brasier', 'cyclop', 'esprit', 'daitengu'];
+
+/** Un gardien figurant, dans sa livrée d'origine. */
+function guest(g: Game, id: string, x: number, y: number): Enemy {
+  const e = g.actor(id, x, y);
+  e.skin = e.def.sprites[0];
+  e.hue = 0;
+  return e;
+}
+
+/** Cayenne descend au Cœur de la Fadeur, avant le dernier combat. */
+export function heartIntro(): Scene[] {
+  return [
+    {
+      act: HEART_ACT,
+      music: 'gardien',
+      calm: true,
+      kicker: T('Le Cœur de la Fadeur', 'Heart of the Blandness'),
+      text: [T('Huit gardiens délivrés. La brume n’a plus où se cacher.', 'Eight guardians freed. The mist has nowhere left to hide.'), T('Elle se replie en son cœur : un pays sans couleur, sans odeur, sans rien.', 'It withdraws into its heart: a land without color, without scent, without anything.')],
+      dur: 9,
+      zoom: [1.0, 1.22],
+      gray: [0.15, 0.7],
+      setup: (g, c) => {
+        hero(g, -60, 0, 1, 0, 30);
+        c.ox = -24;
+      },
+      update: (g, c) => {
+        const p = g.player;
+        // Des flocons de cendre grise passent ; à la fin il s'arrête et regarde devant lui.
+        const k = Math.floor(c.t * 3);
+        if (k !== c.m) {
+          c.m = k;
+          g.burst(p.x + 40 + ((k * 53) % 120), p.y - 50 + ((k * 31) % 70), '#c8ccd4', 2, 16);
+        }
+        if (c.n === 0 && c.t > 6.6) {
+          c.n = 1;
+          p.vx = 0;
+          p.moving = false;
+          g.bubble('…', 1.4);
+        }
+      },
+    },
+    {
+      act: HEART_ACT,
+      enter: 'cut',
+      speaker: 'Cayenne',
+      says: [T('… Même l’air n’a pas de goût.', '…Even the air tastes of nothing.'), T('Parfait. J’ai apporté l’assaisonnement.', 'Perfect. I brought the seasoning.')],
+      dur: 8,
+      zoom: [1.9, 2.04],
+      gray: [0.7, 0.7],
+      setup: (g, c) => {
+        hero(g, 0, 0, 0.7, 0.5);
+        c.focus = { x: 2, y: -13 };
+      },
+      update: (g, c) => {
+        const p = g.player;
+        if (c.line === 0) {
+          const [fx, fy] = c.lineT < 1.2 ? [-0.8, 0.4] : [0.8, -0.3];
+          if (!p.swing) g.setView(fx, fy);
+        } else if (c.n === 0) {
+          // « L'assaisonnement » : un coup de lame qui fend le gris, une gerbe de braises.
+          c.n = 1;
+          g.setView(1, 0.2);
+          p.swing = { a: 0.2, half: 1.5, dir: 1, t: 0, dur: 0.36, kind: 'heavy' };
+          g.slashes.push({ x: 0, y: 0, follow: true, a: 0.2, r: 34, half: 1.5, t: 0.06, dur: 0.3, dir: 1, color: '#ffb347' });
+          g.burst(p.x + 20, p.y - 10, '#ff8a3c', 14, 90);
+          g.audio.sfx('slash3');
+          g.shake(2);
+        } else if (c.n === 1 && c.lineT > 1.2) {
+          c.n = 2;
+          p.gunT = 0;
+          g.setView(0.7, 0.5);
+          g.bubble('!', 1.1);
+        }
+      },
+    },
+  ];
+}
+
+/** La Fadeur vaincue : les gardiens délivrés reviennent, le Jardin refleurit, Cayenne a le
+ * dernier mot ; puis le générique de fin, sobre (le studio, l'auteur, un merci). */
+export function ending(freed: string[] = EIGHT): Scene[] {
+  const cast = freed.length ? freed.slice(0, 8) : EIGHT;
+  return [
+    {
+      // 1. Au Cœur, la brume se défait : les gardiens reparaissent un à un, la couleur revient.
+      act: HEART_ACT,
+      enter: 'flash',
+      music: 'prologue',
+      kicker: T('Épilogue', 'Epilogue'),
+      text: [T('La Fadeur se défait comme une brume au soleil.', 'The Blandness comes apart like mist in the sun.'), T('Tout ce qu’elle avait avalé lui échappe enfin. Les saveurs rentrent chez elles.', 'All it had swallowed slips free at last. The flavors are going home.')],
+      dur: 9,
+      zoom: [1.3, 1.06],
+      gray: [0.55, 0],
+      setup: (g, c) => {
+        hero(g, 0, 0, 0.7, 0.5);
+        c.focus = { x: 0, y: -10 };
+      },
+      update: (g, c) => {
+        const due = Math.min(cast.length, Math.floor((c.t - 0.8) / 0.55) + 1);
+        while (c.t > 0.8 && c.n < due) {
+          const i = c.n++;
+          const a = -Math.PI / 2 + Math.PI / 8 + (i / 8) * TAU;
+          const x = Math.round(Math.cos(a) * 104);
+          const y = Math.round(Math.sin(a) * 46);
+          const col = SPICE_COLOR[cast[i]] ?? '#ffc857';
+          guest(g, cast[i], x, y);
+          g.ring(x, y - 8, 4, 34, col, 0.45);
+          g.burst(x, y - 10, col, 12, 80);
+          g.wave(x, y, 4, 30, col, 0.5);
+          g.audio.sfx('spawn');
+        }
+        if (c.m === 0 && c.n >= cast.length && c.t > 6.2) {
+          c.m = 1;
+          g.player.cheerT = 2.6;
+          g.ring(g.player.x, g.player.y - 8, 6, 120, '#ffc857', 0.7);
+          g.audio.sfx('clear');
+        }
+      },
+    },
+    {
+      // 2. Le Jardin des Mille Épices refleurit ; chacun est rentré chez soi.
+      act: 4,
+      enter: 'iris',
+      text: [T('Le Jardin des Mille Épices refleurit.', 'The Garden of a Thousand Spices blooms again.'), T('Poivre, wasabi, safran, menthe… Chaque épice retrouve son gardien, et le monde son goût.', 'Pepper, wasabi, saffron, mint… Each spice finds its guardian again, and the world its taste.')],
+      dur: 10,
+      zoom: [1.16, 1.04],
+      setup: (g, c) => {
+        hero(g, -70, 20, 1, 0, 18);
+        c.ox = -10;
+        g.actor('butterfly', -20, -10, 6, -2);
+        g.actor('butterfly', 90, 50, -5, 2);
+        g.actor('butterfly', 180, 0, 4, 3);
+        g.actor('racoon', 40, 60, 10, 0);
+        g.actor('owl', 150, -30, -6, 1);
+        guest(g, 'king', -10, -26);
+        guest(g, 'tanuki', 70, -16);
+        guest(g, 'esprit', 140, 52);
+        guest(g, 'frog', 200, -20);
+      },
+      update: (g, c) => {
+        // Des pétales et des lucioles montent de l'herbe.
+        const k = Math.floor(c.t * 5);
+        if (k !== c.m) {
+          c.m = k;
+          const p = g.player;
+          g.burst(p.x - 90 + ((k * 61) % 220), p.y - 50 + ((k * 37) % 90), ['#ff9ab8', '#ffc857', '#9adf5a'][k % 3], 2, 22);
+        }
+      },
+    },
+    {
+      // 3. Promesse tenue : le Grand Tanuki régale, Cayenne apporte le piment.
+      act: 4,
+      enter: 'mosaic',
+      talk: [
+        { who: 'tanuki', text: T('Hé, le voleur vert ! Les cerisiers sentent bon. Promesse tenue : ce soir, je régale !', 'Hey, green thief! The cherry trees smell sweet. A promise is a promise: dinner’s on me tonight!') },
+        C(T('J’ai apporté le piment. Beaucoup de piment.', 'I brought the heat. Lots of heat.'), 'laugh'),
+        { who: 'tanuki', text: T('Doucement ! On t’appelle bien « le dernier piment », non ?', 'Easy now! They do call you “the last pepper”, don’t they?') },
+        C(T('Plus maintenant. Le Jardin va en refaire des milliers.', 'Not anymore. The Garden will grow thousands more.'), 'smile'),
+      ],
+      dur: 12,
+      zoom: [1.5, 1.6],
+      setup: (g, c) => {
+        hero(g, -18, 0, 1, 0);
+        const t = guest(g, 'tanuki', 24, -2);
+        t.face = -1;
+        g.bossFace = g.assets.strip('bosses', t.skin + '/Face').frames[0].img;
+        g.bossPortrait = guardianUrl('tanuki');
+        c.focus = { x: 3, y: -12 };
+      },
+      update: (g, c) => {
+        if (c.line === 1 && c.n === 0) {
+          c.n = 1;
+          g.player.cheerT = 1.4;
+        }
+      },
+    },
+    {
+      // 4. Le dernier mot : en gros plan, sans portrait.
+      act: 4,
+      enter: 'cut',
+      speaker: 'Cayenne',
+      says: [T('Elle reviendra peut-être. La Fadeur a toujours faim.', 'It might come back. The Blandness is always hungry.'), T('Qu’elle revienne. Moi aussi, j’aurai encore faim.', 'Let it. I’ll still be hungry too.'), T('… Bon ! Qui met la table ?', '…Right! Who’s setting the table?')],
+      dur: 10,
+      zoom: [1.9, 2.06],
+      setup: (g, c) => {
+        hero(g, 0, 0, 0.7, 0.5);
+        c.focus = { x: 2, y: -13 };
+      },
+      update: (g, c) => {
+        const p = g.player;
+        if (c.line === 0 && !p.swing) g.setView(c.lineT < 1.4 ? -0.8 : 0.7, c.lineT < 1.4 ? -0.3 : 0.5);
+        else if (c.line === 1 && c.n === 0) {
+          c.n = 1;
+          g.setView(0.7, 0.5);
+          g.bubble('!', 0.9);
+        } else if (c.line === 2 && c.n === 1) {
+          c.n = 2;
+          p.cheerT = 3;
+          g.burst(p.x, p.y - 22, '#ffc857', 10, 50);
+          g.audio.sfx('clear');
+        }
+      },
+    },
+    // Générique de fin : le studio, l'auteur, un merci. Des plans calmes, en couleurs.
+    credits(4, ['', STUDIO], 60, (g) => {
+      guest(g, 'tanuki', 40, 10);
+      g.actor('butterfly', 10, -20, 5, -1);
+      g.actor('butterfly', 110, 30, -4, 2);
+    }),
+    credits(1, ['', AUTHOR], -40, (g) => {
+      guest(g, 'king', -60, 20);
+      g.actor('mushroom', -10, 40, 4, 0);
+    }),
+    {
+      act: 5,
+      credit: ['', T('Merci d’avoir joué', 'Thank you for playing')],
+      music: 'title',
+      dur: 6.5,
+      zoom: [1.3, 1.5],
+      setup: (g, c) => {
+        hero(g, 0, 0, 0.7, 0.5);
+        c.focus = { x: 0, y: -12 };
+        g.player.cheerT = 1.6;
+      },
+      update: (g, c) => {
+        const p = g.player;
+        const k = Math.floor(c.t * 4);
+        if (k !== c.m) {
+          c.m = k;
+          g.burst(p.x - 60 + ((k * 47) % 120), p.y - 6 - ((k * 29) % 40), '#ff8a3c', 1, 18);
+        }
+        // Tout à la fin, l'iris se referme sur lui.
+        if (c.t > 5.4) {
+          g.irisAt.x = p.x;
+          g.irisAt.y = p.y - 12;
+          g.iris = Math.max(0, 1 - (c.t - 5.4) / 0.9);
+        }
+      },
+    },
+  ];
+}
+
+/** Carton du générique de fin : un plan fixe qui glisse lentement sur une terre délivrée. */
+function credits(act: number, credit: [string, string], x: number, cast: (g: Game) => void): Scene {
+  return {
+    act,
+    credit,
+    music: 'title',
+    dur: 4.6,
+    zoom: [1.12, 1.02],
+    setup: (g, c) => {
+      hideHero(g);
+      c.focus = { x, y: 10 };
+      cast(g);
+    },
+    update: (g, c, dt) => {
+      c.focus!.x += 8 * dt;
+    },
+  };
 }

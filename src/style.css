@@ -1336,7 +1336,8 @@ button:focus-visible {
   gap: 0.3em;
   text-align: left;
 }
-.cine-credit.alt {
+/* Carton de droite (classe `right` : `.alt` est déjà la jauge du tir secondaire). */
+.cine-credit.right {
   left: auto;
   right: max(7%, 20px);
   align-items: flex-end;
@@ -1361,7 +1362,7 @@ button:focus-visible {
   background: var(--piment);
   box-shadow: 0 0 0 2px var(--ink);
 }
-.cine-credit.alt .role::after {
+.cine-credit.right .role::after {
   margin-left: auto;
 }
 .cine-credit .names {
@@ -2065,6 +2066,27 @@ img.art {
   height: calc(96 * var(--op, 2px));
   filter: grayscale(0.35) brightness(0.9);
   margin: -0.6em 0 -0.2em;
+}
+/* Victoire sur la Fadeur : le panneau de fin, en couleurs, Cayenne au repos ; ses boutons à lui. */
+#over.won .over-face[data-art] {
+  width: calc(89 * var(--op, 2px));
+  height: calc(120 * var(--op, 2px));
+  filter: none;
+}
+#over.won h2 {
+  color: var(--gold);
+}
+#over.won #btn-retry,
+#over.won #btn-title,
+#over:not(.won) #btn-echo,
+#over:not(.won) #btn-garden {
+  display: none;
+}
+.record .won {
+  color: var(--paper);
+}
+.record .won .jp {
+  color: #ff9ab8;
 }
 
 /* Arsenal dans la pause : la lame et l'arme de tir portées. */

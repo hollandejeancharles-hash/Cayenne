@@ -15,6 +15,7 @@ import { Attract } from './attract';
 import type { Fam } from './patterns';
 import { BOSSES } from './bosses';
 import { Director, roman } from './director';
+import { Finale } from './finale';
 import { ENEMIES, look, type Enemy, type EnemyDef, type Shot, type Telegraph } from './enemies';
 import { HeroRig, type HeroState } from './hero';
 import { renderGame } from './render';
@@ -307,7 +308,7 @@ interface HitOpts {
   pierce?: boolean;
 }
 
-type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk';
+type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'won';
 
 const BASE_DMG = 12;
 const BASE_SPEED = 92;
@@ -405,6 +406,8 @@ export class Game {
   headless = false;
   /** Cinématique en cours (prologue, générique, interlude). */
   cine: Cine | null = null;
+  /** La fin de partie : gardiens délivrés, Cœur de la Fadeur, épilogue (voir finale.ts). */
+  finale = new Finale();
   /** Dernier gardien délivré : il parle avant le choix des épices. */
   freed: string | null = null;
   private freedPending = false;
@@ -538,6 +541,7 @@ export class Game {
     this.kills = 0;
     this.freed = null;
     this.freedPending = false;
+    this.finale.reset();
     this.talk = null;
     this.shot = null;
     this.bossFace = null;
@@ -690,6 +694,11 @@ export class Game {
   }
 
   private nextAct(): void {
+    // Les huit gardiens délivrés : au lieu de l'acte suivant, le Cœur de la Fadeur.
+    if (this.finale.due) {
+      this.finale.enter(this);
+      return;
+    }
     const d = this.director;
     d.act++;
     this.rerolls++;
@@ -717,6 +726,14 @@ export class Game {
   }
 
   // ── Histoire : prologue, générique, interlude ─────────────────────────────
+
+  /** Après la victoire sur la Fadeur : la partie continue dans l'Écho, les terres recommencent. */
+  continueEcho(): void {
+    if (this.state !== 'won') return;
+    this.state = 'play';
+    this.ui.screen('play');
+    this.nextAct();
+  }
 
   /** Le prologue n'est imposé qu'une fois ; il reste rejouable depuis le titre. */
   get storyPending(): boolean {
@@ -2659,6 +2676,7 @@ export class Game {
       this.lobs = [];
       this.beams = [];
       this.audio.music(this.world.biome.music);
+      this.finale.bossDown(this, e);
     } else if (e.elite || this.rng.chance(0.045)) {
       this.dropHeart(e.x, e.y);
     }

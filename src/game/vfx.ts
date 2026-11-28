@@ -79,6 +79,8 @@ const LOOKS: Record<string, Partial<PostFrame>> = {
   caves: { lift: [0, 0.012, 0.05], gain: [0.94, 1, 1.08], sat: 1.12, bloom: 0.95, bloomTint: [0.78, 0.95, 1.3], streak: 0.32, streakTint: [0.55, 0.9, 1.35] },
   snow: { lift: [0.02, 0.03, 0.06], gain: [0.98, 1, 1.06], sat: 0.9, bloom: 0.8, bloomTint: [0.9, 0.96, 1.12], rays: 0.14, streakTint: [0.8, 0.95, 1.25] },
   void: { lift: [0.045, 0, 0.065], gain: [1.05, 0.92, 1.1], sat: 1.16, bloom: 1.0, bloomTint: [1.2, 0.78, 1.25], ca: 0.0015, streak: 0.32, streakTint: [1.2, 0.6, 1.3] },
+  // Le Cœur de la Fadeur : une lumière blanche et froide, sans teinte (la couleur qui reste est celle des combattants).
+  heart: { lift: [0.03, 0.03, 0.04], gain: [0.98, 0.98, 1.02], sat: 0.86, bloom: 0.7, bloomTint: [1, 1, 1.06], streak: 0.12, streakTint: [1, 1, 1.1] },
 };
 
 export class Vfx {

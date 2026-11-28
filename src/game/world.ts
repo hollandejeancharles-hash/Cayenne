@@ -39,8 +39,9 @@ export interface Biome {
   density: number;
   /** Lieux remarquables possibles. */
   pois: string[];
-  /** Rotation de teinte appliquée aux décors du pack. */
+  /** Rotation de teinte appliquée aux décors du pack, et leur saturation (1 : celle du pack). */
   hue: number;
+  sat?: number;
   glow: string;
   crystal: Tri;
   /** Arbre vedette des bosquets. */
@@ -130,6 +131,22 @@ const BASE_BIOMES: Biome[] = [
   },
 ];
 
+/** Le Cœur de la Fadeur : l'arène du dernier combat, hors du cycle des huit terres. Un pays
+ * vidé de tout ce qui a du goût : cendre grise, failles blanches, statues de pierre des gardiens
+ * qu'elle avait avalés. Les tableaux de cinématique l'empruntent avec l'acte `HEART_ACT`. */
+export const HEART_ACT = 0;
+const HEART: Biome = {
+  id: 'heart', name: T('Cœur de la Fadeur', 'Heart of the Blandness'), kanji: '無',
+  ground: ['#26262c', '#303037', '#3b3b43', '#494951'], alt: ['#24242a', '#2e2e35', '#3a3a42', '#46464f'], edge: '#1a1a1f',
+  ambient: '#8c8c9a', fog: '#6a6a78', mote: '#d8dce4', moteKind: 'dust', playerLight: '#f4f4f8', rays: 0, music: 'gardien',
+  roster: [], boss: ['fadeur'],
+  flora: [['tree_dead', 2], ['statue_cyclop_g', 0.4], ['statue_monk_g', 0.4], ['statue_warrior_g', 0.4], ['pillar_g', 1.2],
+    ['rock_gray', 1.4], ['rock_gray_s', 1.2], ['boulder_gray_tall', 0.6], ['@bones', 0.8]],
+  decals: [], decalDensity: 0,
+  // Aucun lieu remarquable : des clairières nues, rien à ouvrir ni à piller.
+  density: 0.09, pois: [], hue: 0, sat: 0.1, glow: '#e4e8f0', crystal: ['#5a5a66', '#c8ccd8', '#f4f6fa'], bigTree: 'tree_dead',
+};
+
 /** Matières du sol de chaque biome : texture de la terre, du chemin et des bassins, et les
  * couleurs de celle des deux que la palette `alt` du biome ne donne pas. */
 const LOOKS: Record<string, Look & { alt: 'path' | 'pool'; other: string[]; accent: string }> = {
@@ -141,6 +158,7 @@ const LOOKS: Record<string, Look & { alt: 'path' | 'pool'; other: string[]; acce
   caves: { ground: 'stone', path: 'dirt', pool: 'crystal', wet: 0.72, alt: 'pool', other: ['#272d50', '#343c66', '#434d7e', '#566396'], accent: '#d0ffff' },
   snow: { ground: 'snow', path: 'dirt', pool: 'ice', wet: 0.68, alt: 'pool', other: ['#2c3760', '#374471', '#445485', '#55689b'], accent: '#ffffff' },
   void: { ground: 'void', path: 'paved', pool: 'rift', wet: 0.72, alt: 'pool', other: ['#1f1a33', '#2b2446', '#3a315b', '#4d4174'], accent: '#ff9ae8' },
+  heart: { ground: 'ash', path: 'paved', pool: 'rift', wet: 0.78, alt: 'pool', other: ['#2c2c33', '#393940', '#46464e', '#55555e'], accent: '#f0f2f6' },
 };
 
 /** Ce qui pousse ou traîne sur la berge d'un bassin, selon sa nature. */
@@ -156,12 +174,15 @@ export const LEAVES: Record<string, string[]> = {
   caves: ['#8ad8ff', '#d0ffff', '#4a90c0'],
   snow: ['#ffffff', '#d8e8ff', '#b8cff0'],
   void: ['#b06ad8', '#ff9ae8', '#7a3a9a'],
+  heart: ['#8a8a94', '#b8b8c2', '#5c5c66'],
 };
 
 const ECHO = ['', T(' · Écho', ' · Echo'), T(' · Abîme', ' · Abyss'), T(' · Zénith', ' · Zenith'), T(' · Éternité', ' · Eternity')];
 
-/** Biome de l'acte n : les huit de base, puis des échos recolorés à l'infini. */
+/** Biome de l'acte n : les huit de base, puis des échos recolorés à l'infini (l'acte
+ * `HEART_ACT` désigne le Cœur de la Fadeur). */
 export function biomeForAct(act: number): Biome {
+  if (act === HEART_ACT) return HEART;
   const base = BASE_BIOMES[(act - 1) % BASE_BIOMES.length];
   const cycle = Math.floor((act - 1) / BASE_BIOMES.length);
   if (cycle === 0) return base;
@@ -338,8 +359,9 @@ export class World {
     const [name, variant] = spec.split('~');
     // Automne : seul le feuillage vire à l'orangé ; néant : tout bascule vers le violet.
     // Les décors du pack sont légèrement assombris pour se fondre dans la scène nocturne.
-    if (variant === 'autumn') return this.assets.prop(name, -78, 1.1, 0.9, true);
-    return this.assets.prop(name, this.biome.hue + (variant === 'void' ? 190 : 0), 0.9, 0.86);
+    const sat = this.biome.sat ?? 1;
+    if (variant === 'autumn') return this.assets.prop(name, -78, 1.1 * sat, 0.9, true);
+    return this.assets.prop(name, this.biome.hue + (variant === 'void' ? 190 : 0), 0.9 * sat, 0.86);
   }
 
   private make(spec: string, x: number, y: number, flip = false): Decor {
@@ -368,6 +390,8 @@ export class World {
     if (name === 'pot' || name === 'crate') d.kind = Kind.Break;
     if (name.startsWith('crystal_')) d.light = { r: 34, color: name.includes('pink') ? '#ff8ae0' : name.includes('orange') ? '#ff9a4a' : name.includes('green') ? '#8aff9a' : '#8ad8ff', dy: -5, i: 0.6 };
     if (name.startsWith('ice')) d.light = { r: 22, color: '#b0e0ff', dy: -4, i: 0.4 };
+    // Une terre vidée de sa couleur n'a que des lueurs blanches.
+    if (d.light && (b.sat ?? 1) < 0.5) d.light.color = b.glow;
     return d;
   }
 
