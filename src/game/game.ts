@@ -14,6 +14,7 @@ import { MELEE, RANGED, ULT, type MeleeDef, type RangedDef } from './arsenal';
 import { Attract } from './attract';
 import type { Fam } from './patterns';
 import { BOSSES } from './bosses';
+import { attackCue, teleCue } from './cues';
 import { Director, roman } from './director';
 import type { Dojo } from './dojo';
 import { Finale } from './finale';
@@ -3218,6 +3219,7 @@ export class Game {
   /** Zone d'impact annoncée au sol ; `linger` la laisse brûler ensuite. */
   hazard(x: number, y: number, r: number, warn: number, dmg: number, color: string, o: { linger?: number; fx?: string; burst?: number; shock?: number } = {}): void {
     this.hazards.push({ x, y, r, t: 0, warn, dmg, color, linger: o.linger ?? 0, fx: o.fx, tick: 0, burst: o.burst, shock: o.shock });
+    attackCue(this, 'hazard', x, y);
   }
 
   /** Exécute `f` dans `t` secondes de jeu (motifs en plusieurs temps). */
@@ -3277,10 +3279,12 @@ export class Game {
         e.vx -= e.vx * k;
         e.vy -= e.vy * k;
       } else {
+        const was = e.tele;
         e.tele = null;
         e.blink = false;
         e.def.ai(e, this, dt);
         if (e.dead) continue;
+        teleCue(this, e, was);
       }
 
       if (e.burn > 0) {
@@ -3367,6 +3371,7 @@ export class Game {
           b.hold -= dt;
           b.vx = b.vy = 0;
           if (b.hold <= 0) {
+            if (b.fam === 'mine') attackCue(this, 'mine', b.x, b.y);
             const a = Math.atan2(p.y - 7 - b.y, p.x - b.x);
             b.vx = Math.cos(a) * (b.launch ?? 120);
             b.vy = Math.sin(a) * (b.launch ?? 120);

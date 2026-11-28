@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Fabrique les sons de Cayenne : bruitages de combat, pas selon le sol, ambiances des huit terres.
+"""Fabrique les sons de Cayenne : bruitages de combat, signaux d'attaque des ennemis, pas selon le
+sol, ambiances des huit terres.
 
 Tout est synthétisé (aucun échantillon), avec les outils de scripts/music.py : bruits filtrés,
 corps résonants, partiels métalliques, chocs graves. Chaque son important a plusieurs variantes,
@@ -21,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from music import SR, TAU, bandpass, bell, fade, highpass, lowpass, midi, pulse  # noqa: E402
+from music import SR, TAU, bandpass, bell, fade, highpass, hz, lowpass, midi, pulse  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "src" / "assets" / "sound"
@@ -753,6 +754,164 @@ def glitch(v):
     return norm(fade(lowpass(sq, 3000) * expd(t, 0.12)), 0.35)
 
 
+# ── Signaux d'attaque ────────────────────────────────────────────────────────
+# Chaque annonce d'attaque ennemie a son signal, qu'on reconnaît à l'oreille même hors du champ
+# de regard (façon Returnal) : frappe au corps à corps (un souffle aspiré), charge ou trait (une
+# note qui file vers le haut), frappe au sol (un grondement qui monte), incantation de tir (un
+# arpège de célesta), zone d'impact (deux coups de bois), départ d'une mine (une petite bulle).
+# Tous courts (0,35 s au plus), ronds, montants, sans aigu qui pique ni saturation ; en mi mineur,
+# comme la bande originale. Les gardiens ont les leurs, plus graves, avec un fond dans les basses.
+# Chaque signal a son propre tirage : on peut les refaire seuls (--only cue) sans rien changer
+# aux autres sons.
+
+
+def cue_env(t, d, peak=0.8, k=1.6, floor=0.3, tail=0.035):
+    """Enveloppe d'annonce : une attaque douce, un son qui enfle jusqu'à `peak` (part de la
+    durée), puis retombe vite, sans clic."""
+    tp = d * peak
+    swell = floor + (1 - floor) * np.clip(t / tp, 0, 1) ** k
+    return np.clip(t / 0.012, 0, 1) * swell * np.exp(-np.maximum(0, t - tp) / tail)
+
+
+def glide(f0, f1, t, curve=1.0, harm=(1.0, 0.3, 0.1)):
+    """Note qui glisse de f0 à f1, avec quelques harmoniques douces (presque une sinusoïde)."""
+    ph = sweep(f0, f1, t, curve)
+    return sum(a * np.sin(ph * (i + 1)) for i, a in enumerate(harm))
+
+
+def unit(x):
+    """Ramène un signal à une puissance unité (pour doser les mélanges)."""
+    r = np.sqrt((x**2).mean())
+    return x / r if r > 0 else x
+
+
+def cue_out(x, lp=2800.0):
+    """Finition commune : aigus adoucis, ni clic ni crête, et le même niveau ressenti pour tous.
+    Le niveau se mesure sur la fenêtre de 50 ms la plus forte, basses atténuées (l'oreille les
+    entend moins, un téléphone pas du tout) : −14 dB, crête sous −2 dB."""
+    x = fade(lowpass(x, lp, 2), 0.002, 0.02)
+    w = int(0.05 * SR)
+    e = np.convolve(highpass(x, 200, 1) ** 2, np.ones(w) / w, "valid")
+    x = x * (10 ** (-14 / 20) / np.sqrt(e.max()))
+    pk = np.abs(x).max()
+    return x * min(1.0, 0.8 / pk)
+
+
+def cue_cone(v, boss=False):
+    """Frappe au corps à corps, souffle : une inspiration, un souffle qui monte avec une note
+    qui glisse d'une quarte (mi → la)."""
+    rng = np.random.default_rng(510 + v + 50 * boss)
+    k = 2 / 3 if boss else 1.0
+    d = 0.32 if boss else 0.26
+    t = t_(d)
+    env = cue_env(t, d, 0.82, 1.8, 0.25)
+    air = unit(moving_band(rng.standard_normal(len(t)), 420 * k, (1500 + 90 * v) * k, 0.8, 16))
+    tone = unit(glide(hz(52) * k, hz(57) * k * (1 + 0.006 * v), t, 0.6, (1.0, 0.35, 0.12)))
+    out = air * 0.8 + tone * 0.55
+    if boss:
+        out += unit(glide(hz(40), hz(45), t, 0.6, (1.0, 0.5))) * 0.6
+    return cue_out(out * env, 2200 if boss else 2600)
+
+
+def cue_line(v, boss=False):
+    """Charge, trait, piqué, tir tendu : une note claire qui file vers le haut (si → mi, une
+    octave et une quarte), un léger souffle de vitesse qui la suit."""
+    rng = np.random.default_rng(520 + v + 50 * boss)
+    k = 2 / 3 if boss else 1.0
+    d = 0.28 if boss else 0.22
+    t = t_(d)
+    env = cue_env(t, d, 0.85, 1.0, 0.5, 0.03)
+    f0, f1 = hz(59) * k, hz(76) * k
+    tone = unit(glide(f0, f1, t, 0.85 + 0.15 * v, (1.0, 0.25, 0.08)))
+    air = unit(moving_band(rng.standard_normal(len(t)), f0 * 2, f1 * 2, 0.5, 16))
+    out = tone * 0.8 + air * 0.18
+    if boss:
+        out += unit(glide(f0 / 2, f1 / 2, t, 0.85, (1.0, 0.4))) * 0.45 + np.sin(TAU * hz(40) * t) * 0.35 * np.sqrt(np.clip(t / d, 0, 1))
+    return cue_out(out * env, 2400 if boss else 2800)
+
+
+def cue_circle(v, boss=False):
+    """Frappe au sol, explosion, surgissement : un grondement de terre qui monte d'une quinte
+    (mi → si), grenu, avec assez d'harmoniques pour s'entendre sur un petit haut-parleur."""
+    rng = np.random.default_rng(530 + v + 50 * boss)
+    d = 0.32 if boss else 0.3
+    t = t_(d)
+    env = cue_env(t, d, 0.8, 1.4, 0.25, 0.04)
+    f0 = hz(40) * (1 + 0.01 * v)
+    body = unit(glide(f0, f0 * 1.5, t, 0.7, (1.0, 0.8, 0.5, 0.35, 0.22, 0.12)))
+    grit = 0.65 + 0.35 * np.sin(TAU * ((11 if boss else 15) + 2 * v) * t)
+    rumble = unit(lowpass(rng.standard_normal(len(t)), 420 if boss else 520)) * grit
+    out = body * 0.7 + rumble * 0.6
+    if boss:
+        # Une octave plus bas, la terre entière qui gronde.
+        out += unit(glide(f0 / 2, f0 * 0.75, t, 0.7, (1.0, 0.7, 0.4, 0.25))) * 0.8
+    return cue_out(out * env, 1300 if boss else 1600)
+
+
+def celesta(f, n, at=0.0, tau=0.12, index=1.4):
+    """Une note de célesta : modulation de fréquence au rapport 1, qui s'adoucit vite."""
+    t = np.arange(n) / SR - at
+    on = t >= 0
+    tt = np.maximum(t, 0)
+    idx = index * np.exp(-tt / 0.05)
+    sig = np.sin(TAU * f * tt + idx * np.sin(TAU * f * tt)) * np.exp(-tt / tau) * np.clip(tt / 0.004, 0, 1)
+    return sig * on
+
+
+def cue_charge(v, boss=False):
+    """Incantation de tir (tireurs, mortiers, orbites, invocateurs) : un arpège de célesta qui
+    monte (mi, sol, si) sur un chatoiement qui enfle."""
+    rng = np.random.default_rng(540 + v + 50 * boss)
+    d = 0.33 if boss else 0.3
+    t = t_(d)
+    n = len(t)
+    base = 52 if boss else 64
+    gap = 0.055 - 0.006 * v
+    notes = sum(celesta(hz(base + m), n, i * gap, 0.13, 1.2 + 0.2 * v) * (0.8 + 0.1 * i) for i, m in enumerate((0, 3, 7)))
+    shimmer = unit(bandpass(rng.standard_normal(n), 900 if boss else 1300, 2400)) * (np.clip(t / (d * 0.8), 0, 1) ** 2)
+    pad = np.sin(TAU * hz(base) * t) * np.clip(t / (d * 0.7), 0, 1)
+    out = unit(notes) * 0.8 + shimmer * 0.12 + pad * 0.3
+    if boss:
+        out += np.sin(TAU * hz(40) * t) * 0.45 * np.clip(t / (d * 0.6), 0, 1)
+    return cue_out(out * cue_env(t, d, 0.86, 1.0, 0.7, 0.03), 2600 if boss else 3200)
+
+
+def wood(f, n, at=0.0, tau=0.07):
+    """Un coup de lame de marimba : la note, son partiel boisé (×3,9), un appui sourd."""
+    t = np.arange(n) / SR - at
+    tt = np.maximum(t, 0)
+    a = np.clip(tt / 0.003, 0, 1) * (t >= 0)
+    bar = np.sin(TAU * f * tt) * np.exp(-tt / tau) + 0.18 * np.sin(TAU * f * 3.93 * tt) * np.exp(-tt / (tau * 0.3))
+    thud = np.sin(TAU * np.cumsum(70 + 60 * np.exp(-tt / 0.02)) / SR) * np.exp(-tt / 0.04) * 0.5
+    return (bar + thud) * a
+
+
+def cue_hazard(v, boss=False):
+    """Zone d'impact annoncée au sol (tirs en cloche) : deux coups de bois qui montent d'une
+    quinte (mi → si), comme une cible qu'on marque."""
+    d = 0.26
+    n = int(d * SR)
+    gap = 0.085 + 0.01 * v
+    out = wood(hz(64), n, 0.0) * 0.75 + wood(hz(71), n, gap)
+    return cue_out(out, 2400)
+
+
+def cue_mine(v, boss=False):
+    """Une mine part : une petite bulle qui remonte (sol → ré), à peine là."""
+    d = 0.11
+    t = t_(d)
+    tone = glide(hz(67) * (1 + 0.02 * v), hz(74), t, 0.5, (1.0, 0.2)) * np.exp(-t / 0.035) * np.clip(t / 0.004, 0, 1)
+    return cue_out(tone, 2400)
+
+
+# Nom → (fabrique, gardien) ; deux variantes chacun.
+CUES = {
+    "cue-cone": (cue_cone, False), "cue-line": (cue_line, False), "cue-circle": (cue_circle, False), "cue-charge": (cue_charge, False),
+    "cue-hazard": (cue_hazard, False), "cue-mine": (cue_mine, False),
+    "cue-boss-cone": (cue_cone, True), "cue-boss-line": (cue_line, True), "cue-boss-circle": (cue_circle, True), "cue-boss-charge": (cue_charge, True),
+}
+
+
 EVENTS = {
     "bird": (bird, 4), "uguisu": (uguisu, 1), "frog": (frog, 3), "thunder": (thunder, 1), "crow": (crow, 2), "templebell": (temple_bell, 1),
     "chimes": (chimes, 2), "lava": (lava, 2), "drip": (drip, 3), "shimmer": (shimmer, 1), "avalanche": (avalanche, 1), "whisper": (whisper, 2), "glitch": (glitch, 2),
@@ -791,6 +950,11 @@ def main():
         if want(name):
             save(name, f())
             made += 1
+    for name, (f, boss) in CUES.items():
+        for v in range(2):
+            if want(name):
+                save(f"{name}-{v + 1}", f(v, boss))
+                made += 1
     for kind in STEPS:
         for v in range(4):
             if want("pas-" + kind):

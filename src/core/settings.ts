@@ -1,7 +1,7 @@
 import { LANG, type Lang } from './i18n';
 
 // Réglages du joueur : volumes, secousses, arrêts sur impact, aide à la visée, vibrations de la
-// manette, chiffres de dégâts. Gardés dans le navigateur d'une partie à l'autre.
+// manette, chiffres de dégâts, signaux d'attaque. Gardés dans le navigateur d'une partie à l'autre.
 
 export interface Settings {
   /** Volumes de la musique, des effets et des sons d'ambiance, de 0 à 1. */
@@ -18,6 +18,8 @@ export interface Settings {
   rumble: number;
   /** Chiffres de dégâts au-dessus des ennemis. */
   numbers: boolean;
+  /** Signaux d'attaque : chaque annonce d'attaque ennemie a son petit son, qu'on entend venir. */
+  cues: boolean;
   /** Densité des projectiles ennemis : 0,7 douce, 1 normale, 1,3 intense. */
   density: number;
   /** Effets visuels : 2 maximum, 1 équilibrés, 0 légers (sans WebGL). */
@@ -31,7 +33,7 @@ const KEY = 'cayenne.settings.v1';
 const REV = 2;
 
 /** Les sons d'ambiance restent un fond discret : 12 % par défaut. */
-export const DEFAULTS: Settings = { music: 0.8, sfx: 0.9, ambience: 0.12, shake: 1, hitstop: true, aim: true, rumble: 1, numbers: true, density: 1, fx: 2, lang: LANG };
+export const DEFAULTS: Settings = { music: 0.8, sfx: 0.9, ambience: 0.12, shake: 1, hitstop: true, aim: true, rumble: 1, numbers: true, cues: true, density: 1, fx: 2, lang: LANG };
 
 export function loadSettings(): Settings {
   try {
