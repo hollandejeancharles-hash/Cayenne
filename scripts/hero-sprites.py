@@ -1,34 +1,39 @@
 #!/usr/bin/env python3
-"""Fabrique la planche de sprites de Cayenne à partir de ses planches de dessins.
+"""Fabrique la planche de sprites de Cayenne à partir de ses planches de dessins (art/cayenne/).
 
-Les dessins d'origine imitent le pixel art mais n'ont pas de grille régulière (un « pixel »
-y fait 8 à 20 px d'écran) et changent d'échelle d'une planche à l'autre. La fabrication travaille
-donc en deux temps :
+Les dessins imitent le pixel art mais n'ont pas de grille régulière (un « pixel » y fait 8 à 20 px
+d'écran) et changent d'échelle d'une planche à l'autre. La fabrication travaille donc en deux
+temps :
 
-1. en haute définition, sur les dessins : découpe, retrait des armes tenues en main et des bras
-   (le jeu les anime lui-même), correction de l'écharpe vue de dos, puis synthèse de ce qui
-   manque : les petites poses (respiration, clignement, élan, retour, recul) par déformation du
-   dessin debout, les fentes en posant la tête du dessin debout sur un corps dessiné en fente,
-   et les images intermédiaires des courses à quatre images par interpolation ;
+1. en haute définition, sur les dessins : découpe, mise à l'échelle sur la chevelure, retrait des
+   armes tenues en main et des bras (le jeu les anime lui-même), correction de l'écharpe vue de
+   dos, puis synthèse de ce qui manque : les petites poses (respiration, clignement, élan,
+   retour) par déformation du dessin debout, et les fentes en posant la tête du dessin debout
+   sur un corps dessiné en fente ;
 2. re-pixellisation : chaque pixel du jeu prend la couleur dominante de sa zone, dans une palette
    commune ; les images sont recalées sur les pieds et le centre de la chevelure.
 
 L'épée, les pistolets et le fourreau sont redessinés d'après les mêmes planches, puis tournés sur
 32 angles.
 
-Le trois quarts dos a été dessiné après coup, sur sa propre planche (une rangée sans grille : deux
-poses, puis quatre images de course). Il prend la palette des trois premières planches.
+Les planches :
+  course-profil.png, course-face-dos-trois-quarts.png, poses.png
+      les trois planches d'origine, sur une grille : elles fixent la palette. La course de profil
+      (huit images) et les poses debout de face, de dos et de trois quarts en viennent.
+  trois-quarts-dos.png        poses debout de trois quarts dos
+  profil-debout.png           profil debout : repos, élan, fente, recul
+  course-face.png, course-dos.png, course-trois-quarts-face.png, course-trois-quarts-dos.png
+      courses en huit images
+  attaques.png                fentes de face, de trois quarts face, de trois quarts dos et de dos
+  recul.png                   recul dans ces quatre vues
+  ruee.png                    ruée dans les cinq vues
+  chute.png, victoire.png     chute et bond de joie, joués dans toutes les vues
+Ces planches-là n'ont pas de grille : une rangée de personnages sur fond transparent.
 
-Quatre autres planches générées complètent le jeu : le profil debout (repos, élan, fente, recul),
-la chute, le bond de joie, et les fentes des quatre autres vues.
-
-Usage : python3 -I scripts/hero-sprites.py <course profil> <course face/dos/trois-quarts> <poses>
-        <trois quarts dos> <profil debout> <chute> <victoire> <attaques> [--debug dossier]
+Usage : python3 -I scripts/hero-sprites.py [dossier des planches] [--debug dossier]
         (--debug : planche de contrôle agrandie, avec ancres et mains)
-        Les huit planches sont dans art/cayenne/.
 Sortie : src/assets/hero/cayenne.png et cayenne.json
-Dépendances : numpy, Pillow ; opencv-python-headless pour les images intermédiaires de course
-(sans lui, les courses de face, de dos et de trois quarts gardent leurs quatre images).
+Dépendances : numpy, Pillow
 """
 import json
 import math
@@ -38,12 +43,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-try:
-    import cv2
-except ImportError:
-    cv2 = None
-
-OUT = Path(__file__).resolve().parent.parent / "src" / "assets" / "hero"
+ROOT = Path(__file__).resolve().parent.parent
+ART = ROOT / "art" / "cayenne"
+OUT = ROOT / "src" / "assets" / "hero"
 HAIR = 18  # largeur de la chevelure, en pixels du jeu : fixe l'échelle de tout le personnage
 CELL = 48  # case de la planche produite
 AX, AY = 24, 42  # ancre dans la case : centre de la chevelure, ligne du sol
@@ -506,8 +508,7 @@ def chin_line(base):
 
 def compact(base, f):
     """Ramasse le corps sous le menton (facteur `f`, pieds fixes) et descend la tête d'autant, sans
-    la déformer. Les courses d'origine sont dessinées plus trapues que les poses debout ; une vue
-    ajoutée dont la course garde la taille debout paraîtrait plus grande que ses voisines."""
+    la déformer : pour un dessin dont le corps est un peu plus grand que dans les autres vues."""
     cut = chin_line(base)
     dy = int(round((base.floor - cut) * (1 - f)))
     body = base.a.copy()
@@ -599,6 +600,46 @@ def lunge_frames(path, stands):
     return out
 
 
+def run_frames(path):
+    """Course en huit dessins : contact, appui, passage, poussée, pour une jambe puis pour l'autre.
+    Dans les poussées, le dessin décolle de plusieurs pixels : on ne lui en laisse qu'un, sinon la
+    tête monte et descend trop pour un si petit personnage."""
+    out = row_bases(figures(path, 8))
+    for b in out:
+        rows = np.where((b.a[..., 3] > 128).sum(1) > 0.5 * b.lp)[0]
+        b.floor = min(b.floor, rows.max() + 1 + b.lp)
+    return out
+
+
+def dash_frames(path, runs):
+    """Ruée dessinée dans les cinq vues (face, trois quarts face, profil, trois quarts dos, dos) :
+    le corps bas, penché, les bras rejetés en arrière, l'écharpe tendue. Comme pour une fente, la
+    tête n'avance que de quelques pixels par rapport à la course (`runs[vue]`) : les appuis
+    absorbent le reste. L'épée s'accroche au poing resté en arrière — le plus à droite quand
+    Cayenne nous tourne le dos. Deux images par vue : l'écharpe y claque."""
+    out = {}
+    for view, b in zip(("front", "front34", "side", "back34", "back"), row_bases(figures(path, 5))):
+        fists = any_fists(b)
+        if fists:
+            c = max(fists, key=lambda c: c[1]) if view.startswith("back") else min(fists, key=lambda c: c[1])
+            b.hands = [[c[1], c[2]], [c[1], c[2]]]
+        run = runs[view]
+        lead = (b.cx - feet_mid(b)) * b.k - (run.cx - feet_mid(run)) * run.k
+        lead = 0.0 if view in ("front", "back") else max(-4.0, min(4.0, lead))
+        out[view] = [flutter(b, 0.8), flutter(b, 2.4)]
+        for f in out[view]:
+            f.cx -= lead * b.lp
+    return out
+
+
+def recoil_frames(path, stands):
+    """Recul dessiné (face, trois quarts face, trois quarts dos, dos), bras écartés et poings
+    vides. Le corps perd ses bras, que le jeu dessine ; il garde sa propre tête, renversée, les
+    yeux fermés."""
+    views = (("front", 0.0), ("front34", 3.0), ("back34", 3.0), ("back", 0.0))
+    return {view: fit_pose(stands[view], strip_spread_arms(b), lead) for (view, lead), b in zip(views, row_bases(figures(path, 4)))}
+
+
 def side_frames(path, rest, squash=0.9):
     """Profil debout, dessiné : au repos (pistolets aux étuis), au repos l'épée au fourreau (pour
     les pistolets en main), l'élan, la fente et le recul. Les bras y pendent le long du corps et
@@ -644,51 +685,6 @@ def cheer_frames(path, room=41.0):
     squeeze = min(1.0, max(0.0, over))
     for (top, lift), b in zip(spans, out):
         b.floor -= lift * squeeze
-    return out
-
-
-def tween(a, b):
-    """Image intermédiaire entre deux dessins de course consécutifs. Sous le menton, chaque point
-    est suivi d'un dessin à l'autre (flot optique) et placé à mi-chemin ; la tête, elle, est celle
-    du premier dessin, déplacée d'un bloc de la moitié de son trajet : elle reste intacte."""
-    lp = a.lp
-    other = np.roll(np.roll(b.a, int(round(a.floor - b.floor)), 0), int(round(a.cx - b.cx)), 1)
-
-    def gray(x):
-        al = x[..., 3:4].astype(np.float32) / 255
-        return cv2.cvtColor((x[..., :3] * al + 128 * (1 - al)).astype(np.uint8), cv2.COLOR_RGB2GRAY)
-
-    flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
-    flow.setFinestScale(1)
-    ga, gb = gray(a.a), gray(other)
-    fab, fba = flow.calc(ga, gb, None), flow.calc(gb, ga, None)
-    H, W = ga.shape
-    gx, gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
-    half = lambda img, f: cv2.remap(img, gx - 0.5 * f[..., 0], gy - 0.5 * f[..., 1], cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-    out = half(a.a, fab)
-    # Les deux moitiés votent à parts égales lors de la re-pixellisation : un pixel sur deux chacune.
-    odd = (np.indices((H, W)).sum(0) % 2).astype(bool)
-    out[odd] = half(other, fba)[odd]
-    top = lambda x: int(np.where(is_hair(x))[0].min())
-    cut, dy = chin_line(a) + int(0.4 * lp), int(round((top(other) - top(a.a)) / 2))
-    out[: cut + dy] = 0
-    if dy >= 0:
-        out[dy : cut + dy] = a.a[:cut]
-    else:
-        out[: cut + dy] = a.a[-dy:cut]
-    mid = a.copy(out)
-    mid.hands = mid.find_hands()
-    return mid
-
-
-def inbetween(run):
-    """Double une course à quatre images : entre chaque dessin et le suivant, une image intermédiaire."""
-    if cv2 is None:
-        print("OpenCV absent : les courses à quatre images ne sont pas interpolées.")
-        return run
-    out = []
-    for i, f in enumerate(run):
-        out += [f, tween(f, run[(i + 1) % len(run)])]
     return out
 
 
@@ -841,11 +837,18 @@ class Pixelizer:
         self.pal = pal
         self.w = weights
         self.dark = self.pal[int(np.argmin(pal.sum(1)))]
+        # Teintes de la chevelure. Sur certaines planches la mèche claire est plus pâle : sans
+        # garde-fou elle prendrait le gris de l'acier.
+        self.greens = np.where((pal[:, 1] >= pal[:, 0] + 4) & (pal[:, 1] >= pal[:, 2]))[0]
 
     def render(self, a, k, ox, oy, size, ax, ay, full=False):
         """Image `size`×`size` dont le coin du pixel (ax, ay) correspond au point (ox, oy) du dessin.
         `full` : contour sombre tout autour (armes), et pas seulement près des teintes claires."""
         idx = ((a[..., :3].astype(np.float32)[:, :, None, :] - self.pal[None, None]) ** 2).sum(-1).argmin(-1)
+        stray = is_hair(a) & ~np.isin(idx, self.greens)
+        if stray.any() and not full:
+            near = ((a[stray][:, None, :3].astype(np.float32) - self.pal[self.greens][None]) ** 2).sum(-1).argmin(-1)
+            idx[stray] = self.greens[near]
         op = a[..., 3] > 128
         H, W = op.shape
         step = 1 / k
@@ -889,14 +892,16 @@ class Pixelizer:
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    args = sys.argv[1:]
     debug = None
-    if "--debug" in sys.argv:
-        debug = Path(sys.argv[sys.argv.index("--debug") + 1])
-        args.remove(str(debug))
-    if len(args) != 8:
+    if "--debug" in args:
+        i = args.index("--debug")
+        debug = Path(args[i + 1])
+        del args[i : i + 2]
+    if len(args) > 1:
         sys.exit(__doc__)
-    sheets = load(args[:3])
+    art = Path(args[0]) if args else ART
+    sheets = load([art / "course-profil.png", art / "course-face-dos-trois-quarts.png", art / "poses.png"])
     pal, weights = build_palette(sheets)
     pal = np.concatenate([pal, np.array(EXTRA_COLORS, np.float32)])
     weights = np.concatenate([weights, np.ones(len(EXTRA_COLORS))])
@@ -909,29 +914,15 @@ def main():
         return [Base(c, s["k"], floor) for c in cells]
 
     frames = {}  # nom → liste de Base
+    all_views = ("front", "front34", "side", "back34", "back")
 
-    # Course : les dessins tels quels (les poings y sont dessinés ; l'arme s'y accroche).
+    # Course : huit dessins par vue (les poings y sont dessinés ; l'arme s'y accroche).
     frames["side/run"] = bases("side", 0, 4) + bases("side", 1, 4)
-    frames["front/run"] = inbetween(bases("multi", 0, 4))
-    back_torso = torso_bounds(Base(sheets["pose"]["cells"][1][1], sheets["pose"]["k"]))
-    k_run = sheets["multi"]["k"] / sheets["pose"]["k"]  # les deux planches n'ont pas la même échelle
-    frames["back/run"] = inbetween([fix_back_scarf(b, (back_torso[0] / k_run, back_torso[1] / k_run)) for b in bases("multi", 1, 4)])
-    frames["front34/run"] = inbetween(bases("multi", 2, 4))
-    # Trois quarts dos : une rangée de six dessins, ajoutée après que la palette a été fixée (la
-    # nouvelle vue prend donc exactement les couleurs des autres). Sa course est dessinée à la
-    # taille des poses debout : on la ramasse comme le sont les courses d'origine.
-    row = figures(args[3], 6)
-    sheets["pose34"] = {"k": row["k"], "cells": [row["cells"][0][:2]]}
-    sheets["run34"] = {"k": row["k"], "cells": [row["cells"][0][2:]]}
-    run34 = [compact(b, 0.83) for b in bases("run34", 0, 4)]
-    frames["back34/run"] = inbetween(run34)
-
+    for view, name in (("front", "course-face"), ("back", "course-dos"), ("front34", "course-trois-quarts-face"), ("back34", "course-trois-quarts-dos")):
+        frames[f"{view}/run"] = run_frames(art / f"{name}.png")
     # Course, pistolets en main : mêmes dessins sans les poings, que le jeu tend vers la cible.
-    for view in ("side", "front", "back", "front34"):
+    for view in all_views:
         frames[f"{view}/grun"] = [hide_fists(b, every=True) for b in frames[f"{view}/run"]]
-    # De trois quarts dos, un poing passe derrière le corps une image sur deux : on le retire avant
-    # d'interpoler, sinon l'image intermédiaire en garde la moitié.
-    frames["back34/grun"] = inbetween([hide_fists(b, every=True) for b in run34])
 
     def poses(view, lateral, stand, act, guns):
         """Toutes les poses debout d'une vue. `stand` : le dessin au repos ; `act`, `guns` : le corps
@@ -989,8 +980,10 @@ def main():
         guns = strip_arms(g, torso)
         poses(view, view == "front34", stand, act, guns)
         acts[view] = act
-    # Trois quarts dos : comme sur la planche des poses, l'épée puis les pistolets en main.
-    b, g = (Base(c, sheets["pose34"]["k"]) for c in sheets["pose34"]["cells"][0])
+    # Trois quarts dos : comme sur la planche des poses, l'épée puis les pistolets en main (les
+    # quatre images de course qui suivent sur la planche ont laissé place à la course en huit).
+    row = figures(art / "trois-quarts-dos.png", 6)
+    b, g = (Base(c, row["k"]) for c in row["cells"][0][:2])
     b = cut_weapon(b, 1, 5.5, 3.0)
     g = cut_weapon(cut_weapon(g, -1, 5.0, 2.6, 3.4), 1, 5.0, 2.6, 3.4)
     torso = torso_bounds(g)
@@ -1000,32 +993,39 @@ def main():
 
     # Profil debout : dessiné, bras le long du corps (le jeu dessine les siens, même au repos).
     # Son élan, sa fente et son recul sont de vrais dessins, là où les autres vues se penchent.
-    side, side_guns, wind, lunge, recoil = side_frames(args[4], [[-1.0, -8.5], [8.0, -10.5]])
+    side, side_guns, wind, lunge, recoil = side_frames(art / "profil-debout.png", [[-1.0, -8.5], [8.0, -10.5]])
     poses("side", True, side, side, side_guns)
     frames["side/wind"] = [flutter(wind, 0.4)]
     frames["side/hurt"] = [flutter(recoil, 1.2), frames["side/hurt"][1]]
     acts["side"] = side
 
     # Fentes : dans chaque vue, le coup porté et son prolongement sont un corps dessiné.
-    lunges = {"side": lunge, **lunge_frames(args[7], acts)}
+    lunges = {"side": lunge, **lunge_frames(art / "attaques.png", acts)}
     for view, b in lunges.items():
         frames[f"{view}/strike"] = [flutter(b, 2.0)]
         frames[f"{view}/follow"] = [flutter(eased(b, 0.6), 3.4)]
 
+    # Recul : dessiné lui aussi (celui du profil vient de sa propre planche), puis il se redresse.
+    for view, b in recoil_frames(art / "recul.png", acts).items():
+        frames[f"{view}/hurt"] = [flutter(b, 1.2), frames[f"{view}/hurt"][1]]
+
     # Chute et bond de joie : une seule suite dessinée chacune, que toutes les vues jouent
     # (Cayenne se tourne vers nous pour tomber comme pour fêter une vague).
-    frames["fall"] = ko_frames(args[5], Base(pose["cells"][0][2], pose["k"]))
-    frames["cheer"] = cheer_frames(args[6])
+    frames["fall"] = ko_frames(art / "chute.png", Base(pose["cells"][0][2], pose["k"]))
+    frames["cheer"] = cheer_frames(art / "victoire.png")
 
-    # Ruée : la plus grande foulée de chaque course, étirée vers l'avant (avec et sans poings).
-    for view, pick in (("side", (3, 7)), ("front34", (0, 2)), ("back34", (0, 2)), ("front", (0, 2)), ("back", (0, 2))):
-        if view != "side" and len(frames[f"{view}/run"]) == 8:
-            pick = (0, 4)  # les mêmes dessins, une fois la course doublée
+    # Ruée : une pose dessinée par vue. L'estocade en ruée et la ruée pistolets en main gardent
+    # la plus grande foulée de la course, étirée vers l'avant : le poing de devant y porte la
+    # lame, et le jeu y dessine ses bras.
+    for view, pair in dash_frames(art / "ruee.png", {v: frames[f"{v}/run"][0] for v in all_views}).items():
+        frames[f"{view}/dash"] = pair
+    for view in all_views:
+        pick = (3, 7) if view == "side" else (0, 4)
         if view in ("side", "front34", "back34"):
             rush = lambda b0: b0.lean(1.8, hip=6.0, neck=12.0).warp(scale(1.07, 0.96))
         else:
             rush = lambda b0: b0.warp(scale(0.97, 1.05))
-        frames[f"{view}/dash"] = [rush(frames[f"{view}/run"][i]) for i in pick]
+        frames[f"{view}/rush"] = [rush(frames[f"{view}/run"][i]) for i in pick]
         frames[f"{view}/gdash"] = [rush(frames[f"{view}/grun"][i]) for i in pick]
 
     # ── Re-pixellisation et planche ──

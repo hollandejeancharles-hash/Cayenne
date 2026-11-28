@@ -34,12 +34,12 @@ l'interface et le thème musical de secours sont générés par le code de ce d�
 
 Fournis par Mothzr :
 
-- les sprites de Cayenne en jeu (`src/assets/hero/`), tirés de huit planches (`art/cayenne/`) :
-  trois d'origine (course dans quatre vues, poses debout) et cinq générées avec Higgsfield
-  — modèle GPT Image 2.6 — d'après elles (¾ dos, profil debout, chute, bond de joie, fentes).
-  `scripts/hero-sprites.py` les re-pixellise, les recale et les complète (les petites poses et
-  les images intermédiaires de course en sont dérivées ; l'épée, les pistolets et le fourreau
-  sont redessinés d'après ces planches) ;
+- les sprites de Cayenne en jeu (`src/assets/hero/`), tirés de quatorze planches
+  (`art/cayenne/`) : trois d'origine (course dans quatre vues, poses debout) et onze générées
+  avec Higgsfield — modèle GPT Image 2.6 — d'après elles (¾ dos, profil debout, courses en
+  huit images, fentes, recul, ruée, chute, bond de joie). `scripts/hero-sprites.py` les
+  re-pixellise, les recale et les complète (les petites poses en sont dérivées ; l'épée, les
+  pistolets et le fourreau sont redessinés d'après ces planches) ;
 - ses douze portraits illustrés, affichés pendant les dialogues et dans le HUD
   (`src/assets/portraits/`), découpés dans deux planches d'expressions par
   `scripts/portraits.py`.
