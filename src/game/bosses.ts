@@ -18,8 +18,15 @@ function play(e: Enemy, strip: string, fps = 8, loop = true): void {
   e.loop = loop;
 }
 
-/** Phase du combat : 1, puis 2 sous deux tiers de la vie, 3 sous un tiers. */
-const phase = (e: Enemy): number => (e.hp < e.maxHp / 3 ? 3 : e.hp < (e.maxHp * 2) / 3 ? 2 : 1);
+/** Avance des paliers de phase, en fraction de la vie : le Carolina Reaper de l'échelle de
+ * Scoville la règle au départ de la partie (voir scoville.ts), 0 sinon. */
+let edge = 0;
+export function setPhaseEdge(f: number): void {
+  edge = f;
+}
+
+/** Phase du combat : 1, puis 2 sous deux tiers de la vie, 3 sous un tiers (plus tôt avec du piquant). */
+export const phase = (e: Enemy): number => (e.hp < e.maxHp * (1 / 3 + edge) ? 3 : e.hp < e.maxHp * (2 / 3 + edge) ? 2 : 1);
 const fury = (e: Enemy): boolean => phase(e) >= 2;
 
 function go(e: Enemy, state: string, t: number): void {

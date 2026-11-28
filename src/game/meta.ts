@@ -23,10 +23,14 @@ export interface MetaState {
   spices: string[];
   foes: string[];
   lands: string[];
+  /** Échelle de Scoville (voir scoville.ts) : rangs des piments activés, et plus fort piquant
+   * (en degrés) avec lequel la Fadeur a été vaincue, 0 si aucun. */
+  heat: Record<string, number>;
+  heatBest: number;
 }
 
 function fresh(): MetaState {
-  return { seeds: 0, total: 0, runs: 0, ranks: {}, unlocked: [], loadout: { melee: 'katana', ranged: 'akimbo' }, spices: [], foes: [], lands: [] };
+  return { seeds: 0, total: 0, runs: 0, ranks: {}, unlocked: [], loadout: { melee: 'katana', ranged: 'akimbo' }, spices: [], foes: [], lands: [], heat: {}, heatBest: 0 };
 }
 
 let state: MetaState = load();
@@ -143,6 +147,14 @@ export function applyRoots(g: Game): void {
 /** Le carnet se remplit au fil des parties. */
 export function note(kind: 'spices' | 'foes' | 'lands', id: string): void {
   if (!state[kind].includes(id)) state[kind].push(id);
+}
+
+/** La Fadeur vaincue avec `deg` degrés de piquant : vrai si c'est le plus fort à ce jour. */
+export function beatHeat(deg: number): boolean {
+  if (deg <= state.heatBest) return false;
+  state.heatBest = deg;
+  saveMeta();
+  return true;
 }
 
 /** Graines rapportées d'une partie : vagues tenues, gardiens délivrés, ennemis vaincus, moins

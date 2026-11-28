@@ -170,10 +170,14 @@ export class Director {
     g.audio.sfx(boss ? 'boss' : 'wave');
   }
 
+  /** Ennemis en plus à la fois, hors vagues de gardien : le piquant (Trinidad Scorpion) le règle
+   * au départ de la partie (voir scoville.ts). */
+  capBonus = 0;
+
   /** Combien d'ennemis vivants à la fois : peu, façon Returnal, pour lire chaque annonce. */
   cap(): number {
     if (this.isBossWave()) return 3;
-    return Math.min(12, 4 + Math.ceil(this.wave / 2) + Math.floor(this.level('swarm') / 2));
+    return Math.min(12, 4 + Math.ceil(this.wave / 2) + Math.floor(this.level('swarm') / 2)) + this.capBonus;
   }
 
   /** Les petites bêtes (larves, rats) ne comptent que pour moitié. */
