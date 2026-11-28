@@ -546,11 +546,11 @@ export class Game {
   togglePause(): void {
     if (this.state === 'play') {
       this.state = 'pause';
-      this.audio.music(this.boss ? 'boss' : this.world.biome.music, true);
+      this.audio.music(this.boss ? 'gardien' : this.world.biome.music, true);
       this.ui.showPause(this);
     } else if (this.state === 'pause') {
       this.state = 'play';
-      this.audio.music(this.boss ? 'boss' : this.world.biome.music);
+      this.audio.music(this.boss ? 'gardien' : this.world.biome.music);
       this.ui.screen('play');
     }
   }
@@ -573,7 +573,8 @@ export class Game {
 
   private gameOver(): void {
     this.state = 'over';
-    this.audio.music(null);
+    // Braises éteintes : la musique de la défaite, si la bande originale l'a.
+    this.audio.music(this.audio.has('defaite') ? 'defaite' : null);
     this.audio.sfx('over');
     // La Fadeur le prend : le monde perd sa couleur pendant que la caméra se resserre.
     this.grayTo(1, 1.3);
@@ -619,7 +620,9 @@ export class Game {
       }
     }
     this.state = 'cards';
-    this.audio.music(this.world.biome.music, true);
+    // Le choix des épices a son propre air s'il existe ; sinon la musique de la terre, assourdie.
+    if (this.audio.has('epices')) this.audio.music('epices');
+    else this.audio.music(this.world.biome.music, true);
     const boss = this.director.isBossWave();
     this.choices = rollChoices(this, 3, boss ? 2 : 0, boss);
     this.ui.showCards(this, this.choices);
@@ -1094,7 +1097,7 @@ export class Game {
     this.state = 'talk';
     this.ui.screen('talk');
     this.ui.bars(true);
-    this.audio.music(this.boss ? 'boss' : this.world.biome.music, true);
+    this.audio.music(this.boss ? 'gardien' : this.world.biome.music, true);
     if (wait <= 0) this.sayLine(lines, 0);
   }
 
@@ -1114,7 +1117,7 @@ export class Game {
     this.ui.talkEnd();
     this.ui.bars(false);
     this.ui.screen('play');
-    this.audio.music(this.boss ? 'boss' : this.world.biome.music);
+    this.audio.music(this.boss ? 'gardien' : this.world.biome.music);
     t.then();
   }
 
@@ -2407,7 +2410,7 @@ export class Game {
       this.boss = e;
       this.bossFury = false;
       this.bossPhase = 1;
-      this.audio.music('boss');
+      this.audio.music('gardien');
       if (id === 'daitengu') {
         e.state = 'intro';
         e.t = 1.1;

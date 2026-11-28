@@ -104,6 +104,8 @@ export class Input {
       if (e.button === 2) this.rightDown = false;
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Le premier geste, où qu'il soit sur la page (écran titre compris), ouvre le son.
+    window.addEventListener('pointerdown', () => this.gesture(), { capture: true });
   }
 
   private gesture(): void {

@@ -57,6 +57,15 @@ ramenées à une vraie grille de pixels par `scripts/illustrations.py`. Les nouv
 Le générique du jeu ne crédite que Black Cloud Studio et Mothzr ; ce fichier garde la liste
 complète.
 
+## Musique
+
+Le thème de l'écran titre, **« Quest for the Crystal Peak »**, est de Mothzr
+(`src/assets/music/title.ogg`, converti du WAV d'origine) ; il accompagne aussi le prologue.
+Les autres musiques viennent du pack Ninja Adventure (voir plus haut) en attendant la bande
+originale : chaque moment du jeu a déjà son nom de piste (`foret`, `marais`, `ruines`,
+`jardin`, `cendre`, `cristal`, `neige`, `neant`, `gardien`, `prologue`, `defaite`, `epices`,
+`echo`), et il suffit de déposer le fichier correspondant dans `src/assets/music/`.
+
 ## Cinématique d'ouverture
 
 Jouée par le moteur du jeu, avec ses propres décors, créatures et sprites.

@@ -287,7 +287,7 @@ function runScene(act: number, chasers: string[], credit: [string, string] | und
     credit,
     logo,
     enter: 'cut',
-    music: 'fight',
+    music: 'foret',
     speed: !logo,
     zoom: logo ? [1.12, 1.0] : [1.14, 1.2],
     dur: logo ? 6.4 : 3.1,
@@ -350,7 +350,7 @@ export function opening(): Scene[] {
     {
       // 1. Le Jardin : un long travelling sur un monde en couleurs.
       act: 4,
-      music: 'title',
+      music: 'prologue',
       calm: true,
       kicker: 'Prologue',
       text: ['Jadis, le Jardin des Mille Épices parfumait le monde.', 'Chaque épice y gardait une saveur… et un pouvoir.'],
@@ -408,7 +408,7 @@ export function opening(): Scene[] {
       // 3. La Fadeur : un éclair, la horde défile, la couleur s'en va, l'orage gronde.
       act: 8,
       enter: 'flash',
-      music: 'castle',
+      music: 'prologue',
       calm: true,
       text: ['Puis vint la Fadeur : une brume sans goût, affamée de tout ce qui en a.', 'Elle fit des esprits des yōkai, et des gardiens ses chiens.'],
       dur: 8.8,
@@ -564,7 +564,7 @@ export function opening(): Scene[] {
       //    Le premier yōkai abattu par chaque arme vaut un arrêt sur image.
       act: 1,
       enter: 'mosaic',
-      music: 'fight',
+      music: 'foret',
       text: ['Sa lame et ses akimbo reprennent ce que la Fadeur a volé.', 'Une vague vaincue, une épice rendue.'],
       dur: 8.6,
       zoom: [1.12, 1.24],
@@ -628,7 +628,7 @@ export function echo(): Scene[] {
   return [
     {
       act: 8,
-      music: 'castle',
+      music: 'echo',
       calm: true,
       kicker: 'L’Écho',
       text: ['Le Grand Tengu tombe. La Fadeur recule…', '…puis elle recrache le monde. Plus pâle. Plus affamé.'],

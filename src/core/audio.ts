@@ -22,6 +22,19 @@ const SAMPLES: Partial<Record<Sfx, [string[], number]>> = {
   coin: [['coin'], 0.45], break: [['hit7'], 0.45], chest: [['gold'], 0.6], cut: [['impact'], 0.25],
 };
 
+/** Bande originale : une piste par terre, plus les gardiens, le prologue, la défaite, le choix
+ * des épices et l'interlude. Tant qu'une piste manque dans src/assets/music/, celle du pack
+ * Ninja Adventure indiquée ici la remplace (déposer « foret.ogg » suffit à l'entendre en jeu). */
+const FALLBACK: Record<string, string> = {
+  foret: 'fight', marais: 'cave', ruines: 'ruins', jardin: 'temple', cendre: 'castle', cristal: 'cave', neige: 'temple', neant: 'castle',
+  gardien: 'boss', prologue: 'title', echo: 'title',
+};
+
+/** La piste demandée si le jeu l'a, sinon celle qui la remplace en attendant. */
+export function trackFor(name: string): string {
+  return MUSIC_URLS[name] ? name : FALLBACK[name] ?? name;
+}
+
 /** Bruitages d'interface, qu'on entend aussi sur l'écran d'accueil. */
 const UI_SFX = new Set<Sfx>(['hover', 'start', 'pick', 'reroll']);
 
@@ -123,10 +136,16 @@ export class AudioSys {
   }
 
   /** Choisit la piste de musique (ou aucune) ; `calm` l'étouffe pendant les menus. */
+  /** La piste existe-t-elle vraiment (et pas seulement par remplacement) ? */
+  has(name: string): boolean {
+    return !!MUSIC_URLS[name];
+  }
+
   music(track: string | null, calm = false): void {
+    if (track) track = trackFor(track);
     this.wantTrack = track;
     this.calm = calm;
-    this.mode = track === null ? 'off' : calm ? 'calm' : track === 'boss' ? 'boss' : 'battle';
+    this.mode = track === null ? 'off' : calm ? 'calm' : track === 'boss' || track === 'gardien' ? 'boss' : 'battle';
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime;

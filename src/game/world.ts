@@ -50,7 +50,7 @@ const BASE_BIOMES: Biome[] = [
   {
     id: 'forest', name: 'Forêt de Jade', kanji: '翠',
     ground: ['#12332c', '#184236', '#1f5443', '#2a6b52'], alt: ['#3a2f33', '#4a3b3a', '#5b4942', '#6d584c'], edge: '#0d2620',
-    ambient: '#8a92cc', fog: '#3a6f8a', mote: '#d4ff8a', moteKind: 'firefly', playerLight: '#fff0d0', rays: 0.5, music: 'fight',
+    ambient: '#8a92cc', fog: '#3a6f8a', mote: '#d4ff8a', moteKind: 'firefly', playerLight: '#fff0d0', rays: 0.5, music: 'foret',
     roster: ['slime', 'larva', 'bat', 'mushroom', 'bamboo'], boss: ['king', 'ancient'],
     flora: [['tree_green', 5], ['tree_pine', 4], ['tree_light', 2], ['grove_green', 0.7], ['grove_pine', 0.7], ['tree_small', 1.2], ['rock_gray', 1.4],
       ['rock_gray_s', 1], ['stump_dark', 0.5], ['log_moss', 0.5], ['bamboo', 1], ['bush_blue', 0.6], ['@shroom', 1.2], ['@grass', 2.4], ['pot', 0.25]],
@@ -60,7 +60,7 @@ const BASE_BIOMES: Biome[] = [
   {
     id: 'swamp', name: 'Marais des Kappa', kanji: '沼',
     ground: ['#17261f', '#1f3427', '#29452f', '#35573a'], alt: ['#13252e', '#18323c', '#1f414c', '#27525c'], edge: '#0e1a16',
-    ambient: '#7088a8', fog: '#2a5a5a', mote: '#9ad0e8', moteKind: 'rain', playerLight: '#e8f4e0', rays: 0, music: 'cave',
+    ambient: '#7088a8', fog: '#2a5a5a', mote: '#9ad0e8', moteKind: 'rain', playerLight: '#e8f4e0', rays: 0, music: 'marais',
     roster: ['kappa', 'snake', 'axolot', 'mollusc', 'octopus'], boss: ['frog', 'frog'],
     flora: [['tree_bonsai', 4], ['tree_dead', 2], ['giant_stump', 0.4], ['stump_dark', 1], ['log_moss', 1.2], ['moss_boulder', 1.6], ['bamboo_s', 1.2],
       ['bamboo', 1], ['bush_blue', 0.8], ['@shroom', 1.6], ['@grass', 2.6], ['moss_frog', 0.15]],
@@ -70,7 +70,7 @@ const BASE_BIOMES: Biome[] = [
   {
     id: 'ruins', name: 'Ruines Écarlates', kanji: '紅',
     ground: ['#33222a', '#432c30', '#553938', '#684842'], alt: ['#3c3a4c', '#4c4a5e', '#5e5c72', '#727088'], edge: '#24171e',
-    ambient: '#b890aa', fog: '#8a3a4a', mote: '#ff8a4a', moteKind: 'leaf', playerLight: '#fff0d0', rays: 0.25, music: 'ruins',
+    ambient: '#b890aa', fog: '#8a3a4a', mote: '#ff8a4a', moteKind: 'leaf', playerLight: '#fff0d0', rays: 0.25, music: 'ruines',
     roster: ['skeleton', 'spirit', 'lantern', 'ninja', 'samurai'], boss: ['shogun', 'shogun'],
     flora: [['tree_green~autumn', 4], ['tree_light~autumn', 3], ['tree_dead', 1.5], ['ruin_pillar', 1.3], ['ruin_pillar2', 1.3], ['pillar_g', 0.8],
       ['rock_brown', 1.2], ['rock_brown_s', 1], ['stump_orange', 0.6], ['bush_orange', 0.8], ['statue_monk_g', 0.2], ['@grass', 1.6], ['pot', 0.5], ['crate', 0.2]],
@@ -80,7 +80,7 @@ const BASE_BIOMES: Biome[] = [
   {
     id: 'sakura', name: 'Jardin des Cerisiers', kanji: '桜',
     ground: ['#1f2440', '#283054', '#333e68', '#3f4e7c'], alt: ['#4a4658', '#5a566a', '#6c687d', '#807c92'], edge: '#161a30',
-    ambient: '#a898d0', fog: '#a04a7a', mote: '#ffb0d0', moteKind: 'petal', playerLight: '#fff0f4', rays: 0.4, music: 'temple',
+    ambient: '#a898d0', fog: '#a04a7a', mote: '#ffb0d0', moteKind: 'petal', playerLight: '#fff0f4', rays: 0.4, music: 'jardin',
     roster: ['racoon', 'butterfly', 'monk', 'owl', 'tengu'], boss: ['tanuki', 'tanuki'],
     flora: [['tree_sakura', 6], ['grove_sakura', 0.8], ['big_sakura', 0.5], ['tree_small', 0.8], ['bamboo', 1], ['rock_gray', 1.2], ['rock_gray_s', 0.8],
       ['statue_fox', 0.25], ['bush_blue', 0.5], ['@grass', 2], ['pot', 0.3]],
@@ -90,7 +90,7 @@ const BASE_BIOMES: Biome[] = [
   {
     id: 'ash', name: 'Désert de Cendre', kanji: '灰',
     ground: ['#27232c', '#342f38', '#433d45', '#544c53'], alt: ['#3a171a', '#5a221e', '#7c2e22', '#a43f26'], edge: '#1a161e',
-    ambient: '#a88078', fog: '#a04a2a', mote: '#ff8a3c', moteKind: 'ember', playerLight: '#ffe6c0', rays: 0, music: 'castle',
+    ambient: '#a88078', fog: '#a04a2a', mote: '#ff8a3c', moteKind: 'ember', playerLight: '#ffe6c0', rays: 0, music: 'cendre',
     roster: ['flam', 'lizard', 'bomber', 'beast', 'dragon'], boss: ['brasier', 'brasier'],
     flora: [['tree_dead', 4], ['grove_dead', 0.7], ['rock_brown', 3], ['rock_brown_s', 2], ['boulder_brown_m', 1], ['boulder_brown_tall', 0.7],
       ['boulder_brown', 0.4], ['stump_orange', 0.7], ['ore_brown', 0.5], ['crystal_orange', 0.8], ['@bones', 1.6]],
@@ -100,7 +100,7 @@ const BASE_BIOMES: Biome[] = [
   {
     id: 'caves', name: 'Cavernes de Cristal', kanji: '晶',
     ground: ['#121838', '#19224e', '#222e66', '#2c3b80'], alt: ['#1e1436', '#2b1c4c', '#3a2664', '#4a307c'], edge: '#0c1028',
-    ambient: '#6068b8', fog: '#2a3a9a', mote: '#8af0ff', moteKind: 'dust', playerLight: '#e0f0ff', rays: 0, music: 'cave',
+    ambient: '#6068b8', fog: '#2a3a9a', mote: '#8af0ff', moteKind: 'dust', playerLight: '#e0f0ff', rays: 0, music: 'cristal',
     roster: ['bat', 'eye', 'mole', 'spider', 'cyclope'], boss: ['cyclop', 'cyclop'],
     flora: [['@crystal', 4], ['boulder_blue', 2.4], ['rock_blue_s', 1.5], ['rock_blue_s2', 1.5], ['boulder_gray_m', 1], ['boulder_gray_tall', 0.7],
       ['ore_gray', 1], ['crystal_blue', 1.2], ['crystal_pink', 0.8], ['crystal_green', 0.6], ['@shroom', 2]],
@@ -110,7 +110,7 @@ const BASE_BIOMES: Biome[] = [
   {
     id: 'snow', name: 'Pics Enneigés', kanji: '雪',
     ground: ['#33426c', '#40527e', '#506492', '#6278a6'], alt: ['#4a7aa0', '#588cb0', '#6a9ec0', '#80b2d0'], edge: '#28345a',
-    ambient: '#9aa6d8', fog: '#7a9ad0', mote: '#ffffff', moteKind: 'snow', playerLight: '#f0f6ff', rays: 0.3, music: 'temple',
+    ambient: '#9aa6d8', fog: '#7a9ad0', mote: '#ffffff', moteKind: 'snow', playerLight: '#f0f6ff', rays: 0.3, music: 'neige',
     roster: ['mouse', 'bear', 'reptile', 'spirit', 'trex'], boss: ['esprit', 'esprit'],
     flora: [['tree_snowpine', 4], ['tree_snowpine2', 3], ['tree_snow', 2.4], ['grove_snow', 0.6], ['grove_snowpine', 0.6], ['boulder_snow', 2],
       ['rock_snow_s', 1.6], ['snowball', 1], ['ice', 0.8], ['ice2', 0.8]],
@@ -120,7 +120,7 @@ const BASE_BIOMES: Biome[] = [
   {
     id: 'void', name: 'Néant Épicé', kanji: '虚',
     ground: ['#140a20', '#1e0f30', '#2a1540', '#371b52'], alt: ['#300f28', '#451536', '#5c1b44', '#782254'], edge: '#0c0614',
-    ambient: '#8062ae', fog: '#6a1f6a', mote: '#ff7ae0', moteKind: 'dust', playerLight: '#ffe0f4', rays: 0, music: 'castle',
+    ambient: '#8062ae', fog: '#6a1f6a', mote: '#ff7ae0', moteKind: 'dust', playerLight: '#ffe0f4', rays: 0, music: 'neant',
     roster: ['skull', 'sorcerer', 'vampire', 'shaman', 'demon'], boss: ['daitengu', 'daitengu'],
     flora: [['tree_dead~void', 3], ['grove_dead~void', 0.6], ['@crystal', 2.4], ['pillar_g', 1.6], ['statue_cyclop_g', 0.3], ['boulder_gray_tall~void', 1],
       ['rock_gray~void', 1.6], ['crystal_pink', 1.4], ['@bones', 1]],
