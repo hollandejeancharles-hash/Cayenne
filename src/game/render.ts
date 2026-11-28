@@ -89,6 +89,8 @@ export function renderGame(g: Game): void {
   const A = g.assets;
 
   g.world.drawGround(s, x0, y0, x1, y1);
+  g.world.drawGlow(gl, x0, y0, x1, y1);
+  g.world.prewarm(x0, y0, x1, y1);
   decorBuf.length = 0;
   g.world.decorIn(x0, y0, x1, y1, decorBuf);
 

@@ -6,6 +6,7 @@ import type { Assets } from '../core/assets';
 import { ctxOf, hexToRgb, hueShift, makeCanvas, type Sprite } from '../core/pixel';
 import { fbm2, hash2, TAU, valueNoise } from '../core/rng';
 import type { Art } from './art';
+import { Terrain, type Ground, type Look } from './terrain';
 
 type Tri = [string, string, string];
 export type MoteKind = 'firefly' | 'petal' | 'leaf' | 'ember' | 'dust' | 'snow' | 'rain';
@@ -128,6 +129,19 @@ const BASE_BIOMES: Biome[] = [
   },
 ];
 
+/** Matières du sol de chaque biome : texture de la terre, du chemin et des bassins, et les
+ * couleurs de celle des deux que la palette `alt` du biome ne donne pas. */
+const LOOKS: Record<string, Look & { alt: 'path' | 'pool'; other: string[]; accent: string }> = {
+  forest: { ground: 'grass', path: 'dirt', pool: 'water', wet: 0.7, lily: true, alt: 'path', other: ['#123a4a', '#1a4d5f', '#256678', '#5aa3ad'], accent: '#d4ff8a' },
+  swamp: { ground: 'grass', path: 'dirt', pool: 'water', wet: 0.57, lily: true, alt: 'pool', other: ['#272820', '#34342a', '#444236', '#575344'], accent: '#9ad0e8' },
+  ruins: { ground: 'earth', path: 'paved', pool: 'court', wet: 0.7, alt: 'path', other: ['#3f2c33', '#5e4040', '#7d5848', '#a37b5c'], accent: '#ff8a4a' },
+  sakura: { ground: 'grass', path: 'paved', pool: 'water', wet: 0.7, alt: 'path', other: ['#22407a', '#2d5594', '#3d70b0', '#86b4dc'], accent: '#ffb0d0' },
+  ash: { ground: 'ash', path: 'dirt', pool: 'embers', wet: 0.7, alt: 'pool', other: ['#39333a', '#4a4247', '#5d5356', '#746864'], accent: '#ff8a3c' },
+  caves: { ground: 'stone', path: 'dirt', pool: 'crystal', wet: 0.72, alt: 'pool', other: ['#272d50', '#343c66', '#434d7e', '#566396'], accent: '#d0ffff' },
+  snow: { ground: 'snow', path: 'dirt', pool: 'ice', wet: 0.68, alt: 'pool', other: ['#2c3760', '#374471', '#445485', '#55689b'], accent: '#ffffff' },
+  void: { ground: 'void', path: 'paved', pool: 'rift', wet: 0.72, alt: 'pool', other: ['#1f1a33', '#2b2446', '#3a315b', '#4d4174'], accent: '#ff9ae8' },
+};
+
 const ECHO = ['', ' · Écho', ' · Abîme', ' · Zénith', ' · Éternité'];
 
 /** Biome de l'acte n : les huit de base, puis des échos recolorés à l'infini. */
@@ -235,6 +249,8 @@ export interface Decor {
 
 interface Chunk {
   canvas: HTMLCanvasElement;
+  /** Calque lumineux du sol (veines de braise, de cristal…), ou rien. */
+  glow: HTMLCanvasElement | null;
   decor: Decor[];
 }
 
@@ -248,8 +264,6 @@ interface Poi {
 export const CHUNK = 256;
 const CELL = 32;
 const REGION = 416;
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const ALT_T = 0.6;
 
 export class World {
   biome: Biome = BASE_BIOMES[0];
@@ -260,9 +274,7 @@ export class World {
   private pois = new Map<string, Poi | null>();
   /** Décors retirés (tranchés, brisés) ou coffres ouverts pendant cet acte. */
   private gone = new Set<string>();
-  private gRGB: number[][] = [];
-  private aRGB: number[][] = [];
-  private eRGB: number[] = [0, 0, 0];
+  private terrain!: Terrain;
 
   constructor(
     private art: Art,
@@ -280,13 +292,23 @@ export class World {
     this.chunks.clear();
     this.pois.clear();
     this.gone.clear();
-    this.gRGB = b.ground.map(hexToRgb);
-    this.aRGB = b.alt.map(hexToRgb);
-    this.eRGB = hexToRgb(b.edge);
-  }
-
-  private material(wx: number, wy: number): number {
-    return fbm2(wx / 120, wy / 120, this.seed);
+    const look = LOOKS[b.id] ?? LOOKS.forest;
+    // Les biomes « écho » tournent leurs teintes : les couleurs propres au sol suivent.
+    const other = look.other.map((c) => (b.hue ? hueShift(c, b.hue) : c));
+    this.terrain = new Terrain(
+      seed,
+      look,
+      {
+        ground: b.ground,
+        path: look.alt === 'path' ? b.alt : other,
+        pool: look.alt === 'pool' ? b.alt : other,
+        edge: b.edge,
+        glow: look.pool === 'crystal' ? b.crystal[1] : b.glow,
+        accent: b.hue ? hueShift(look.accent, b.hue) : look.accent,
+      },
+      CHUNK,
+      { x: cx, y: cy, r: 40 },
+    );
   }
 
   /** Sprite d'un décor : « nom~variante » applique une teinte (automne, néant…). */
@@ -457,64 +479,35 @@ export class World {
   }
 
   private generate(cx: number, cy: number): Chunk {
-    const { seed, biome } = this;
-    const canvas = makeCanvas(CHUNK, CHUNK);
-    const g = ctxOf(canvas);
-    const img = g.createImageData(CHUNK, CHUNK);
-    const data = img.data;
+    const { seed, biome, terrain } = this;
     const x0 = cx * CHUNK;
     const y0 = cy * CHUNK;
-    let i = 0;
-    for (let py = 0; py < CHUNK; py++) {
-      const wy = y0 + py;
-      for (let px = 0; px < CHUNK; px++) {
-        const wx = x0 + px;
-        const m = this.material(wx, wy);
-        const n = valueNoise(wx / 22, wy / 22, seed + 7) * 0.72 + valueNoise(wx / 5, wy / 5, seed + 13) * 0.28;
-        const dith = BAYER[((wy & 3) << 2) | (wx & 3)] / 16 - 0.5;
-        let idx = Math.floor(n * 4.4 - 0.2 + dith * 1.1);
-        idx = idx < 0 ? 0 : idx > 3 ? 3 : idx;
-        let rgb: number[];
-        if (m > ALT_T) rgb = this.aRGB[idx];
-        // Liseré sombre au bord des chemins — seulement là où un chemin commence vraiment.
-        else if (m > ALT_T - 0.012 && (this.material(wx + 4, wy + 3) > ALT_T || this.material(wx - 4, wy - 3) > ALT_T)) rgb = this.eRGB;
-        else rgb = this.gRGB[idx];
-        data[i++] = rgb[0];
-        data[i++] = rgb[1];
-        data[i++] = rgb[2];
-        data[i++] = 255;
-      }
-    }
-    g.putImageData(img, 0, 0);
+    const pois = this.poisNear(x0, y0, x0 + CHUNK, y0 + CHUNK);
+    const ground = terrain.build(cx, cy, pois);
+    const { canvas } = ground;
+    const g = ctxOf(canvas);
+    // Distance au bord du chemin et du bassin en un point du chunk (positive à l'intérieur).
+    const at = (f: Float32Array, wx: number, wy: number): number => {
+      const px = Math.max(0, Math.min(ground.n - 1, Math.round(wx - x0) + ground.m));
+      const py = Math.max(0, Math.min(ground.n - 1, Math.round(wy - y0) + ground.m));
+      return f[py * ground.n + px];
+    };
 
-    // Détails peints dans le sol : touffes et fleurs du pack, cailloux, fissures.
-    for (let ty = 0; ty < CHUNK / 16; ty++) {
-      for (let tx = 0; tx < CHUNK / 16; tx++) {
-        const gx = cx * 16 + tx;
-        const gy = cy * 16 + ty;
-        const h = hash2(gx, gy, seed + 31);
-        const x = tx * 16 + 3 + Math.floor(hash2(gx, gy, seed + 32) * 10);
-        const y = ty * 16 + 4 + Math.floor(hash2(gx, gy, seed + 33) * 10);
-        const alt = this.material(x0 + x, y0 + y) > ALT_T - 0.02;
-        if (!alt && biome.decals.length && h < biome.decalDensity) {
-          // Fleurs et touffes fondues dans le sol : assombries, peu saturées.
+    // Touffes et fleurs du pack, fondues dans la terre : elles poussent par plaques.
+    if (biome.decals.length) {
+      for (let ty = 0; ty < CHUNK / 16; ty++) {
+        for (let tx = 0; tx < CHUNK / 16; tx++) {
+          const gx = cx * 16 + tx;
+          const gy = cy * 16 + ty;
+          const x = tx * 16 + 3 + Math.floor(hash2(gx, gy, seed + 32) * 10);
+          const y = ty * 16 + 4 + Math.floor(hash2(gx, gy, seed + 33) * 10);
+          if (at(ground.path, x0 + x, y0 + y) > -3 || at(ground.pool, x0 + x, y0 + y) > -3) continue;
+          const patch = valueNoise((x0 + x) / 90, (y0 + y) / 90, seed + 35);
+          if (hash2(gx, gy, seed + 31) > biome.decalDensity * (0.35 + 3 * patch * patch)) continue;
           const s = this.assets.prop(biome.decals[Math.floor(hash2(gx, gy, seed + 34) * biome.decals.length)], biome.hue, 0.8, 0.66);
           g.globalAlpha = 0.9;
           g.drawImage(s.img, x - s.ax, y - s.ay + 6);
           g.globalAlpha = 1;
-        } else if (h > 0.9) {
-          g.fillStyle = alt ? biome.alt[3] : biome.ground[3];
-          g.fillRect(x, y, 2, 1);
-          g.fillStyle = alt ? biome.alt[0] : biome.ground[0];
-          g.fillRect(x, y + 1, 2, 1);
-        } else if (alt && h > 0.8) {
-          g.fillStyle = biome.alt[0];
-          g.fillRect(x, y, 1, 3);
-          g.fillRect(x + 1, y + 2, 2, 1);
-        } else if (!alt && h > 0.84) {
-          g.fillStyle = biome.ground[3];
-          g.fillRect(x, y, 1, 1);
-          g.fillRect(x + 2, y + 1, 1, 1);
         }
       }
     }
@@ -529,7 +522,6 @@ export class World {
       }
       decor.push(d);
     };
-    const pois = this.poisNear(x0, y0, x0 + CHUNK, y0 + CHUNK);
     for (const p of pois) {
       for (const [name, dx, dy] of p.items) {
         const x = Math.round(p.x + dx);
@@ -538,9 +530,9 @@ export class World {
       }
     }
 
-    // Végétation : une cellule de 32 px porte au plus un décor.
+    // Végétation : une cellule de 32 px porte au plus un décor. Elle se serre en fourrés et
+    // s'éclaircit en clairières ; les grands arbres préfèrent les fourrés.
     const w = biome.flora;
-    const total = w.reduce((a, f) => a + f[1], 0);
     const n = CHUNK / CELL;
     for (let j = 0; j < n; j++) {
       for (let k = 0; k < n; k++) {
@@ -551,18 +543,27 @@ export class World {
         const y = gy * CELL + 8 + Math.floor(hash2(gx, gy, seed + 101) * 20);
         if (Math.hypot(x - this.clearX, y - this.clearY) < 64) continue;
         if (pois.some((p) => Math.hypot(x - p.x, (y - p.y) * 1.2) < p.r)) continue;
-        const m = this.material(x, y);
+        const path = at(ground.path, x, y);
+        const pool = at(ground.pool, x, y);
         const flip = hash2(gx, gy, seed + 103) < 0.5;
-        if (m > ALT_T + 0.02) {
-          // Le long des chemins : lanternes de pierre et, rarement, un torii.
-          if (h < 0.02) push(this.make('torii', x, y));
-          else if (h < 0.07) push(this.make('@lantern', x, y));
+        if (path > -9) {
+          // Les lanternes de pierre bordent les chemins ; rarement, un torii les enjambe.
+          if (path > 4 && h < 0.014 && pool < -8) push(this.make('torii', x, y));
+          else if (path < -3 && pool < -4 && h < 0.16) push(this.make('@lantern', x, y));
           continue;
         }
-        if (m > ALT_T - 0.04 || h > biome.density) continue;
+        if (pool > -5) continue;
+        const thick = terrain.thick(x, y);
+        if (h > biome.density * (0.3 + 1.7 * thick)) continue;
+        let total = 0;
+        const weight = (f: [string, number]): number => {
+          const m = f[0][0] === '@' ? 0 : metaOf(f[0].split('~')[0]).solid;
+          return f[1] * (m >= 5 ? 0.35 + 1.5 * thick : 1.25 - 0.7 * thick);
+        };
+        for (const f of w) total += weight(f);
         let t = hash2(gx, gy, seed + 102) * total;
         let kind = 0;
-        while (kind < w.length - 1 && t > w[kind][1]) t -= w[kind++][1];
+        while (kind < w.length - 1 && t > weight(w[kind])) t -= weight(w[kind++]);
         const name = w[kind][0];
         if (name === '@grass') {
           // Touffe d'herbes hautes à trancher
@@ -571,7 +572,7 @@ export class World {
         } else push(this.make(name, x, y, flip));
       }
     }
-    return { canvas, decor };
+    return { canvas, glow: ground.glow, decor };
   }
 
   /** Dessine le sol couvrant le rectangle monde donné. */
@@ -582,6 +583,28 @@ export class World {
     const cy1 = Math.floor(y1 / CHUNK);
     for (let cy = cy0; cy <= cy1; cy++) {
       for (let cx = cx0; cx <= cx1; cx++) g.drawImage(this.chunk(cx, cy).canvas, cx * CHUNK, cy * CHUNK);
+    }
+  }
+
+  /** Dessine le calque lumineux du sol (à additionner à la scène). */
+  drawGlow(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void {
+    for (let cy = Math.floor(y0 / CHUNK); cy <= Math.floor(y1 / CHUNK); cy++) {
+      for (let cx = Math.floor(x0 / CHUNK); cx <= Math.floor(x1 / CHUNK); cx++) {
+        const c = this.chunk(cx, cy);
+        if (c.glow) g.drawImage(c.glow, cx * CHUNK, cy * CHUNK);
+      }
+    }
+  }
+
+  /** Prépare d'avance, un par appel, les chunks qui bordent la vue : pas d'à-coup en marchant. */
+  prewarm(x0: number, y0: number, x1: number, y1: number): void {
+    const M = 96;
+    for (let cy = Math.floor((y0 - M) / CHUNK); cy <= Math.floor((y1 + M) / CHUNK); cy++) {
+      for (let cx = Math.floor((x0 - M) / CHUNK); cx <= Math.floor((x1 + M) / CHUNK); cx++) {
+        if (this.chunks.has(cx + ',' + cy)) continue;
+        this.chunk(cx, cy);
+        return;
+      }
     }
   }
 
