@@ -60,6 +60,11 @@ export interface Player extends HeroState {
   trailT: number;
   /** Une frappe a déjà été portée pendant la ruée en cours. */
   dashHit: boolean;
+  /** Fenêtre d'esquive parfaite ouverte au départ de la ruée, et déjà récompensée ou non. */
+  dodgeT: number;
+  dodged: boolean;
+  /** Après une esquive parfaite : le prochain coup d'épée est une riposte (coup critique). */
+  riposteT: number;
   dead: boolean;
 }
 
@@ -239,6 +244,8 @@ interface HitOpts {
   kb?: number;
   color?: string;
   quiet?: boolean;
+  /** Durée pendant laquelle un ennemi ordinaire, touché, perd l'initiative. */
+  stun?: number;
 }
 
 type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk';
@@ -308,6 +315,16 @@ export class Game {
   shakeAmt = 0;
   hitstop = 0;
   slowmo = 0;
+  /** Coup de caméra directionnel : il pousse l'image dans le sens du choc, puis revient. */
+  kick = { x: 0, y: 0 };
+  /** Appuis gardés en mémoire (secondes réelles) : une ruée ou un coup demandés un peu tôt,
+   * ou pendant un arrêt sur impact, partent dès que c'est possible au lieu d'être perdus. */
+  private bufDash = 0;
+  private bufAtk = 0;
+  /** Coups critiques portés pendant la frappe en cours (pour doser l'arrêt sur impact). */
+  private critHits = 0;
+  /** Temps réel avant qu'une esquive parfaite puisse de nouveau ralentir le temps. */
+  private dodgeSlow = 0;
   kills = 0;
   haste = 1;
   rerolls = 2;
@@ -378,7 +395,7 @@ export class Game {
       hp: 100, maxHp: 100, dmgMult: 1, atkSpeed: 1, speedMult: 1, crit: 0.05, critMult: 1.8, rangeMult: 1, armor: 0, regen: 0,
       dashMax: 1, dashCharges: 1, dashCd: 0, dashT: 0,
       atkT: 0, combo: 0, comboT: 0, swingT: 0, ammo: AMMO, ammoMax: AMMO, gunCd: 0, reloadT: 0, reloadMult: 1,
-      inv: 0, powers: {}, shieldUp: false, shieldT: 0, seedT: 1, boltT: 2, orbitA: 0, ghostT: 0, stepT: 0, trailT: 0, dashHit: false, dead: false,
+      inv: 0, powers: {}, shieldUp: false, shieldT: 0, seedT: 1, boltT: 2, orbitA: 0, ghostT: 0, stepT: 0, trailT: 0, dashHit: false, dodgeT: 0, dodged: false, riposteT: 0, dead: false,
     };
   }
 
@@ -1026,6 +1043,8 @@ export class Game {
     }
 
     if (this.state === 'play') {
+      if (inp.dashPressed()) this.bufDash = 0.16;
+      if (inp.attackPressed()) this.bufAtk = 0.2;
       let dt = rdt;
       if (this.hitstop > 0) {
         this.hitstop -= rdt;
@@ -1036,6 +1055,9 @@ export class Game {
       }
       if (dt > 0) this.step(dt);
       this.director.update(this, dt, rdt);
+      this.bufDash = Math.max(0, this.bufDash - rdt);
+      this.bufAtk = Math.max(0, this.bufAtk - rdt);
+      this.dodgeSlow -= rdt;
     } else if (this.state === 'cine') {
       this.cineStep(rdt);
     } else if (this.state === 'talk') {
@@ -1110,6 +1132,11 @@ export class Game {
       tx += Math.cos(p.aim) * 14;
       ty += Math.sin(p.aim) * 10;
     }
+    // Elle devance un peu la course : on voit mieux ce qui arrive.
+    if (this.state === 'play' && !this.shot) {
+      tx += p.vx * 0.11;
+      ty += p.vy * 0.08;
+    }
     if (this.state === 'title') {
       tx += Math.sin(this.clock * 0.25) * 10;
       ty += Math.cos(this.clock * 0.2) * 4 - 8;
@@ -1119,6 +1146,9 @@ export class Game {
     this.cam.y += (ty - this.cam.y) * k;
     this.shakeAmt *= Math.exp(-11 * dt);
     if (this.shakeAmt < 0.05) this.shakeAmt = 0;
+    const kd = Math.exp(-16 * dt);
+    this.kick.x *= kd;
+    this.kick.y *= kd;
   }
 
   // ── Cayenne ───────────────────────────────────────────────────────────────
@@ -1201,6 +1231,8 @@ export class Game {
       if (p.dashCd <= 0) {
         p.dashCharges++;
         p.dashCd = DASH_CD;
+        // La ruée est prête : un souffle clair aux pieds de Cayenne le signale.
+        if (this.state === 'play') this.wave(p.x, p.y, 2, 10, 'rgba(200,255,226,0.75)', 0.2);
       }
     }
     if (p.regen > 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + p.regen * dt);
@@ -1214,7 +1246,10 @@ export class Game {
     }
 
     // Ruée : brève, invulnérable, rechargée vite.
-    if (inp.dashPressed() && p.dashCharges > 0 && p.dashT <= 0) {
+    p.dodgeT -= dt;
+    p.riposteT -= dt;
+    if (this.bufDash > 0 && p.dashCharges > 0 && p.dashT <= 0) {
+      this.bufDash = 0;
       let dx = mx;
       let dy = my;
       if (!p.moving) {
@@ -1226,6 +1261,8 @@ export class Game {
       p.dashY = dy / len;
       p.dashT = 0.17;
       p.dashHit = false;
+      p.dodgeT = 0.2;
+      p.dodged = false;
       this.dust(p.x, p.y, 7, -p.dashX * 46, -p.dashY * 30);
       this.wave(p.x, p.y, 3, 15, 'rgba(255,255,255,0.5)', 0.22);
       if (p.dashCharges === p.dashMax) p.dashCd = DASH_CD;
@@ -1326,14 +1363,22 @@ export class Game {
     this.touchDecor(p.x, p.y, 10, false);
 
     // Frapper pendant la ruée porte une estocade (une par ruée), sans attendre la cadence.
+    const atk = inp.attackHeld() || this.bufAtk > 0;
     if (p.dashing) {
-      if (inp.attackHeld() && !p.dashHit && p.dashT < 0.12) this.dashStrike();
-    } else if (inp.attackHeld() && p.atkT <= 0) this.attack();
+      if (atk && !p.dashHit && p.dashT < 0.12) {
+        this.bufAtk = 0;
+        this.dashStrike();
+      }
+    } else if (atk && p.atkT <= 0) {
+      this.bufAtk = 0;
+      this.attack();
+    }
     // Akimbo : tir maintenu, tant que la lame ne travaille pas.
-    else if (inp.specialHeld() && !inp.attackHeld() && !p.swing && p.gunCd <= 0) this.fire();
+    else if (inp.specialHeld() && !atk && !p.swing && p.gunCd <= 0) this.fire();
     this.hero.update(dt, p);
     // La lame reflète les épices acquises : braises, givre, étincelles.
     const tip = this.hero.tip(p);
+    if (p.riposteT > 0 && this.rng.chance(dt * 40)) this.spark(tip.x + this.rng.range(-2, 2), tip.y + this.rng.range(-2, 2), '#7dffd8', -10);
     if (this.lvl('fantome') && this.rng.chance(dt * 16)) this.spark(tip.x, tip.y, '#ff9a4a', -28);
     if (this.lvl('givre') && this.rng.chance(dt * 9)) this.spark(tip.x, tip.y, '#9adfff', 16);
     if (this.lvl('sichuan') && this.rng.chance(dt * 7)) this.spark(tip.x + this.rng.range(-3, 3), tip.y + this.rng.range(-3, 3), '#ffe14a', 0);
@@ -1372,22 +1417,28 @@ export class Game {
     const range = (third ? 37 : 30) * p.rangeMult;
     const half = third ? 1.5 : 1.05;
     const dir = p.combo === 1 ? -1 : 1;
+    // Aimantation : la lame se tourne vers l'ennemi le plus proche du geste, et l'élan comble
+    // l'écart s'il est un peu trop loin. Le coup part du point où l'élan va porter Cayenne.
+    const reach = this.lungeTarget(range, half);
     p.swing = { a: p.aim, half, dir, t: 0, dur: third ? 0.36 : 0.24, kind: third ? 'heavy' : 'slash' };
     this.faceAim();
-    p.lx += Math.cos(p.aim) * 75;
-    p.ly += Math.sin(p.aim) * 75;
+    const push = 75 + reach * 12;
+    p.lx += Math.cos(p.aim) * push;
+    p.ly += Math.sin(p.aim) * push;
+    const ox = p.x + Math.cos(p.aim) * reach * 0.85;
+    const oy = p.y + Math.sin(p.aim) * reach * 0.85;
     const color = third ? '#ffb347' : '#ff3b5c';
     const dur = p.swingT * 1.5;
     this.slashes.push({ x: 0, y: 0, follow: true, a: p.aim, r: range, half, t: dur * 0.3, dur, dir, color });
     // La lame arrache quelques étincelles, projetées dans le sens du geste.
     for (let i = 0; i < (third ? 6 : 3); i++) {
       const a = p.aim + dir * half * this.rng.range(-0.2, 1);
-      this.sparks(p.x + Math.cos(a) * range * 0.95, p.y - 7 + Math.sin(a) * range * 0.95, a + (dir * Math.PI) / 2, 0.35, 1, third ? 170 : 130, third ? '#ffe2a8' : '#ffd0d8');
+      this.sparks(ox + Math.cos(a) * range * 0.95, oy - 7 + Math.sin(a) * range * 0.95, a + (dir * Math.PI) / 2, 0.35, 1, third ? 170 : 130, third ? '#ffe2a8' : '#ffd0d8');
     }
-    if (third) this.dust(p.x + Math.cos(p.aim) * 10, p.y, 5, Math.cos(p.aim) * 30, Math.sin(p.aim) * 20);
+    if (third || reach > 6) this.dust(p.x + Math.cos(p.aim) * 6, p.y, third ? 5 : 3, -Math.cos(p.aim) * 30, -Math.sin(p.aim) * 20);
     this.audio.sfx(third ? 'slash3' : 'slash');
     const dmg = this.playerDamage() * (third ? 1.7 : 1);
-    this.strike(p.x, p.y - 7, p.aim, range, half, dmg, third);
+    this.strike(ox, oy - 7, p.aim, range, half, dmg, third);
 
     const echo = this.lvl('sesame');
     if (echo && this.rng.chance(0.2 * echo)) {
@@ -1410,6 +1461,36 @@ export class Game {
     }
   }
 
+  /** Oriente le coup vers la cible la mieux placée devant Cayenne ; renvoie l'élan
+   * supplémentaire (en pixels) pour l'atteindre, 0 si elle est déjà à portée. */
+  private lungeTarget(range: number, half: number): number {
+    const p = this.player;
+    let best: Enemy | null = null;
+    let score = Infinity;
+    let gap = 0;
+    let ang = p.aim;
+    for (const e of this.enemies) {
+      if (!this.open(e)) continue;
+      const ex = e.x - p.x;
+      const ey = e.y - 5 - e.z - (p.y - 7);
+      const d = Math.hypot(ex, ey) - e.r;
+      if (d > range + 22) continue;
+      const a = Math.atan2(ey, ex);
+      const da = Math.abs(angDiff(p.aim, a));
+      if (da > Math.min(half, 0.75)) continue;
+      const sc = d + da * 40 + (e.boss ? -10 : 0);
+      if (sc < score) {
+        score = sc;
+        best = e;
+        gap = d;
+        ang = a;
+      }
+    }
+    if (!best) return 0;
+    p.aim += Math.max(-0.35, Math.min(0.35, angDiff(p.aim, ang)));
+    return Math.max(0, Math.min(18, gap - range * 0.7));
+  }
+
   /** Frappe en ruée : une estocade longue et étroite, plus forte qu'un coup normal. */
   private dashStrike(): void {
     const p = this.player;
@@ -1430,6 +1511,8 @@ export class Game {
 
   private strike(x: number, y: number, a: number, range: number, half: number, dmg: number, heavy: boolean): void {
     let hits = 0;
+    this.critHits = 0;
+    const riposte = this.player.riposteT > 0;
     for (const e of this.enemies) {
       if (!this.open(e)) continue;
       const ex = e.x - x;
@@ -1438,7 +1521,7 @@ export class Game {
       if (d - e.r > range) continue;
       const ang = Math.atan2(ey, ex);
       if (d > e.r + 7 && Math.abs(angDiff(a, ang)) > half) continue;
-      this.damageEnemy(e, dmg, { melee: true, a: ang, kb: heavy ? 210 : 130 });
+      this.damageEnemy(e, dmg, { melee: true, a: ang, kb: heavy ? 210 : 130, stun: heavy ? 0.22 : 0.12 });
       hits++;
     }
     // Elle frôle les feuillages : ils frissonnent et laissent tomber quelques feuilles.
@@ -1483,9 +1566,41 @@ export class Game {
       this.hitDecor(d);
     }
     if (hits) {
-      this.stop(heavy ? 0.07 : 0.035);
+      // Plus la lame mord de chair, plus l'image s'arrête : chaque ennemi touché, chaque
+      // critique ajoute un instant ; la caméra est poussée dans le sens du coup.
+      this.stop(Math.min(0.11, (heavy ? 0.07 : 0.035) + 0.008 * (hits - 1) + (this.critHits ? 0.02 : 0)));
       this.shake(heavy ? 4.5 : 2);
+      this.kickCam(a, heavy ? 3.2 : 1.6);
+      if (riposte) {
+        this.player.riposteT = 0;
+        this.text(x + Math.cos(a) * range * 0.7, y - 22 + Math.sin(a) * range * 0.4, 'Riposte', '#7dffd8', 9);
+        this.ring(x, y, 4, range, '#7dffd8', 0.22);
+      }
     }
+  }
+
+  kickCam(a: number, n: number): void {
+    this.kick.x += Math.cos(a) * n;
+    this.kick.y += Math.sin(a) * n;
+  }
+
+  /** Esquive parfaite : une attaque allait toucher pendant la ruée. Le temps ralentit un
+   * instant, la ruée se recharge plus vite, et le prochain coup d'épée sera une riposte. */
+  private dodged(x: number, y: number): void {
+    const p = this.player;
+    if (p.dodgeT <= 0 || p.dodged || this.state !== 'play') return;
+    p.dodged = true;
+    p.riposteT = 1.3;
+    // La ruée se recharge plus vite (pas d'un coup : on n'enchaîne pas les esquives sans fin).
+    if (p.dashCharges < p.dashMax) p.dashCd = Math.max(0.05, p.dashCd - 0.3);
+    if (this.dodgeSlow <= 0) {
+      this.slowmo = Math.max(this.slowmo, 0.2);
+      this.dodgeSlow = 2.5;
+    }
+    this.text(p.x, p.y - 30, 'Esquive', '#7dffd8', 9);
+    this.ring(p.x, p.y - 8, 6, 26, '#7dffd8', 0.28);
+    this.sparks(p.x, p.y - 8, Math.atan2(p.y - y, p.x - x), 1.2, 6, 150, '#c8fff0');
+    this.audio.sfx('dodge');
   }
 
   /** Décors au contact : la ruée fauche l'herbe, toucher un coffre l'ouvre. */
@@ -1564,6 +1679,7 @@ export class Game {
     });
     p.lx -= ca * 16;
     p.ly -= sa * 16;
+    if (this.state === 'play') this.kickCam(aim + Math.PI, 0.7);
     // La douille saute sur le côté.
     this.parts.push({
       x: p.x - ca * 2, y: p.y - 10, vx: -sa * side * 46 - ca * 24 + this.rng.range(-12, 12), vy: -78 + this.rng.range(-14, 14),
@@ -1692,12 +1808,16 @@ export class Game {
     let dmg = amount * e.armor;
     let crit = false;
     if (o.melee || o.canCrit) {
-      crit = this.rng.chance(p.crit);
-      if (crit) dmg *= p.critMult;
+      crit = (o.melee && p.riposteT > 0) || this.rng.chance(p.crit);
+      if (crit) {
+        dmg *= p.critMult;
+        this.critHits++;
+      }
     }
     const frost = this.lvl('givre');
     if (frost && e.chill > 0) dmg *= 1 + 0.1 * frost;
     e.hp -= dmg;
+    if (o.a !== undefined) e.hitA = o.a;
     if (!o.quiet) e.flash = e.boss ? 0.05 : 0.1;
     // Un gardien au repos ou en marche accuse le coup avec sa propre animation (le jeu ne la
     // relance pas tant que la précédente n'est pas finie depuis un instant : pas de raideur).
@@ -1707,6 +1827,13 @@ export class Game {
     if (o.kb && o.a !== undefined && e.def.kb > 0 && e.armor >= 1) {
       e.kx += Math.cos(o.a) * o.kb * e.def.kb;
       e.ky += Math.sin(o.a) * o.kb * e.def.kb;
+    }
+    // Un ennemi ordinaire touché au sol vacille : il s'écrase sous le coup et perd un instant
+    // l'initiative (son attaque en préparation est retardée d'autant). Il reprend pied ensuite
+    // un court moment avant de pouvoir être de nouveau ébranlé : pas d'enfermement sans fin.
+    if (o.stun && !e.boss && e.z < 1 && e.stun < -0.25) {
+      e.stun = o.stun * (e.elite ? 0.5 : 1) * Math.min(1, e.def.kb + 0.4);
+      e.squash = Math.max(e.squash, o.stun > 0.15 ? 0.34 : 0.22);
     }
     const top = e.y - e.z - (e.boss ? 40 : 16 * e.scale) - 4;
     const armored = e.armor < 1;
@@ -1793,8 +1920,10 @@ export class Game {
     this.kills++;
     const cols = this.palette(e);
     // Il vole en éclats, qui retombent et rebondissent ; un souffle court le long du sol.
-    this.debris(e.x, e.y - 7 - e.z, e.y + 1, cols, e.boss ? 70 : e.elite ? 22 : 12, e.boss ? 200 : 110);
-    this.sparks(e.x, e.y - 7 - e.z, 0, Math.PI, e.boss ? 18 : 6, e.boss ? 240 : 150, '#ffffff');
+    // Abattu d'un coup orienté, ses éclats partent dans le sens du coup.
+    const dir = !e.boss && !Number.isNaN(e.hitA);
+    this.debris(e.x, e.y - 7 - e.z, e.y + 1, cols, e.boss ? 70 : e.elite ? 22 : 12, e.boss ? 200 : 110, dir ? e.hitA : 0, dir ? 85 : 0);
+    this.sparks(e.x, e.y - 7 - e.z, dir ? e.hitA : 0, dir ? 0.8 : Math.PI, e.boss ? 18 : 6, e.boss ? 240 : 170, '#ffffff');
     this.wave(e.x, e.y, e.r * 0.6, e.r * (e.boss ? 5 : 2.8), 'rgba(255,255,255,0.75)', e.boss ? 0.5 : 0.24);
     this.dust(e.x, e.y, e.boss ? 14 : 4);
     this.fx('smoke', e.x, e.y - 7 * e.scale - e.z, { fps: 14, scale: e.boss ? 2.4 : e.scale });
@@ -1861,9 +1990,15 @@ export class Game {
     this.pickups.push({ x, y: y - 6, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, t: 18 });
   }
 
-  hurtPlayer(amount: number, fx: number, fy: number): void {
+  /** `dodge` : l'attaque peut être esquivée de justesse (pas une flaque qui brûle encore). */
+  hurtPlayer(amount: number, fx: number, fy: number, dodge = true): void {
     const p = this.player;
-    if (p.dead || p.inv > 0 || this.state !== 'play') return;
+    if (p.dead || this.state !== 'play') return;
+    if (p.dodgeT > 0) {
+      if (dodge) this.dodged(fx, fy);
+      return;
+    }
+    if (p.inv > 0) return;
     if (p.shieldUp) {
       p.shieldUp = false;
       p.shieldT = 16 - 3 * this.lvl('vanille');
@@ -1887,6 +2022,7 @@ export class Game {
     this.sparks(p.x, p.y - 8, a, 0.7, 8, 190, '#ff8a9a');
     this.wave(p.x, p.y, 4, 22, 'rgba(255,90,110,0.8)', 0.3);
     this.shake(8);
+    this.kickCam(a, 4);
     this.stop(0.09);
     this.ui.flash('hurt');
     this.audio.sfx('hurt');
@@ -1949,7 +2085,7 @@ export class Game {
       id: this.nextId++, def, x, y, vx: 0, vy: 0, kx: 0, ky: 0, r: def.r * (elite ? 1.2 : 1), hp, maxHp: hp,
       dmg: def.dmg * d.dmgMul() * (elite ? 1.2 : 1), speed: def.speed * d.speedMul(), state: 'idle', t: this.rng.range(0.2, 0.6),
       cd: this.rng.range(1, 2.4), n: 0, m: 0, ax: 1, ay: 0, tx: x, ty: y, face: x < this.player.x ? 1 : -1, dir: 0, anim: this.rng.range(0, 3), pose: 0,
-      z: 0, flash: 0, hurtT: -1, squash: 0, alpha: 1, spawnT: 0, burn: 0, burnDps: 0, burnTick: 0, chill: 0, elite, boss: !!def.boss,
+      z: 0, flash: 0, hurtT: -1, stun: -1, hitA: NaN, squash: 0, alpha: 1, spawnT: 0, burn: 0, burnDps: 0, burnTick: 0, chill: 0, elite, boss: !!def.boss,
       scale: (def.scale ?? 1) * (elite ? 1.25 : 1), tier: d.tier(), dead: false, contact: !!def.contact, hidden: false, armor: 1, orbitCd: 0,
       tele: null, blink: false, skin: def.sprites[v % def.sprites.length], hue: Math.floor(v / def.sprites.length) * 70, strip: 'Idle', ft: 0, fps: 8, loop: true,
     };
@@ -2000,11 +2136,20 @@ export class Game {
       e.hurtT -= dt;
       e.pose -= dt;
       e.orbitCd -= dt;
-      e.tele = null;
-      e.blink = false;
       e.squash -= e.squash * Math.min(1, 9 * dt);
-      e.def.ai(e, this, dt);
-      if (e.dead) continue;
+      e.stun -= dt;
+      if (e.stun > 0) {
+        // Il vacille : son élan propre retombe, seul le recul le porte encore ; son annonce
+        // d'attaque reste affichée, figée, le temps qu'il reprenne pied.
+        const k = Math.min(1, 14 * dt);
+        e.vx -= e.vx * k;
+        e.vy -= e.vy * k;
+      } else {
+        e.tele = null;
+        e.blink = false;
+        e.def.ai(e, this, dt);
+        if (e.dead) continue;
+      }
 
       if (e.burn > 0) {
         e.burn -= dt;
@@ -2037,7 +2182,8 @@ export class Game {
       const dx = p.x - e.x;
       const dy = p.y - e.y;
       const d2 = dx * dx + dy * dy;
-      if (e.contact && !e.hidden && e.z < 5 && d2 < (e.r * 0.75 + 3) ** 2) {
+      // Un ennemi qui vacille ne blesse pas au contact, et la ruée passe au travers.
+      if (e.contact && !e.hidden && e.z < 5 && e.stun <= 0 && p.dodgeT <= 0 && d2 < (e.r * 0.75 + 3) ** 2) {
         const before = p.hp;
         this.hurtPlayer(e.dmg, e.x, e.y);
         // Les vampires se repaissent de leurs morsures.
@@ -2111,7 +2257,10 @@ export class Game {
             }
           }
         }
-      } else if (!p.dashing && p.inv <= 0 && Math.hypot(p.x - b.x, p.y - 7 - b.y) < b.r + 3.5) {
+      } else if (p.dashing || p.dodgeT > 0) {
+        // Frôlée pendant la ruée : la balle poursuit sa route, Cayenne l'a esquivée.
+        if (!p.dodged && Math.hypot(p.x - b.x, p.y - 7 - b.y) < b.r + 7) this.dodged(b.x, b.y);
+      } else if (p.inv <= 0 && Math.hypot(p.x - b.x, p.y - 7 - b.y) < b.r + 3.5) {
         this.hurtPlayer(b.dmg, b.x, b.y);
         b.life = 0;
       }
@@ -2166,7 +2315,7 @@ export class Game {
         h.tick -= dt;
         if (inside && h.tick <= 0) {
           h.tick = 0.45;
-          this.hurtPlayer(h.dmg * 0.5, h.x, h.y);
+          this.hurtPlayer(h.dmg * 0.5, h.x, h.y, false);
         }
       }
     }
@@ -2175,15 +2324,18 @@ export class Game {
     this.lobs = this.lobs.filter((l) => l.t < l.dur);
     for (const b of this.beams) {
       b.t += dt;
-      if (!b.hit && !p.dashing) {
+      if (!b.hit) {
         // Distance de Cayenne au segment du rayon
         const px = p.x - b.x;
         const py = p.y - 8 - b.y;
         const along = Math.max(0, Math.min(b.len, px * Math.cos(b.a) + py * Math.sin(b.a)));
         const off = Math.hypot(px - Math.cos(b.a) * along, py - Math.sin(b.a) * along);
         if (off < b.w / 2 + 4) {
-          b.hit = true;
-          this.hurtPlayer(b.dmg, b.x, b.y);
+          if (p.dashing || p.dodgeT > 0) this.dodged(b.x, b.y);
+          else {
+            b.hit = true;
+            this.hurtPlayer(b.dmg, b.x, b.y);
+          }
         }
       }
     }
@@ -2293,14 +2445,16 @@ export class Game {
   }
 
   /** Éclats projetés en l'air, qui retombent et rebondissent sur le sol à la hauteur `floor`. */
-  debris(x: number, y: number, floor: number, colors: string[], n: number, speed: number): void {
+  debris(x: number, y: number, floor: number, colors: string[], n: number, speed: number, pa = 0, push = 0): void {
     if (this.parts.length > 700) return;
+    const px = Math.cos(pa) * push;
+    const py = Math.sin(pa) * push * 0.6;
     for (let i = 0; i < n; i++) {
       const a = this.rng.angle();
       const sp = this.rng.range(speed * 0.25, speed);
       const life = this.rng.range(0.5, 1);
       this.parts.push({
-        x: x + this.rng.range(-3, 3), y: y + this.rng.range(-3, 3), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6 - this.rng.range(40, 120),
+        x: x + this.rng.range(-3, 3), y: y + this.rng.range(-3, 3), vx: Math.cos(a) * sp + px * this.rng.range(0.5, 1.2), vy: Math.sin(a) * sp * 0.6 + py - this.rng.range(40, 120),
         life, max: life, color: this.rng.pick(colors), size: this.rng.chance(0.35) ? 2 : 1, grav: 420, glow: false, floor: floor + this.rng.range(-3, 4), drag: 1.2,
       });
     }

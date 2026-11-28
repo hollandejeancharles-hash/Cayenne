@@ -109,10 +109,11 @@ const TEMPLATE = `
         <div><dt>Frappe</dt><dd><kbd>Clic gauche</kbd> · <kbd>J</kbd></dd></div>
         <div><dt>Akimbo</dt><dd><kbd>Clic droit</kbd> · <kbd>K</kbd> maintenu</dd></div>
         <div><dt>Ruée</dt><dd><kbd>Espace</kbd></dd></div>
-      <div><dt>Estocade</dt><dd>frapper pendant la ruée</dd></div>
+        <div><dt>Estocade</dt><dd>frapper pendant la ruée</dd></div>
+        <div><dt>Esquive parfaite</dt><dd>ruée au dernier moment : riposte</dd></div>
         <div><dt>Pause · Son</dt><dd><kbd>Échap</kbd> · <kbd>M</kbd></dd></div>
       </dl>
-      <p class="controls-touch" id="controls-touch" hidden>Glissez à gauche pour bouger. Les boutons à droite frappent, tirent aux akimbo (maintenir) et déclenchent la ruée. Frappe maintenue pendant la ruée : estocade. Cayenne vise seul.</p>
+      <p class="controls-touch" id="controls-touch" hidden>Glissez à gauche pour bouger. Les boutons à droite frappent, tirent aux akimbo (maintenir) et déclenchent la ruée. Frappe maintenue pendant la ruée : estocade. Une ruée au moment où une attaque allait toucher ralentit le temps, et le coup suivant est une riposte. Cayenne vise seul.</p>
     </div>
   </section>
 

@@ -60,6 +60,10 @@ export interface Enemy {
   flash: number;
   /** Gardien : temps restant de son animation « touché » (négatif : depuis combien de temps elle est finie). */
   hurtT: number;
+  /** > 0 : vacille sous un coup (comportement suspendu) ; négatif : depuis combien de temps il a repris pied. */
+  stun: number;
+  /** Direction du dernier coup reçu (NaN : aucun coup orienté). */
+  hitA: number;
   squash: number;
   alpha: number;
   /** > 0 : en train de se matérialiser. */

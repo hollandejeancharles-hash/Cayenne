@@ -18,6 +18,9 @@ export class Input {
   touchAttack = false;
   touchSpecial = false;
   private touchDash = false;
+  private touchTap = false;
+  /** Clic gauche enfoncé depuis la dernière image (même relâché aussitôt). */
+  private mouseTap = false;
 
   // Manette
   private padMoveX = 0;
@@ -28,6 +31,8 @@ export class Input {
   private padSpecial = false;
   private padDashPrev = false;
   private padDash = false;
+  private padAttackPrev = false;
+  private padTap = false;
   private padOk = true;
 
   onFirstGesture: (() => void) | null = null;
@@ -61,7 +66,7 @@ export class Input {
       }
       this.setMouse(e);
       this.usingMouse = true;
-      if (e.button === 0) this.mouseDown = true;
+      if (e.button === 0) this.mouseDown = this.mouseTap = true;
       if (e.button === 2) this.rightDown = true;
     });
     window.addEventListener('pointerup', (e) => {
@@ -148,7 +153,10 @@ export class Input {
       el.addEventListener('pointercancel', up);
       el.addEventListener('contextmenu', (e) => e.preventDefault());
     };
-    hold(btnAttack, (v) => (this.touchAttack = v));
+    hold(btnAttack, (v) => {
+      this.touchAttack = v;
+      if (v) this.touchTap = true;
+    });
     hold(btnSpecial, (v) => (this.touchSpecial = v));
     hold(btnDash, (v) => {
       if (v) this.touchDash = true;
@@ -178,6 +186,8 @@ export class Input {
       this.padAimY = dz(p.axes[3] ?? 0);
       const b = (i: number) => !!p.buttons[i]?.pressed;
       this.padAttack = b(2) || b(7);
+      if (this.padAttack && !this.padAttackPrev) this.padTap = true;
+      this.padAttackPrev = this.padAttack;
       this.padSpecial = b(3) || b(1) || b(6);
       const dash = b(0) || b(5);
       if (dash && !this.padDashPrev) this.padDash = true;
@@ -192,6 +202,7 @@ export class Input {
     this.pressed.clear();
     this.touchDash = false;
     this.padDash = false;
+    this.mouseTap = this.touchTap = this.padTap = false;
   }
 
   down(code: string): boolean {
@@ -223,6 +234,11 @@ export class Input {
 
   attackHeld(): boolean {
     return this.mouseDown || this.down('KeyJ') || this.touchAttack || this.padAttack;
+  }
+
+  /** Appui sur l'attaque pendant cette image : le jeu le garde en mémoire un instant. */
+  attackPressed(): boolean {
+    return this.mouseTap || this.hit('KeyJ') || this.touchTap || this.padTap;
   }
 
   specialHeld(): boolean {

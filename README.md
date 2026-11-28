@@ -44,9 +44,18 @@ npm run dev        # serveur local avec rechargement à chaud
 | Akimbo (maintenir)| clic droit, `K`             | bouton Akimbo      |
 | Ruée (invulnérable)| `Espace`, `Maj`            | bouton Ruée        |
 | Estocade          | frapper pendant la ruée     | Frappe pendant Ruée |
+| Esquive parfaite  | ruée au moment où une attaque allait toucher | idem |
 | Choisir une carte | clic, `1` `2` `3`, `R` relance | toucher la carte |
 | Pause · son       | `Échap` · `M`               | boutons du HUD     |
 | Histoire, dialogues | `Entrée` avance, `Échap` passe | toucher · « Passer » |
+
+Une ruée prise au moment où une balle, un rayon ou un coup allait toucher est une **esquive
+parfaite** : le temps ralentit un instant, la ruée se recharge plus vite et le coup d'épée
+suivant est une **riposte**, toujours critique. Les appuis sont gardés en mémoire un court
+instant (ruée 0,16 s, frappe 0,2 s), y compris pendant les arrêts sur impact : un coup demandé
+un peu tôt part dès que possible. La lame s'oriente vers l'ennemi le mieux placé devant
+Cayenne et l'élan comble un petit écart ; un ennemi ordinaire touché vacille un instant
+(son attaque en préparation est retardée, il ne blesse plus au contact), puis reprend pied.
 
 La lame tranche aussi les projectiles ennemis, les herbes hautes, les pots et les caisses.
 Les attaques ennemies sont toujours annoncées au sol (zone rouge) avant de frapper. Les

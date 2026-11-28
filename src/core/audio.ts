@@ -8,7 +8,7 @@ export type Sfx =
   | 'slash' | 'slash3' | 'hit' | 'crit' | 'kill' | 'dash' | 'hurt' | 'special' | 'shoot'
   | 'hover' | 'pick' | 'wave' | 'clear' | 'boss' | 'boom' | 'zap' | 'heal' | 'spawn'
   | 'shield' | 'over' | 'parry' | 'start' | 'reroll' | 'coin' | 'break' | 'chest' | 'cut' | 'thrust'
-  | 'gun' | 'empty' | 'reload' | 'talk' | 'impact';
+  | 'gun' | 'empty' | 'reload' | 'talk' | 'impact' | 'dodge';
 
 type Mode = 'off' | 'calm' | 'battle' | 'boss';
 
@@ -272,6 +272,12 @@ export class AudioSys {
         // Claquement sec : souffle bref, puis un coup grave qui retombe.
         this.noise(0.05, 0.2, 'highpass', 2600 * r(), 900);
         this.tone('square', 310 * r(), 70, 0.06, 0.13);
+        break;
+      case 'dodge':
+        // Souffle qui monte et petite cloche claire : le temps se suspend.
+        this.noise(0.16, 0.22, 'bandpass', 900, 5200, 0, 1.6);
+        this.tone('triangle', 1175, 2350, 0.18, 0.13);
+        this.tone('sine', 1760, 1760, 0.3, 0.08, 0.05);
         break;
       case 'empty':
         this.tone('square', 1500, 1200, 0.02, 0.06);

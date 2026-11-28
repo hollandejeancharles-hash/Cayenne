@@ -114,8 +114,8 @@ export function renderGame(g: Game): void {
   if (r.resize()) g.ui.pixel(r.scale, r.dpr);
   const b = g.world.biome;
   const sh = g.shakeAmt;
-  const camX = g.cam.x - r.vw / 2 + (sh ? (Math.random() * 2 - 1) * sh : 0);
-  const camY = g.cam.y - r.vh / 2 + (sh ? (Math.random() * 2 - 1) * sh : 0);
+  const camX = g.cam.x - r.vw / 2 + g.kick.x + (sh ? (Math.random() * 2 - 1) * sh : 0);
+  const camY = g.cam.y - r.vh / 2 + g.kick.y + (sh ? (Math.random() * 2 - 1) * sh : 0);
   r.begin(camX, camY, b.ambient);
   const s = r.s;
   const gl = r.g;
