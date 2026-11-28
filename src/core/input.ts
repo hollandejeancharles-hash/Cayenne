@@ -1,4 +1,12 @@
 // Entrées unifiées : clavier (positions physiques, donc ZQSD comme WASD), souris, tactile, manette.
+//
+// Manette (disposition standard) : stick gauche bouger, stick droit viser, X / RT frapper,
+// Y / B / LT akimbo, A / RB ruée, LB Ultime, Start pause. Dans les menus : croix ou stick gauche
+// pour choisir, A pour valider, B pour revenir, Y pour relancer les cartes. Vibrations : `rumble`.
+
+/** Boutons de la disposition standard. */
+export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, SELECT: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 } as const;
+export type NavDir = 'up' | 'down' | 'left' | 'right';
 
 export class Input {
   private keys = new Set<string>();
@@ -34,6 +42,24 @@ export class Input {
   private padAttackPrev = false;
   private padTap = false;
   private padOk = true;
+  /** Boutons enfoncés à cette image et à la précédente (appuis = fronts montants). */
+  private padNow: boolean[] = [];
+  private padPrev: boolean[] = [];
+  private padIndex = -1;
+  /** Vrai tant que la dernière entrée vient de la manette (focus visible, vibrations). */
+  usingPad = false;
+  /** Navigation au stick dans les menus : direction tenue et délai avant répétition. */
+  private navHeld: NavDir | null = null;
+  private navT = 0;
+  private navOut: NavDir | null = null;
+  /** Intensité des vibrations (réglages), et fin de la vibration en cours avec sa force. */
+  rumbleScale = 1;
+  private rumbleEnd = 0;
+  private rumbleMag = 0;
+  private touchUlt = false;
+  /** Manette branchée ou débranchée depuis la dernière image (pour l'annoncer). */
+  padEvent: 'on' | 'off' | null = null;
+  private padSeen = false;
 
   onFirstGesture: (() => void) | null = null;
 
@@ -42,6 +68,7 @@ export class Input {
       if (e.repeat) return;
       this.keys.add(e.code);
       this.pressed.add(e.code);
+      this.usingPad = false;
       // Attaquer au clavier rend la visée automatique jusqu'au prochain mouvement de souris.
       if (e.code === 'KeyJ' || e.code === 'KeyK' || e.code === 'KeyL') this.usingMouse = false;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
@@ -57,6 +84,7 @@ export class Input {
       if (e.pointerType === 'touch') return;
       this.setMouse(e);
       this.usingMouse = true;
+      this.usingPad = false;
     });
     canvas.addEventListener('pointerdown', (e) => {
       this.gesture();
@@ -92,7 +120,7 @@ export class Input {
   }
 
   /** Branche le stick virtuel et les boutons tactiles. */
-  attachTouch(zone: HTMLElement, knob: HTMLElement, base: HTMLElement, btnAttack: HTMLElement, btnDash: HTMLElement, btnSpecial: HTMLElement): void {
+  attachTouch(zone: HTMLElement, knob: HTMLElement, base: HTMLElement, btnAttack: HTMLElement, btnDash: HTMLElement, btnSpecial: HTMLElement, btnUlt: HTMLElement): void {
     let id = -1;
     let ox = 0;
     let oy = 0;
@@ -161,12 +189,18 @@ export class Input {
     hold(btnDash, (v) => {
       if (v) this.touchDash = true;
     });
+    hold(btnUlt, (v) => {
+      if (v) this.touchUlt = true;
+    });
   }
 
   /** À appeler une fois par image, avant la logique. */
-  poll(): void {
+  poll(dt = 1 / 60): void {
     this.padMoveX = this.padMoveY = this.padAimX = this.padAimY = 0;
     this.padAttack = this.padSpecial = false;
+    [this.padPrev, this.padNow] = [this.padNow, this.padPrev];
+    this.padNow.length = 0;
+    let found = false;
     // Dans un cadre intégré sans permission « gamepad », l'appel lève une exception :
     // on renonce alors à la manette plutôt que de casser la boucle de jeu.
     let pads: (Gamepad | null)[] = [];
@@ -179,6 +213,9 @@ export class Input {
     }
     for (const p of pads) {
       if (!p || !p.connected) continue;
+      found = true;
+      this.padIndex = p.index;
+      for (let i = 0; i < p.buttons.length; i++) this.padNow[i] = !!p.buttons[i]?.pressed || (p.buttons[i]?.value ?? 0) > 0.5;
       const dz = (v: number) => (Math.abs(v) < 0.22 ? 0 : v);
       this.padMoveX = dz(p.axes[0] ?? 0);
       this.padMoveY = dz(p.axes[1] ?? 0);
@@ -193,8 +230,72 @@ export class Input {
       if (dash && !this.padDashPrev) this.padDash = true;
       this.padDashPrev = dash;
       if (this.padMoveX || this.padMoveY || this.padAttack) this.usingMouse = false;
+      if (this.padMoveX || this.padMoveY || this.padAimX || this.padAimY || this.padNow.some((v, i) => v && !this.padPrev[i])) {
+        this.usingPad = true;
+        this.usingMouse = false;
+      }
       break;
     }
+    if (found !== this.padSeen) {
+      this.padEvent = found ? 'on' : 'off';
+      this.padSeen = found;
+      if (!found) this.usingPad = false;
+    }
+    // Navigation des menus : la croix donne un pas par appui ; le stick, un pas, puis un pas
+    // toutes les 0,14 s tant qu'on le tient, après un premier délai.
+    this.navOut = this.padHit(PAD.UP) ? 'up' : this.padHit(PAD.DOWN) ? 'down' : this.padHit(PAD.LEFT) ? 'left' : this.padHit(PAD.RIGHT) ? 'right' : null;
+    const sx = this.padMoveX;
+    const sy = this.padMoveY;
+    const held: NavDir | null = Math.max(Math.abs(sx), Math.abs(sy)) < 0.6 ? null : Math.abs(sx) > Math.abs(sy) ? (sx > 0 ? 'right' : 'left') : sy > 0 ? 'down' : 'up';
+    if (held !== this.navHeld) {
+      this.navHeld = held;
+      this.navT = 0.36;
+      if (held && !this.navOut) this.navOut = held;
+    } else if (held) {
+      this.navT -= dt;
+      if (this.navT <= 0) {
+        this.navT = 0.14;
+        if (!this.navOut) this.navOut = held;
+      }
+    }
+  }
+
+  /** Une manette est branchée (et s'est déjà signalée au navigateur). */
+  get padConnected(): boolean {
+    return this.padSeen;
+  }
+
+  /** Bouton de manette enfoncé à cette image (et pas à la précédente). */
+  padHit(i: number): boolean {
+    return !!this.padNow[i] && !this.padPrev[i];
+  }
+
+  /** Pas de navigation dans un menu (croix, stick gauche, ou flèches du clavier si `keys`). */
+  nav(keys: boolean): NavDir | null {
+    if (this.navOut) return this.navOut;
+    if (!keys) return null;
+    return this.hit('ArrowUp') ? 'up' : this.hit('ArrowDown') ? 'down' : this.hit('ArrowLeft') ? 'left' : this.hit('ArrowRight') ? 'right' : null;
+  }
+
+  /** Vibration de la manette : `strong` (moteur lourd) et `weak` (moteur léger) de 0 à 1. Une
+   * secousse plus faible ne coupe pas une plus forte en cours. Sans manette en main, rien. */
+  rumble(strong: number, weak: number, ms: number): void {
+    if (!this.usingPad || this.rumbleScale <= 0 || this.padIndex < 0 || !this.padOk) return;
+    const now = performance.now();
+    const mag = Math.max(strong, weak);
+    if (now < this.rumbleEnd && mag < this.rumbleMag) return;
+    let pad: Gamepad | null = null;
+    try {
+      pad = navigator.getGamepads?.()[this.padIndex] ?? null;
+    } catch {
+      return;
+    }
+    const act = (pad as (Gamepad & { vibrationActuator?: { playEffect?: (t: string, p: object) => Promise<unknown> } }) | null)?.vibrationActuator;
+    if (!act?.playEffect) return;
+    const k = this.rumbleScale;
+    this.rumbleEnd = now + ms;
+    this.rumbleMag = mag;
+    act.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: Math.min(1, strong * k), weakMagnitude: Math.min(1, weak * k) }).catch(() => {});
   }
 
   /** À appeler en fin d'image : oublie les appuis ponctuels. */
@@ -203,6 +304,9 @@ export class Input {
     this.touchDash = false;
     this.padDash = false;
     this.mouseTap = this.touchTap = this.padTap = false;
+    this.touchUlt = false;
+    this.navOut = null;
+    this.padEvent = null;
   }
 
   down(code: string): boolean {
@@ -224,6 +328,11 @@ export class Input {
     if (this.down('KeyS') || this.down('ArrowDown')) y += 1;
     x += this.stickX + this.padMoveX;
     y += this.stickY + this.padMoveY;
+    // La croix de la manette déplace aussi Cayenne.
+    if (this.padNow[PAD.LEFT]) x -= 1;
+    if (this.padNow[PAD.RIGHT]) x += 1;
+    if (this.padNow[PAD.UP]) y -= 1;
+    if (this.padNow[PAD.DOWN]) y += 1;
     const len = Math.hypot(x, y);
     if (len > 1) {
       x /= len;
@@ -243,6 +352,22 @@ export class Input {
 
   specialHeld(): boolean {
     return this.rightDown || this.down('KeyK') || this.down('KeyE') || this.touchSpecial || this.padSpecial;
+  }
+
+  /** Déclenche l'Ultime : F (ou I à côté de J K L), LB à la manette, bouton tactile. */
+  ultPressed(): boolean {
+    return this.hit('KeyF', 'KeyI') || this.padHit(PAD.LB) || this.touchUlt;
+  }
+
+  /** Valider, revenir, pause, à la manette. */
+  padConfirm(): boolean {
+    return this.padHit(PAD.A);
+  }
+  padBack(): boolean {
+    return this.padHit(PAD.B);
+  }
+  padStart(): boolean {
+    return this.padHit(PAD.START);
   }
 
   dashPressed(): boolean {

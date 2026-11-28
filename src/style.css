@@ -681,7 +681,8 @@ button:focus-visible {
 
 /* Titre */
 #title {
-  background: radial-gradient(ellipse at 50% 54%, rgba(18, 11, 28, 0) 0, rgba(18, 11, 28, 0.5) 42%, rgba(18, 11, 28, 0.94) 100%);
+  background: radial-gradient(ellipse 70% 60% at 50% 52%, rgba(18, 11, 28, 0) 0, rgba(18, 11, 28, 0.18) 55%, rgba(18, 11, 28, 0.78) 100%),
+    linear-gradient(rgba(18, 11, 28, 0.55), rgba(18, 11, 28, 0) 24%, rgba(18, 11, 28, 0) 66%, rgba(18, 11, 28, 0.7));
   justify-content: space-between;
   padding-block: clamp(18px, 7vh, 84px) clamp(16px, 5vh, 60px);
 }
@@ -1791,4 +1792,353 @@ button:focus-visible {
   .btn {
     transition: none;
   }
+}
+
+/* ── Ultime ──────────────────────────────────────────────────────── */
+/* Jauge sous les PV : elle se remplit en combattant, flamboie quand elle est prête. */
+.ult {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  margin-top: 0.35em;
+  height: 0.85em;
+  background: #0c0714;
+  box-shadow: 0 0 0 1px #6a5a90;
+}
+.ult i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(#ff8a5a, #c8243f);
+  transition: width 0.15s;
+}
+.ult .ult-name {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  text-align: center;
+  font-size: 0.68em;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mist);
+  font-weight: 700;
+}
+.ult kbd {
+  position: relative;
+  z-index: 1;
+  font-size: 0.62em;
+  padding: 0 0.3em;
+  margin-right: 0.2em;
+  color: var(--ink);
+  background: var(--mist);
+}
+.ult.ready i,
+.ult.active i {
+  background: linear-gradient(#fff1b8, var(--gold) 45%, #ff7a2a);
+}
+.ult.ready {
+  box-shadow: 0 0 0 1px var(--ink), 0 0 0 2px var(--gold), 0 0 12px rgba(255, 200, 87, 0.8);
+  animation: ult-ready 0.9s steps(2) infinite;
+}
+.ult.ready .ult-name,
+.ult.active .ult-name {
+  color: var(--ink);
+}
+.ult.ready kbd {
+  background: var(--ink);
+  color: var(--gold);
+}
+@keyframes ult-ready {
+  50% {
+    box-shadow: 0 0 0 1px var(--ink), 0 0 0 2px #ff7a2a, 0 0 18px rgba(255, 122, 42, 0.9);
+  }
+}
+#t-ult {
+  display: none;
+  right: calc(max(22px, env(safe-area-inset-right, 0px)) + 132px);
+  bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+  background: rgba(255, 122, 42, 0.8);
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--gold), 0 0 18px rgba(255, 200, 87, 0.8);
+  font-size: 13px;
+}
+#t-ult.ready {
+  display: block;
+}
+
+/* Carton de l'Ultime : une bande sombre en biais traverse l'écran, Cayenne y entre, le nom du
+   coup s'écrit en face. Tout est fini en un peu plus d'une seconde. */
+#cutin {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  overflow: hidden;
+}
+#cutin .cut-band {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  top: 50%;
+  height: calc(var(--h, 118) * var(--cp, 3px) * 0.78);
+  min-height: 34%;
+  transform: translateY(-50%) skewY(-7deg) scaleY(0);
+  background: linear-gradient(90deg, rgba(18, 11, 28, 0.96), rgba(90, 16, 34, 0.94) 55%, rgba(18, 11, 28, 0.96));
+  box-shadow: 0 -4px 0 var(--gold), 0 4px 0 var(--gold), 0 0 0 9999px rgba(18, 11, 28, 0.35);
+}
+#cutin .cut-art {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--w) * var(--cp, 3px));
+  height: calc(var(--h) * var(--cp, 3px));
+  image-rendering: pixelated;
+  transform: translate(-130%, -50%);
+  opacity: 0;
+}
+#cutin .cut-text {
+  position: absolute;
+  right: 6%;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.1em;
+  transform: translate(40%, -50%);
+  opacity: 0;
+}
+#cutin .cut-kanji {
+  font-size: 3.4em;
+  color: var(--piment);
+  text-shadow: var(--outline), 0 0 18px rgba(232, 51, 74, 0.7);
+}
+#cutin em {
+  font-style: normal;
+  font-size: 1em;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--paper);
+  text-shadow: var(--outline);
+}
+#cutin em:empty {
+  display: none;
+}
+#cutin b {
+  font-family: var(--font-display);
+  font-size: 2.6em;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-shadow: var(--outline), 0 0.08em 0 var(--piment-deep);
+}
+#cutin.show .cut-band {
+  animation: cut-band var(--cd, 1.15s) steps(18) forwards;
+}
+#cutin.show .cut-art {
+  animation: cut-art var(--cd, 1.15s) steps(18) forwards;
+}
+#cutin.show .cut-text {
+  animation: cut-text var(--cd, 1.15s) steps(18) forwards;
+}
+@keyframes cut-band {
+  0% { transform: translateY(-50%) skewY(-7deg) scaleY(0); }
+  14% { transform: translateY(-50%) skewY(-7deg) scaleY(1); }
+  84% { transform: translateY(-50%) skewY(-7deg) scaleY(1); opacity: 1; }
+  100% { transform: translateY(-50%) skewY(-7deg) scaleY(0.2); opacity: 0; }
+}
+@keyframes cut-art {
+  0% { transform: translate(-130%, -50%); opacity: 0; }
+  20% { transform: translate(-95%, -50%); opacity: 1; }
+  80% { transform: translate(-85%, -50%); opacity: 1; }
+  100% { transform: translate(-60%, -50%); opacity: 0; }
+}
+@keyframes cut-text {
+  0%, 14% { transform: translate(40%, -50%); opacity: 0; }
+  30% { transform: translate(0, -50%); opacity: 1; }
+  84% { transform: translate(-6%, -50%); opacity: 1; }
+  100% { transform: translate(-12%, -50%); opacity: 0; }
+}
+@media (max-aspect-ratio: 1/1) {
+  #cutin .cut-art {
+    left: 50%;
+    top: 42%;
+  }
+  #cutin .cut-text {
+    right: 50%;
+    top: 74%;
+    align-items: center;
+    transform: translate(50%, -50%);
+  }
+  @keyframes cut-text {
+    0%, 14% { transform: translate(50%, -10%); opacity: 0; }
+    30% { transform: translate(50%, -50%); opacity: 1; }
+    84% { transform: translate(50%, -50%); opacity: 1; }
+    100% { transform: translate(50%, -60%); opacity: 0; }
+  }
+}
+
+/* ── Illustrations en pied (pause, réglages, défaite) ──────────────── */
+img.art {
+  width: calc(var(--w) * var(--ap, 2px));
+  height: calc(var(--h) * var(--ap, 2px));
+  image-rendering: pixelated;
+  flex: none;
+}
+.panel.with-art {
+  position: relative;
+}
+@media (min-width: 900px) and (min-aspect-ratio: 4/3) {
+  .panel.with-art > img.art {
+    position: absolute;
+    right: 100%;
+    bottom: 0;
+    margin-right: 1.2em;
+  }
+}
+@media not ((min-width: 900px) and (min-aspect-ratio: 4/3)) {
+  .panel.with-art > img.art {
+    --ap: 1px;
+    margin: -0.4em 0 -0.6em;
+  }
+}
+.over-face[data-art] {
+  width: calc(93 * var(--op, 2px));
+  height: calc(96 * var(--op, 2px));
+  filter: grayscale(0.35) brightness(0.9);
+  margin: -0.6em 0 -0.2em;
+}
+
+/* Arsenal dans la pause : la lame et l'arme de tir portées. */
+.arsenal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6em 1.6em;
+}
+.arsenal > div {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  text-align: left;
+}
+.arsenal em {
+  display: block;
+  font-style: normal;
+  font-size: 0.72em;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.arsenal b {
+  font-size: 1.1em;
+}
+
+/* ── Réglages ─────────────────────────────────────────────────────── */
+#settings {
+  background: rgba(18, 11, 28, 0.9);
+  justify-content: safe center;
+}
+.set-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7em;
+  width: min(100%, 30em);
+}
+.set-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.8em;
+  text-align: left;
+  font-size: 1.05em;
+}
+.set-row > span {
+  color: var(--paper);
+}
+.set-row input[type='range'] {
+  width: min(11em, 40vw);
+  accent-color: var(--piment);
+}
+.set-row output {
+  min-width: 3.4em;
+  text-align: right;
+  color: var(--gold);
+}
+.set-row .toggle {
+  grid-column: 2 / 4;
+  font-size: 0.85em;
+  padding: 0.45em 1em 0.5em;
+  min-width: 9em;
+}
+.set-row .toggle[aria-pressed='false'] {
+  color: var(--mist);
+}
+.set-note {
+  max-width: 30em;
+  font-size: 0.85em;
+  color: var(--mist);
+  line-height: 1.35;
+}
+input[type='range']:focus-visible {
+  outline: 2px solid var(--jade-soft);
+  outline-offset: 4px;
+}
+/* À la manette, la sélection se voit toujours, même sans focus « clavier ». */
+#ui.pad button:focus,
+#ui.pad input:focus {
+  outline: 3px solid var(--jade-soft);
+  outline-offset: 5px;
+}
+.controls .pad-line {
+  flex-basis: 100%;
+}
+
+/* Petit message en haut de l'écran (manette branchée…). */
+#toast {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  z-index: 40;
+  transform: translateX(-50%);
+  padding: 0.5em 1.1em;
+  font-size: 0.95em;
+  letter-spacing: 0.1em;
+  color: var(--paper);
+  background: linear-gradient(#2b1f47, #1a112d);
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px var(--jade);
+  pointer-events: none;
+}
+#toast.show {
+  animation: toast 2.4s steps(12) forwards;
+}
+@keyframes toast {
+  0% { opacity: 0; transform: translate(-50%, -8px); }
+  10%, 85% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -4px); }
+}
+
+/* Générique : un carton peut ne porter qu'un nom, sans rôle au-dessus. */
+.cine-credit .role:empty {
+  display: none;
+}
+
+/* Écran d'accueil : le nom de la terre traversée, discret, qui apparaît à chaque changement. */
+.title-land {
+  font-size: 0.85em;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--mist);
+  opacity: 0;
+}
+.title-land .jp {
+  color: var(--gold);
+  letter-spacing: 0;
+  margin-right: 0.3em;
+}
+.title-land.show {
+  animation: title-land 4s steps(16) forwards;
+}
+@keyframes title-land {
+  0% { opacity: 0; transform: translateY(4px); }
+  12%, 80% { opacity: 1; transform: none; }
+  100% { opacity: 0.55; }
 }

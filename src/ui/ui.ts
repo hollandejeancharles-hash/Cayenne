@@ -1,10 +1,11 @@
 // Interface : HUD laqué, bannières de vague, cartes d'épices, écrans titre / pause / fin.
 
 import type { AudioSys } from '../core/audio';
-import type { Input } from '../core/input';
+import { PAD, type Input, type NavDir } from '../core/input';
+import { DEFAULTS, saveSettings, type Settings } from '../core/settings';
 import { MUTATIONS, roman } from '../game/director';
 import type { Game } from '../game/game';
-import { FACE, PORTRAIT, portraitUrl, preloadPortraits, type Mood } from '../game/portrait';
+import { ART_SIZE, artUrl, type Illustration, FACE, PORTRAIT, portraitUrl, preloadPortraits, type Mood } from '../game/portrait';
 import { LAST_WORDS } from '../game/story';
 import { RARITIES, UPGRADE_BY_ID, type UpgradeDef } from '../game/upgrades';
 
@@ -59,8 +60,9 @@ const TEMPLATE = `
           <div class="hp" id="hp"><i id="hp-lag"></i><i id="hp-fill"></i><span id="hp-text"></span></div>
           <div class="meters">
             <div class="pips" id="dash-pips" title="Ruée"></div>
-            <div class="spec" id="spec" title="Akimbo"><i id="spec-fill"></i><span>Akimbo</span></div>
+            <div class="spec" id="spec" title="Arme de tir"><i id="spec-fill"></i><span id="spec-name">Akimbo</span></div>
           </div>
+          <div class="ult" id="ult" title="Ultime : F · LB"><i id="ult-fill"></i><span class="ult-name">Ultime</span><kbd id="ult-key">F</kbd></div>
         </div>
       </div>
       <div class="wave">
@@ -90,7 +92,14 @@ const TEMPLATE = `
     <button id="t-special" type="button" class="tbtn" aria-label="Akimbo : tirer">Akimbo</button>
     <button id="t-dash" type="button" class="tbtn" aria-label="Ruée">Ruée</button>
     <button id="t-attack" type="button" class="tbtn big" aria-label="Attaque">Frappe</button>
+    <button id="t-ult" type="button" class="tbtn" aria-label="Ultime">Ultime</button>
   </div>
+  <div id="cutin" hidden aria-hidden="true">
+    <div class="cut-band"></div>
+    <img id="cutin-art" class="cut-art" alt="" draggable="false">
+    <div class="cut-text"><span class="cut-kanji jp" id="cutin-kanji"></span><em id="cutin-kicker"></em><b id="cutin-title"></b></div>
+  </div>
+  <div id="toast" hidden></div>
 
   <section class="screen" id="title">
     <div class="title-block">
@@ -102,8 +111,10 @@ const TEMPLATE = `
       <div class="row">
         <button id="btn-start" type="button" class="btn primary">Commencer</button>
         <button id="btn-story" type="button" class="btn">Histoire</button>
+        <button id="btn-settings" type="button" class="btn">Réglages</button>
       </div>
       <div class="record" id="record" hidden></div>
+      <div class="title-land" id="title-land" aria-hidden="true"></div>
       <dl class="controls" id="controls">
         <div><dt>Déplacement</dt><dd><kbd>ZQSD</kbd> ou <kbd>WASD</kbd></dd></div>
         <div><dt>Frappe</dt><dd><kbd>Clic gauche</kbd> · <kbd>J</kbd></dd></div>
@@ -111,6 +122,8 @@ const TEMPLATE = `
         <div><dt>Ruée</dt><dd><kbd>Espace</kbd></dd></div>
         <div><dt>Estocade</dt><dd>frapper pendant la ruée</dd></div>
         <div><dt>Esquive parfaite</dt><dd>ruée au dernier moment : riposte</dd></div>
+        <div><dt>Ultime</dt><dd><kbd>F</kbd> jauge pleine</dd></div>
+        <div class="pad-line"><dt>Manette</dt><dd><kbd>X</kbd> frappe · <kbd>Y</kbd> tir · <kbd>A</kbd> ruée · <kbd>LB</kbd> Ultime · <kbd>Start</kbd> pause</dd></div>
         <div><dt>Pause · Son</dt><dd><kbd>Échap</kbd> · <kbd>M</kbd></dd></div>
       </dl>
       <p class="controls-touch" id="controls-touch" hidden>Glissez à gauche pour bouger. Les boutons à droite frappent, tirent aux akimbo (maintenir) et déclenchent la ruée. Frappe maintenue pendant la ruée : estocade. Une ruée au moment où une attaque allait toucher ralentit le temps, et le coup suivant est une riposte. Cayenne vise seul.</p>
@@ -130,15 +143,31 @@ const TEMPLATE = `
   </section>
 
   <section class="screen" id="pause" hidden>
-    <div class="panel">
+    <div class="panel with-art">
+      <img class="art" data-art="repos" alt="" draggable="false">
       <h2>Pause</h2>
+      <div class="arsenal" id="pause-arsenal"></div>
       <div class="panel-cols">
         <div><h3>Vos épices</h3><ul class="list" id="pause-powers"></ul></div>
         <div><h3>Évolutions ennemies</h3><ul class="list" id="pause-evo"></ul></div>
       </div>
       <div class="row">
         <button id="btn-resume" type="button" class="btn primary">Reprendre</button>
+        <button id="btn-pause-settings" type="button" class="btn">Réglages</button>
         <button id="btn-quit" type="button" class="btn">Abandonner</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen" id="settings" hidden>
+    <div class="panel with-art">
+      <img class="art" data-art="repos" alt="" draggable="false">
+      <h2>Réglages</h2>
+      <div class="set-list" id="set-list"></div>
+      <p class="set-note" id="set-pad">Aucune manette détectée : branchez-la et appuyez sur un bouton.</p>
+      <div class="row">
+        <button id="btn-settings-back" type="button" class="btn primary">Retour</button>
+        <button id="btn-settings-reset" type="button" class="btn">Par défaut</button>
       </div>
     </div>
   </section>
@@ -146,7 +175,7 @@ const TEMPLATE = `
   <section class="screen" id="over" hidden>
     <div class="panel">
       <div class="over-head">
-        <img id="over-face" class="over-face" alt="" draggable="false">
+        <img id="over-face" class="over-face" data-art="defaite" alt="" draggable="false">
         <p class="over-words" id="over-words"></p>
       </div>
       <div class="kicker" id="over-kicker"></div>
@@ -221,6 +250,10 @@ export class UI {
   /** La réplique en cours est « parlée » : un petit bip accompagne les lettres. */
   private voiced = false;
   private heroMood: Mood = 'calm';
+  /** Écran sous les réglages (on y revient en les fermant). */
+  private settingsFrom: 'title' | 'pause' | null = null;
+  private cutTimer = 0;
+  private toastTimer = 0;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -267,8 +300,22 @@ export class UI {
     click('btn-pause', () => game.togglePause());
     click('btn-mute', () => this.setMuted(audio.toggleMute()));
     click('btn-reroll', () => game.reroll());
+    click('btn-settings', () => this.openSettings('title'));
+    click('btn-pause-settings', () => this.openSettings('pause'));
+    click('btn-settings-back', () => this.closeSettings());
+    click('btn-settings-reset', () => {
+      game.applySettings({ ...DEFAULTS });
+      this.buildSettings();
+    });
+    // Illustrations en pied : chacune à sa taille, en pixels du dessin (voir fitFaces).
+    for (const img of this.root.querySelectorAll<HTMLImageElement>('img[data-art]')) {
+      const name = img.dataset.art as Illustration;
+      img.src = artUrl(name);
+      img.style.setProperty('--w', String(ART_SIZE[name][0]));
+      img.style.setProperty('--h', String(ART_SIZE[name][1]));
+    }
 
-    input.attachTouch(this.$('stick-zone'), this.$('stick-knob'), this.$('stick-base'), this.$('t-attack'), this.$('t-dash'), this.$('t-special'));
+    input.attachTouch(this.$('stick-zone'), this.$('stick-knob'), this.$('stick-base'), this.$('t-attack'), this.$('t-dash'), this.$('t-special'), this.$('t-ult'));
     if (window.matchMedia?.('(pointer: coarse)').matches) this.enableTouch();
   }
 
@@ -308,8 +355,9 @@ export class UI {
   }
 
   /** Affiche l'écran demandé et masque les autres. */
-  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk'): void {
-    for (const id of ['title', 'cards', 'pause', 'over', 'cine']) this.$(id).hidden = id !== name;
+  screen(name: 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'settings'): void {
+    for (const id of ['title', 'cards', 'pause', 'over', 'cine', 'settings']) this.$(id).hidden = id !== name;
+    if (name !== 'settings') this.settingsFrom = null;
     this.$('hud').hidden = name === 'title' || name === 'cine';
     if (name === 'cine' || name === 'talk') this.$('banner').hidden = true;
     // Le dialogue garde sa boîte fermée tant qu'aucune réplique n'est posée.
@@ -329,6 +377,15 @@ export class UI {
     rec.hidden = best.wave <= 0;
     rec.textContent = `Record · vague ${best.wave} · ${best.kills} vaincus`;
     this.$('btn-start').focus({ preventScroll: true });
+  }
+
+  /** Écran d'accueil : le nom de la terre que Cayenne traverse. */
+  titleLand(name: string, kanji: string): void {
+    const el = this.$('title-land');
+    el.innerHTML = `<span class="jp">${kanji}</span> ${name}`;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
   }
 
   // ── Bannières ─────────────────────────────────────────────────────────────
@@ -392,7 +449,7 @@ export class UI {
       b.style.setProperty('--tilt', `${(i - 1) * 5}deg`);
       const pips = def.max <= 8 ? Array.from({ length: def.max }, (_, k) => `<i class="${k < lvl ? 'on' : ''}"></i>`).join('') : '';
       b.innerHTML = `
-        <span class="c-top"><span class="c-rar">${rar.name}</span><span class="c-seal jp" aria-hidden="true">${def.kanji}</span></span>
+        <span class="c-top"><span class="c-rar">${def.weapon ? 'Arme' : rar.name}</span><span class="c-seal jp" aria-hidden="true">${def.kanji}</span></span>
         <span class="c-art"><span class="c-kanji jp" aria-hidden="true">${def.kanji}</span></span>
         <span class="c-text">
           <span class="c-name">${def.name}</span>
@@ -457,6 +514,17 @@ export class UI {
 
   showPause(g: Game): void {
     this.screen('pause');
+    const ars = this.$('pause-arsenal');
+    ars.innerHTML = '';
+    for (const id of [g.player.melee.id, g.player.ranged.id]) {
+      const def = UPGRADE_BY_ID['arme:' + id];
+      const d = document.createElement('div');
+      d.appendChild(this.powerChip(def, 1));
+      const t = document.createElement('span');
+      t.innerHTML = `<em>${def.title}</em><b>${def.name}</b>`;
+      d.appendChild(t);
+      ars.appendChild(d);
+    }
     const ul = this.$('pause-powers');
     ul.innerHTML = '';
     const owned = Object.entries(g.player.powers);
@@ -488,7 +556,7 @@ export class UI {
     this.screen('over');
     this.$('over-kicker').textContent = record ? 'Nouveau record' : g.world.biome.name;
     const [words, mood] = LAST_WORDS[(g.kills + g.director.wave) % LAST_WORDS.length];
-    this.$<HTMLImageElement>('over-face').src = portraitUrl(mood);
+    void mood;
     this.$('over-words').textContent = `« ${words} »`;
     const freed = g.director.act - 1;
     this.$('over-lore').textContent =
@@ -698,10 +766,203 @@ export class UI {
       css.setProperty('--hx', at(FACE.x));
       css.setProperty('--hy', at(FACE.y));
     }
-    // Écran de fin : le buste entier, au plus près de la taille prévue par la mise en page.
+    // Écran de fin : Cayenne à genoux, au plus près de la taille prévue par la mise en page.
     const over = this.$('over-face');
     const em = parseFloat(getComputedStyle(over).fontSize) || 16;
-    css.setProperty('--op', Math.max(1, Math.round((9.5 * em * d) / PORTRAIT)) / d + 'px');
+    css.setProperty('--op', Math.max(1, Math.floor((Math.min(h * 0.3, w * 0.5) * d) / ART_SIZE.defaite[1])) / d + 'px');
+    void em;
+    // Pause et réglages : Cayenne au repos, à côté du panneau (ou au-dessus sur un écran étroit).
+    css.setProperty('--ap', Math.max(1, Math.min(this.gamePx, Math.floor((Math.min(h * 0.5, w * 0.5) * d) / ART_SIZE.repos[1]))) / d + 'px');
+    // Carton de l'Ultime : l'illustration en grand, sans déborder.
+    css.setProperty('--cp', Math.max(1, Math.min(this.gamePx + 1, Math.floor((Math.min(h * 0.62, w * 0.7) * d) / ART_SIZE.akimbo[1]))) / d + 'px');
+    void PORTRAIT;
+  }
+
+  // ── Ultime, réglages, manette ─────────────────────────────────────────────
+
+  /** Carton de l'Ultime : bande sombre en biais, l'illustration qui entre, le nom du coup. */
+  cutin(art: Illustration, title: string, kanji: string, kicker = '', dur = 1.15): void {
+    const el = this.$('cutin');
+    const img = this.$<HTMLImageElement>('cutin-art');
+    img.src = artUrl(art);
+    img.style.setProperty('--w', String(ART_SIZE[art][0]));
+    img.style.setProperty('--h', String(ART_SIZE[art][1]));
+    this.$('cutin-title').textContent = title;
+    this.$('cutin-kanji').textContent = kanji;
+    this.$('cutin-kicker').textContent = kicker;
+    el.style.setProperty('--cd', dur + 's');
+    el.hidden = false;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+    window.clearTimeout(this.cutTimer);
+    this.cutTimer = window.setTimeout(() => (el.hidden = true), dur * 1000);
+  }
+
+  toast(text: string): void {
+    const el = this.$('toast');
+    el.textContent = text;
+    el.hidden = false;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+    window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => (el.hidden = true), 2400);
+  }
+
+  get settingsOpen(): boolean {
+    return this.settingsFrom !== null;
+  }
+
+  openSettings(from: 'title' | 'pause'): void {
+    this.settingsFrom = from;
+    this.buildSettings();
+    this.screen('settings');
+    this.root.querySelector<HTMLElement>('#set-list input, #set-list button')?.focus({ preventScroll: true });
+  }
+
+  closeSettings(): void {
+    const from = this.settingsFrom;
+    this.settingsFrom = null;
+    if (from === 'pause') this.showPause(this.game);
+    else {
+      this.screen('title');
+      this.$('btn-settings').focus({ preventScroll: true });
+    }
+  }
+
+  /** Lignes des réglages : curseurs (0 à 100 %) et interrupteurs. */
+  buildSettings(): void {
+    const g = this.game;
+    const list = this.$('set-list');
+    list.innerHTML = '';
+    const s = g.settings;
+    const update = (patch: Partial<Settings>) => {
+      g.applySettings({ ...g.settings, ...patch });
+      saveSettings(g.settings);
+    };
+    const slider = (key: 'music' | 'sfx' | 'shake' | 'rumble', label: string) => {
+      const row = document.createElement('label');
+      row.className = 'set-row';
+      const out = document.createElement('output');
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.min = '0';
+      input.max = '100';
+      input.step = '10';
+      input.value = String(Math.round(s[key] * 100));
+      out.textContent = input.value + ' %';
+      input.addEventListener('input', () => {
+        out.textContent = input.value + ' %';
+        update({ [key]: Number(input.value) / 100 });
+        if (key === 'sfx') this.audio.sfx('hover');
+        if (key === 'rumble') this.input.rumble(0.6, 0.6, 140);
+      });
+      row.innerHTML = `<span>${label}</span>`;
+      row.append(input, out);
+      list.appendChild(row);
+    };
+    const toggle = (key: 'hitstop' | 'aim' | 'numbers', label: string, on: string, off: string) => {
+      const row = document.createElement('div');
+      row.className = 'set-row';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn toggle';
+      const paint = () => {
+        b.textContent = g.settings[key] ? on : off;
+        b.setAttribute('aria-pressed', String(g.settings[key]));
+      };
+      paint();
+      b.addEventListener('click', () => {
+        update({ [key]: !g.settings[key] });
+        paint();
+        this.audio.sfx('hover');
+      });
+      row.innerHTML = `<span>${label}</span>`;
+      row.appendChild(b);
+      list.appendChild(row);
+    };
+    slider('music', 'Musique');
+    slider('sfx', 'Effets sonores');
+    slider('shake', "Secousses de l'écran");
+    slider('rumble', 'Vibrations de la manette');
+    toggle('hitstop', 'Arrêts sur impact et ralentis', 'Complets', 'Réduits');
+    toggle('aim', 'Aide à la visée', 'Activée', 'Désactivée');
+    toggle('numbers', 'Chiffres de dégâts', 'Affichés', 'Masqués');
+    this.$('set-pad').textContent = this.input.padConnected ? 'Manette détectée : croix ou stick pour choisir, A pour valider, B pour revenir.' : 'Aucune manette détectée : branchez-la et appuyez sur un bouton.';
+  }
+
+  /** L'écran de menu visible (le plus haut d'abord), s'il y en a un. */
+  private menu(): HTMLElement | null {
+    for (const id of ['settings', 'cards', 'pause', 'over', 'title']) {
+      const el = this.$(id);
+      if (!el.hidden) return el;
+    }
+    return null;
+  }
+
+  /** Menus à la manette (et aux flèches) : déplacer la sélection, valider, revenir, relancer. */
+  navigate(): void {
+    const g = this.game;
+    const inp = this.input;
+    if (g.state === 'play' || g.state === 'cine' || g.state === 'talk' || g.opening) return;
+    const menu = this.menu();
+    if (!menu) return;
+    this.root.classList.toggle('pad', inp.usingPad);
+    const items = [...menu.querySelectorAll<HTMLElement>('button, input[type=range]')].filter((el) => {
+      if ((el as HTMLButtonElement).disabled || el.offsetParent === null) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+    if (!items.length) return;
+    const active = document.activeElement as HTMLElement | null;
+    const cur = active && items.includes(active) ? active : null;
+    const dir = inp.nav(true);
+    if (dir) {
+      if (cur instanceof HTMLInputElement && (dir === 'left' || dir === 'right')) {
+        const v = Math.max(0, Math.min(100, Number(cur.value) + (dir === 'right' ? 10 : -10)));
+        if (String(v) !== cur.value) {
+          cur.value = String(v);
+          cur.dispatchEvent(new Event('input'));
+        }
+      } else {
+        const next = cur ? this.nearestIn(items, cur, dir) : items[0];
+        if (next && next !== cur) {
+          next.focus({ preventScroll: false });
+          this.audio.sfx('hover');
+        }
+      }
+    }
+    if (inp.padConfirm()) (cur ?? items[0]).click();
+    if (inp.padBack()) {
+      if (this.settingsOpen) this.closeSettings();
+      else if (g.state === 'pause') g.togglePause();
+    }
+    if (g.state === 'cards' && inp.padHit(PAD.Y)) g.reroll();
+  }
+
+  /** L'élément le plus proche dans la direction demandée (navigation spatiale). */
+  private nearestIn(items: HTMLElement[], from: HTMLElement, dir: NavDir): HTMLElement | null {
+    const a = from.getBoundingClientRect();
+    const ax = a.left + a.width / 2;
+    const ay = a.top + a.height / 2;
+    let best: HTMLElement | null = null;
+    let bd = Infinity;
+    for (const el of items) {
+      if (el === from) continue;
+      const b = el.getBoundingClientRect();
+      const dx = b.left + b.width / 2 - ax;
+      const dy = b.top + b.height / 2 - ay;
+      const main = dir === 'left' ? -dx : dir === 'right' ? dx : dir === 'up' ? -dy : dy;
+      const side = dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx);
+      if (main <= 4) continue;
+      const d = main + side * 2.2;
+      if (d < bd) {
+        bd = d;
+        best = el;
+      }
+    }
+    return best;
   }
 
   /** Bandes noires pendant le jeu (entrée d'un gardien, dialogue). */
@@ -788,6 +1049,18 @@ export class UI {
     this.set('spec-fill', 'w', (spec * 100).toFixed(0), (el, v) => (el.style.width = v + '%'));
     this.set('spec', 'n', String(p.ammoMax), (el, v) => el.style.setProperty('--n', v));
     this.set('spec', 'r', p.ammo > 0 ? '1' : '', (el, v) => el.classList.toggle('ready', !!v));
+    this.set('spec-name', 't', p.ranged.name, (el, v) => (el.textContent = v));
+    this.set('ult-fill', 'w', p.ultT > 0 ? '100' : p.ult.toFixed(0), (el, v) => (el.style.width = v + '%'));
+    const ult = p.ultT > 0 ? 'active' : p.ult >= 100 ? 'ready' : '';
+    this.set('ult', 's', ult, (el, v) => {
+      el.classList.toggle('ready', v === 'ready');
+      el.classList.toggle('active', v === 'active');
+    });
+    this.set('t-ult', 's', ult, (el, v) => el.classList.toggle('ready', v === 'ready'));
+    this.set('ult-key', 't', this.input.usingPad ? 'LB' : this.cache.touch ? '' : 'F', (el, v) => {
+      el.textContent = v;
+      el.hidden = !v;
+    });
     this.set('act-kanji', 't', g.world.biome.kanji, (el, v) => (el.textContent = v));
     this.set('wave-label', 't', d.wave > 0 ? `Vague ${d.wave}` : `Acte ${roman(d.act)}`, (el, v) => (el.textContent = v));
     const left = d.remaining(g);

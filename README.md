@@ -5,7 +5,8 @@ yeux rouges, écharpe piment, une lame et deux pistolets akimbo — affronte des
 créatures de vieux RPG japonais. Chaque vague vaincue propose trois cartes d'épices : une
 statistique en plus ou un nouveau pouvoir.
 
-Jouable au clavier/souris, à la manette et au tactile.
+Jouable au clavier/souris, à la manette (vibrations comprises) et au tactile. Un jeu Black Cloud
+Studio, par Mothzr.
 
 ## L'histoire
 
@@ -37,17 +38,46 @@ npm install
 npm run dev        # serveur local avec rechargement à chaud
 ```
 
-| Action            | Clavier / souris            | Tactile            |
-| ----------------- | --------------------------- | ------------------ |
-| Se déplacer       | ZQSD ou WASD, flèches       | stick à gauche     |
-| Frapper (combo ×3)| clic gauche, `J`            | bouton Frappe      |
-| Akimbo (maintenir)| clic droit, `K`             | bouton Akimbo      |
-| Ruée (invulnérable)| `Espace`, `Maj`            | bouton Ruée        |
-| Estocade          | frapper pendant la ruée     | Frappe pendant Ruée |
-| Esquive parfaite  | ruée au moment où une attaque allait toucher | idem |
-| Choisir une carte | clic, `1` `2` `3`, `R` relance | toucher la carte |
-| Pause · son       | `Échap` · `M`               | boutons du HUD     |
-| Histoire, dialogues | `Entrée` avance, `Échap` passe | toucher · « Passer » |
+| Action            | Clavier / souris            | Manette            | Tactile            |
+| ----------------- | --------------------------- | ------------------ | ------------------ |
+| Se déplacer       | ZQSD ou WASD, flèches       | stick gauche, croix | stick à gauche    |
+| Viser             | souris                      | stick droit        | automatique        |
+| Frapper (combo ×3)| clic gauche, `J`            | `X`, `RT`          | bouton Frappe      |
+| Arme de tir (maintenir)| clic droit, `K`        | `Y`, `B`, `LT`     | bouton Akimbo      |
+| Ruée (invulnérable)| `Espace`, `Maj`            | `A`, `RB`          | bouton Ruée        |
+| Estocade          | frapper pendant la ruée     | idem               | Frappe pendant Ruée |
+| Esquive parfaite  | ruée au moment où une attaque allait toucher | idem | idem       |
+| Ultime (jauge pleine) | `F`                     | `LB`               | bouton Ultime      |
+| Choisir une carte | clic, `1` `2` `3`, `R` relance | croix + `A`, `Y` relance | toucher la carte |
+| Pause · son       | `Échap` · `M`               | `Start`            | boutons du HUD     |
+| Menus             | souris, `Tab`, flèches      | croix ou stick, `A` valider, `B` retour | toucher |
+| Histoire, dialogues | `Entrée` avance, `Échap` passe | `A` avance, `Start` passe | toucher · « Passer » |
+
+**Ultime — Mille Piments.** La jauge sous les PV se remplit en combattant (coups d'épée qui
+portent, ennemis vaincus, esquives parfaites surtout). Pleine, elle se déclenche : l'image se
+fige sur un carton illustré, puis pendant un peu plus de trois secondes le monde ralentit autour
+de Cayenne, invulnérable ; son arme de tir se vide toute seule sur les ennemis proches, des
+anneaux de feu l'entourent, et tout finit dans une grande déflagration. Elle revient environ
+une fois par minute de combat ; trois épices la renforcent (Piment d'Espelette, Ras el-hanout,
+Baie Rose).
+
+**Arsenal.** Cayenne part avec sa lame et ses akimbo. À partir de la troisième vague, une carte
+« Arme » se glisse parfois parmi les épices, et il y en a toujours une après un gardien : elle
+remplace la lame ou l'arme de tir, les épices restent.
+
+| Arme | Type | Jeu |
+| ---- | ---- | --- |
+| Lame de Cayenne | lame | trois coups rapides, le dernier balaie large |
+| Naginata | lame | très longue allonge, le troisième coup tourne tout autour de lui |
+| Kanabō | lame | lent ; chaque coup assomme, le troisième fend le sol autour de l'impact |
+| Akimbo | tir | deux pistolets, tir rapide, douze balles |
+| Tromblons | tir | gerbe de six plombs à bout portant, recul et repousse, quatre coups |
+| Kunaï | tir | lames de jet qui filent loin et traversent trois ennemis, six en main |
+
+**Réglages** (écran titre et pause) : volumes de la musique et des effets, secousses de
+l'écran, vibrations de la manette, arrêts sur impact complets ou réduits, aide à la visée,
+chiffres de dégâts. Ils sont gardés dans le navigateur. Une manette débranchée en pleine partie
+met le jeu en pause.
 
 Une ruée prise au moment où une balle, un rayon ou un coup allait toucher est une **esquive
 parfaite** : le temps ralentit un instant, la ruée se recharge plus vite et le coup d'épée
@@ -74,6 +104,9 @@ python3 -I scripts/hero-sprites.py
 
 # Portraits en pixel art de Cayenne et des gardiens (art/cayenne/, art/gardiens/)
 python3 -I scripts/portraits.py
+
+# Illustrations en pied de Cayenne (art/cayenne/illustrations/) et fiche du personnage
+python3 -I scripts/illustrations.py
 
 # Ancienne cinématique vidéo (projet Remotion séparé ; le jeu ne la joue plus)
 node scripts/cinematic-assets.cjs        # décors et sprites relevés dans le jeu (après un build)
@@ -110,6 +143,13 @@ npm run typecheck
   deux pistolets à braises à distance. Tir maintenu, un canon après l'autre, chargeur de douze
   balles qui se regarnit seul ; chaque balle part de la bouche du pistolet qui tire. Trois
   épices les améliorent (chargeurs, balles ardentes, ricochet).
+- **Illustrations en pied** dans la direction artistique des portraits (`scripts/illustrations.py`,
+  fiche du personnage : [`docs/cayenne-fiche.png`](docs/cayenne-fiche.png)) : Cayenne en garde
+  au carton-titre du prologue, au repos dans la pause et les réglages, à genoux à l'écran de
+  défaite, akimbo au déclenchement de l'Ultime.
+- **Écran d'accueil animé** (`src/game/attract.ts`) : Cayenne traverse les huit terres en
+  courant, poursuivi par les yōkai du lieu ; il se retourne pour tirer, laisse approcher le plus
+  pressé pour le trancher ou file d'une ruée, et toutes les vingt secondes la terre change.
 - **Une histoire** : prologue et générique de début joués par le moteur, mémoire des huit
   terres, dialogues à portraits avec les neuf gardiens et interlude de l'Écho
   (`src/game/story.ts`, `src/game/portrait.ts`).
@@ -143,7 +183,7 @@ npm run typecheck
   soulevant la poussière, rougeoie en fureur et tombe dans une salve d'éclats.
 - **Vagues qui évoluent** : chaque vague dévoile une espèce du biome et ajoute une mutation
   cumulative (Carapace, Vélocité, Frénésie, Champions…).
-- **33 cartes d'épices** en quatre raretés.
+- **36 cartes d'épices** en quatre raretés, et **6 cartes « Arme »**.
 - **Rendu « HD-2D »** : scène pixel art agrandie au pixel près, éclairée en haute résolution
   (lumières douces, bloom, ombres de nuages, rais de lumière, pluie, neige, pétales).
 
@@ -152,7 +192,8 @@ npm run typecheck
 ```
 src/core/      moteur : aléatoire et bruit, outils pixel art, chargement des planches,
                rendu, entrées, audio
-src/game/      hero.ts (Cayenne : sprites du corps, épée, pistolets), portrait.ts (ses portraits),
+src/game/      hero.ts (Cayenne : sprites du corps et armes en main), arsenal.ts (armes, Ultime),
+               attract.ts (écran d'accueil), portrait.ts (portraits et illustrations),
                story.ts (prologue, générique, dialogues), enemies.ts (bestiaire et comportements), bosses.ts (gardiens),
                world.ts (biomes, chunks, lieux remarquables), terrain.ts (sol : chemins,
                bassins, textures), director.ts (vagues,
@@ -179,9 +220,14 @@ dans `game.ts` via `this.lvl('identifiant')`. Pour un ennemi : une entrée dans 
 dans le `roster` d'un biome (`src/game/world.ts`). Pour un tableau d'histoire : une `Scene`
 dans `opening()` (`src/game/story.ts`) — un biome, un texte, des figurants posés avec
 `g.actor(...)`, éventuellement un `zoom`, un `gray` ou un dialogue (`talk`). Les échanges avec
-les gardiens sont dans `TALKS`. Le nom affiché au carton « Un jeu de » se règle avec `AUTHOR`, au même endroit.
+les gardiens sont dans `TALKS`. Le générique ne porte que deux noms, `STUDIO` et `AUTHOR`, au même
+endroit. Pour une arme : une entrée dans `MELEE` ou `RANGED` (`src/game/arsenal.ts`), son dessin
+dans `scripts/hero-sprites.py`, son icône dans `src/game/art.ts` ; sa carte se crée seule.
 
 ## Assets et licences
+
+Le générique du jeu ne crédite que le studio et l'auteur ; la liste complète des sources
+reste ici et dans [CREDITS.md](CREDITS.md).
 
 Créatures, décors, effets, musiques et bruitages : **Ninja Adventure Asset Pack** de Pixel-boy
 et AAA, sous licence CC0. Détails et remerciements dans [CREDITS.md](CREDITS.md). Pour

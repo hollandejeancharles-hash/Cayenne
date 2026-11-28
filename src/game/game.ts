@@ -3,11 +3,14 @@
 import type { Assets, Strip } from '../core/assets';
 import type { AudioSys } from '../core/audio';
 import type { Input } from '../core/input';
+import { loadSettings, type Settings } from '../core/settings';
 import { ctxOf, makeCanvas, rgbToHex } from '../core/pixel';
 import type { Renderer } from '../core/renderer';
 import { angDiff, Rng, TAU } from '../core/rng';
 import type { UI } from '../ui/ui';
 import { Art } from './art';
+import { MELEE, RANGED, ULT, type MeleeDef, type RangedDef } from './arsenal';
+import { Attract } from './attract';
 import { BOSSES } from './bosses';
 import { Director } from './director';
 import { ENEMIES, look, type Enemy, type EnemyDef, type Shot, type Telegraph } from './enemies';
@@ -65,6 +68,14 @@ export interface Player extends HeroState {
   dodged: boolean;
   /** Après une esquive parfaite : le prochain coup d'épée est une riposte (coup critique). */
   riposteT: number;
+  /** Armes portées (arsenal). */
+  melee: MeleeDef;
+  ranged: RangedDef;
+  /** Ultime : charge (0 → 100), temps restant une fois déclenché, cadences de ses salves. */
+  ult: number;
+  ultT: number;
+  ultFire: number;
+  ultNova: number;
   dead: boolean;
 }
 
@@ -79,7 +90,7 @@ export interface Bullet {
   age: number;
   friendly: boolean;
   pierce: number;
-  kind: 'orb' | 'ember' | 'seed' | 'nail' | 'shot';
+  kind: 'orb' | 'ember' | 'seed' | 'nail' | 'shot' | 'pellet' | 'kunai';
   shot: Shot;
   hit: Set<number> | null;
 }
@@ -258,7 +269,6 @@ export const HIT_FPS = 14;
 /** Décors dont le feuillage réagit à la lame. */
 const LEAFY = /^(tree|grove|big_|bush|bamboo)/;
 const DASH_CD = 0.75;
-const GUN_RATE = 0.085;
 const AMMO = 12;
 const BEST_KEY = 'cayenne.best.v1';
 const STORY_KEY = 'cayenne.story.v1';
@@ -315,6 +325,11 @@ export class Game {
   shakeAmt = 0;
   hitstop = 0;
   slowmo = 0;
+  /** Écran d'accueil : Cayenne court de terre en terre, poursuivi (démarré à la première image). */
+  private attract = new Attract();
+  private attractOn = false;
+  /** Réglages du joueur (volumes, secousses, arrêts sur impact, visée, vibrations, chiffres). */
+  settings: Settings = loadSettings();
   /** Coup de caméra directionnel : il pousse l'image dans le sens du choc, puis revient. */
   kick = { x: 0, y: 0 };
   /** Appuis gardés en mémoire (secondes réelles) : une ruée ou un coup demandés un peu tôt,
@@ -376,6 +391,7 @@ export class Game {
     this.hero = new HeroRig(assets.hero);
     this.world = new World(this.art, assets);
     this.resetPlayer();
+    this.applySettings(this.settings);
     try {
       const raw = localStorage.getItem(BEST_KEY);
       if (raw) this.best = { ...this.best, ...JSON.parse(raw) };
@@ -395,8 +411,41 @@ export class Game {
       hp: 100, maxHp: 100, dmgMult: 1, atkSpeed: 1, speedMult: 1, crit: 0.05, critMult: 1.8, rangeMult: 1, armor: 0, regen: 0,
       dashMax: 1, dashCharges: 1, dashCd: 0, dashT: 0,
       atkT: 0, combo: 0, comboT: 0, swingT: 0, ammo: AMMO, ammoMax: AMMO, gunCd: 0, reloadT: 0, reloadMult: 1,
-      inv: 0, powers: {}, shieldUp: false, shieldT: 0, seedT: 1, boltT: 2, orbitA: 0, ghostT: 0, stepT: 0, trailT: 0, dashHit: false, dodgeT: 0, dodged: false, riposteT: 0, dead: false,
+      inv: 0, powers: {}, shieldUp: false, shieldT: 0, seedT: 1, boltT: 2, orbitA: 0, ghostT: 0, stepT: 0, trailT: 0, dashHit: false, dodgeT: 0, dodged: false, riposteT: 0,
+      melee: MELEE.katana, ranged: RANGED.akimbo, ult: 0, ultT: 0, ultFire: 0, ultNova: 0, dead: false,
     };
+    this.equip();
+  }
+
+  applySettings(s: Settings): void {
+    this.settings = s;
+    this.audio.setVolumes(s.music, s.sfx);
+    this.input.rumbleScale = s.rumble;
+  }
+
+  /** Met en main les armes du joueur : le dessin suit, le chargeur prend sa nouvelle taille
+   * (les Graines de Moutarde l'agrandissent d'un tiers par niveau). */
+  equip(): void {
+    const p = this.player;
+    this.hero.melee = p.melee.art;
+    this.hero.ranged = p.ranged.art;
+    this.hero.blade = p.melee.blade;
+    p.ammoMax = p.ranged.ammo + Math.ceil(p.ranged.ammo / 3) * this.lvl('moutarde');
+    p.ammo = p.ammoMax;
+    p.gunCd = 0;
+  }
+
+  /** Charge l'Ultime (le Piment d'Espelette l'accélère) ; annonce quand il est prêt. */
+  charge(n: number): void {
+    const p = this.player;
+    if (p.ultT > 0 || p.ult >= 100 || this.state !== 'play') return;
+    p.ult = Math.min(100, p.ult + n * (1 + 0.25 * this.lvl('espelette')));
+    if (p.ult >= 100) {
+      this.text(p.x, p.y - 34, 'Ultime prêt', '#ffc857', 9);
+      this.ring(p.x, p.y - 8, 4, 30, '#ffc857', 0.4);
+      this.audio.sfx('ready');
+      this.input.rumble(0.2, 0.5, 120);
+    }
   }
 
   private clearField(): void {
@@ -440,6 +489,9 @@ export class Game {
     this.hitstop = 0;
     this.slowmo = 0;
     this.director.reset();
+    this.attractOn = false;
+    this.mosaic = 0;
+    this.kick.x = this.kick.y = 0;
     this.world.setBiome(biomeForAct(1), this.rng.int(1, 99999), 0, 0);
     this.cam.x = 0;
     this.cam.y = -8;
@@ -472,6 +524,8 @@ export class Game {
     this.clearField();
     this.resetPlayer();
     this.director.reset();
+    this.attractOn = false;
+    this.mosaic = 0;
     this.world.setBiome(biomeForAct(1), 1, 0, 0);
     this.audio.music('title');
     this.ui.showTitle(this.best);
@@ -526,7 +580,8 @@ export class Game {
     }
     this.state = 'cards';
     this.audio.music(this.world.biome.music, true);
-    this.choices = rollChoices(this, 3, this.director.isBossWave() ? 2 : 0);
+    const boss = this.director.isBossWave();
+    this.choices = rollChoices(this, 3, boss ? 2 : 0, boss);
     this.ui.showCards(this, this.choices);
   }
 
@@ -542,8 +597,16 @@ export class Game {
     const def = this.choices[i];
     if (this.state !== 'cards' || !def) return;
     const p = this.player;
-    const lvl = (p.powers[def.id] = (p.powers[def.id] ?? 0) + 1);
-    def.apply?.(this, lvl);
+    if (def.weapon) {
+      // Une arme se met en main à la place de l'autre ; les épices restent.
+      if (def.weapon.slot === 'melee') p.melee = MELEE[def.weapon.id as MeleeDef['id']];
+      else p.ranged = RANGED[def.weapon.id as RangedDef['id']];
+      this.equip();
+      this.text(p.x, p.y - 34, def.name, '#ffc857', 9);
+    } else {
+      const lvl = (p.powers[def.id] = (p.powers[def.id] ?? 0) + 1);
+      def.apply?.(this, lvl);
+    }
     this.audio.sfx('pick');
     this.choices = [];
     this.ui.powers(this);
@@ -805,6 +868,80 @@ export class Game {
     return e;
   }
 
+  /** Écran d'accueil : la terre où court Cayenne (le champ est vidé, il garde sa place). */
+  titleLand(act: number, seed: number): void {
+    const p = this.player;
+    this.clearField();
+    this.world.setBiome(biomeForAct(act), seed, p.x + 4000, p.y + 4000);
+    this.gray = this.grayGoal = 0;
+  }
+
+  /** Une image de l'écran d'accueil : la mise en scène décide, le monde suit sans arbitrage
+   * (une balle qui touche abat sa cible). */
+  private titleStep(dt: number): void {
+    if (!this.attractOn) {
+      this.attractOn = true;
+      this.attract.start(this);
+      this.cam.x = this.player.x;
+      this.cam.y = this.player.y - 10;
+    }
+    this.time += dt;
+    const p = this.player;
+    this.attract.update(this, dt);
+    p.anim += dt;
+    p.gunT -= dt;
+    p.gunKick -= dt;
+    p.cheerT -= dt;
+    p.dashT -= dt;
+    if (p.swing) {
+      p.swing.t += dt;
+      if (p.swing.t >= p.swing.dur) p.swing = null;
+    }
+    p.x += (p.vx + p.lx) * dt;
+    p.y += (p.vy + p.ly) * dt;
+    const decay = Math.min(1, 12 * dt);
+    p.lx -= p.lx * decay;
+    p.ly -= p.ly * decay;
+    this.world.resolve(p, 4);
+    if (p.dashing) {
+      p.ghostT -= dt;
+      if (p.ghostT <= 0) {
+        p.ghostT = 0.05;
+        const img = this.hero.silhouette('#4dffa0', this.ghostPool.pop() ?? makeCanvas(HeroRig.SIZE, HeroRig.SIZE));
+        this.ghosts.push({ x: p.x, y: p.y, img, flip: p.face < 0, t: 0.26 });
+      }
+    }
+    this.hero.update(dt, p);
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      e.anim += dt;
+      e.ft += dt;
+      e.flash -= dt;
+      e.squash -= e.squash * Math.min(1, 9 * dt);
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+      if (!e.def.fly) this.world.resolve(e, e.r * 0.7);
+    }
+    for (const b of this.bullets) {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.age += dt;
+      b.life -= dt;
+      if (b.life <= 0) continue;
+      for (const e of this.enemies) {
+        if (e.dead || Math.hypot(e.x - b.x, e.y - 5 - b.y) > e.r + b.r) continue;
+        this.sparks(b.x, b.y, Math.atan2(b.vy, b.vx) + Math.PI, 1, 3, 120, '#ffe6a0');
+        this.fx('cut', e.x, e.y - 7, { fps: 22, glow: true, scale: 0.8 });
+        this.killEnemy(e, true);
+        b.life = 0;
+        break;
+      }
+    }
+    if (this.enemies.some((e) => e.dead)) this.enemies = this.enemies.filter((e) => !e.dead);
+    if (this.bullets.some((b) => b.life <= 0)) this.bullets = this.bullets.filter((b) => b.life > 0);
+    this.updateFx(dt);
+  }
+
   private cineStep(real: number): void {
     const c = this.cine!;
     // Transition : l'image se brouille (ou l'iris se ferme), le tableau change, l'image revient.
@@ -1021,19 +1158,26 @@ export class Game {
 
   frame(rdt: number): void {
     this.clock += rdt;
-    this.input.poll();
+    this.input.poll(rdt);
     const inp = this.input;
     const p = this.player;
     if (inp.hit('KeyM')) this.ui.setMuted(this.audio.toggleMute());
+    // Manette branchée ou débranchée : on le dit ; débranchée en pleine partie, le jeu se met en pause.
+    if (inp.padEvent) {
+      this.ui.toast(inp.padEvent === 'on' ? 'Manette connectée' : 'Manette débranchée');
+      if (inp.padEvent === 'off' && this.state === 'play') this.togglePause();
+    }
     if (this.state === 'cine') {
-      if (inp.hit('Escape')) this.storySkip();
+      if (inp.hit('Escape') || inp.padStart()) this.storySkip();
       else if (inp.hit('Enter') || inp.dashPressed()) this.storyAdvance();
     } else if (this.state === 'talk') {
-      if (inp.hit('Escape')) this.talkSkip();
+      if (inp.hit('Escape') || inp.padStart()) this.talkSkip();
       else if (inp.hit('Enter') || inp.dashPressed()) this.talkAdvance();
     } else {
-      if (inp.hit('Escape', 'KeyP')) this.togglePause();
-      if ((this.state === 'title' || this.state === 'over') && inp.hit('Enter', 'Space')) this.ui.start();
+      if (this.ui.settingsOpen && inp.hit('Escape')) this.ui.closeSettings();
+      else if (inp.hit('Escape', 'KeyP') || ((this.state === 'play' || this.state === 'pause') && inp.padStart())) this.togglePause();
+      if ((this.state === 'title' || this.state === 'over') && !this.ui.settingsOpen && (inp.hit('Enter', 'Space') || inp.padStart())) this.ui.start();
+      this.ui.navigate();
     }
     if (this.state === 'cards') {
       if (inp.hit('Digit1', 'Numpad1')) this.pick(0);
@@ -1043,6 +1187,7 @@ export class Game {
     }
 
     if (this.state === 'play') {
+      if (inp.ultPressed()) this.ultimate();
       if (inp.dashPressed()) this.bufDash = 0.16;
       if (inp.attackPressed()) this.bufAtk = 0.2;
       let dt = rdt;
@@ -1051,7 +1196,7 @@ export class Game {
         dt = 0;
       } else if (this.slowmo > 0) {
         this.slowmo -= rdt;
-        dt *= 0.3;
+        dt *= this.settings.hitstop ? 0.3 : 0.7;
       }
       if (dt > 0) this.step(dt);
       this.director.update(this, dt, rdt);
@@ -1063,8 +1208,7 @@ export class Game {
     } else if (this.state === 'talk') {
       this.talkStep(rdt);
     } else if (this.state === 'title') {
-      p.anim += rdt;
-      this.hero.update(rdt, p);
+      this.titleStep(rdt);
     } else if (this.state === 'over') {
       // Cayenne s'affaisse, puis se dissipe en braises.
       if (!p.dead) {
@@ -1091,6 +1235,7 @@ export class Game {
       const goal = this.shot ? this.shot.zoom : this.state === 'over' ? 1.3 : this.state === 'title' ? 1 + 0.03 * Math.sin(this.clock * 0.3) : 1;
       this.zoom += (goal - this.zoom) * (1 - Math.exp(-(this.state === 'over' ? 1.1 : 3.2) * rdt));
     }
+    this.audio.hush = this.state === 'title';
     this.zoomPunch *= Math.exp(-7 * rdt);
     this.gray += (this.grayGoal - this.gray) * (1 - Math.exp(-this.grayRate * rdt));
     this.ui.view(this.zoom + this.zoomPunch, this.gray);
@@ -1102,9 +1247,11 @@ export class Game {
   private step(dt: number): void {
     this.time += dt;
     this.updatePlayer(dt);
-    this.updateEnemies(dt);
-    this.updateBullets(dt);
-    this.updateThreats(dt);
+    // Pendant l'Ultime, le monde de Cayenne tourne au ralenti : ennemis, projectiles, menaces.
+    const edt = this.player.ultT > 0 ? dt * 0.4 : dt;
+    this.updateEnemies(edt);
+    this.updateBullets(dt, edt);
+    this.updateThreats(edt);
     this.updatePowers(dt);
     for (let i = this.timers.length - 1; i >= 0; i--) {
       const t = this.timers[i];
@@ -1138,8 +1285,9 @@ export class Game {
       ty += p.vy * 0.08;
     }
     if (this.state === 'title') {
-      tx += Math.sin(this.clock * 0.25) * 10;
-      ty += Math.cos(this.clock * 0.2) * 4 - 8;
+      // Écran d'accueil : la caméra devance sa course.
+      tx += p.vx * 0.3;
+      ty += p.vy * 0.25 - 6;
     }
     const k = 1 - Math.exp(-7 * dt);
     this.cam.x += (tx - this.cam.x) * k;
@@ -1213,7 +1361,7 @@ export class Game {
       p.reloadT -= dt;
       if (p.reloadT <= 0) {
         p.ammo++;
-        p.reloadT = 0.13 * p.reloadMult;
+        p.reloadT = p.ranged.reload * p.reloadMult;
         if (p.ammo === p.ammoMax) this.audio.sfx('reload');
       }
     }
@@ -1248,6 +1396,7 @@ export class Game {
     // Ruée : brève, invulnérable, rechargée vite.
     p.dodgeT -= dt;
     p.riposteT -= dt;
+    if (p.ultT > 0) this.updateUltimate(dt);
     if (this.bufDash > 0 && p.dashCharges > 0 && p.dashT <= 0) {
       this.bufDash = 0;
       let dx = mx;
@@ -1318,7 +1467,7 @@ export class Game {
         }
       }
     } else {
-      const sp = BASE_SPEED * p.speedMult * (p.swingT > 0 ? 0.5 : p.gunT > 0 ? 0.72 : 1);
+      const sp = BASE_SPEED * p.speedMult * (p.swingT > 0 ? 0.5 : p.gunT > 0 ? p.ranged.move : 1);
       const k = Math.min(1, 18 * dt);
       p.vx += (mx * sp - p.vx) * k;
       p.vy += (my * sp - p.vy) * k;
@@ -1412,22 +1561,24 @@ export class Game {
     p.combo = p.comboT > 0 ? (p.combo + 1) % 3 : 0;
     p.comboT = 0.7;
     const third = p.combo === 2;
-    p.atkT = (third ? 0.44 : 0.27) / p.atkSpeed;
-    p.swingT = third ? 0.2 : 0.14;
-    const range = (third ? 37 : 30) * p.rangeMult;
-    const half = third ? 1.5 : 1.05;
+    const W = p.melee;
+    const j = third ? 1 : 0;
+    p.atkT = W.rate[j] / p.atkSpeed;
+    p.swingT = W.slow[j];
+    const range = W.range[j] * p.rangeMult;
+    const half = W.half[j];
     const dir = p.combo === 1 ? -1 : 1;
     // Aimantation : la lame se tourne vers l'ennemi le plus proche du geste, et l'élan comble
     // l'écart s'il est un peu trop loin. Le coup part du point où l'élan va porter Cayenne.
     const reach = this.lungeTarget(range, half);
-    p.swing = { a: p.aim, half, dir, t: 0, dur: third ? 0.36 : 0.24, kind: third ? 'heavy' : 'slash' };
+    p.swing = { a: p.aim, half, dir, t: 0, dur: W.dur[j], kind: third ? 'heavy' : 'slash' };
     this.faceAim();
-    const push = 75 + reach * 12;
+    const push = W.lunge + reach * 12;
     p.lx += Math.cos(p.aim) * push;
     p.ly += Math.sin(p.aim) * push;
     const ox = p.x + Math.cos(p.aim) * reach * 0.85;
     const oy = p.y + Math.sin(p.aim) * reach * 0.85;
-    const color = third ? '#ffb347' : '#ff3b5c';
+    const color = W.color[j];
     const dur = p.swingT * 1.5;
     this.slashes.push({ x: 0, y: 0, follow: true, a: p.aim, r: range, half, t: dur * 0.3, dur, dir, color });
     // La lame arrache quelques étincelles, projetées dans le sens du geste.
@@ -1437,8 +1588,27 @@ export class Game {
     }
     if (third || reach > 6) this.dust(p.x + Math.cos(p.aim) * 6, p.y, third ? 5 : 3, -Math.cos(p.aim) * 30, -Math.sin(p.aim) * 20);
     this.audio.sfx(third ? 'slash3' : 'slash');
-    const dmg = this.playerDamage() * (third ? 1.7 : 1);
-    this.strike(ox, oy - 7, p.aim, range, half, dmg, third);
+    const dmg = this.playerDamage() * W.dmg[j];
+    this.strike(ox, oy - 7, p.aim, range, half, dmg, third, W.kb[j], W.stun[j]);
+    // Coup de grâce du kanabō : le sol se fend autour du point d'impact.
+    if (third && W.finisher === 'slam') {
+      const sx = ox + Math.cos(p.aim) * range * 0.75;
+      const sy = oy + Math.sin(p.aim) * range * 0.6;
+      this.timers.push({
+        t: 0.08,
+        f: () => {
+          this.ring(sx, sy, 6, 46, '#ffd23f', 0.32);
+          this.wave(sx, sy, 4, 52, 'rgba(255,210,63,0.8)', 0.36);
+          this.debris(sx, sy - 2, sy + 2, ['#8a7a6a', '#5a4a3e', '#b8a890'], 14, 150);
+          this.dust(sx, sy, 8);
+          this.audio.sfx('boom');
+          this.shake(6);
+          this.input.rumble(0.7, 0.4, 160);
+          this.areaDamage(sx, sy, 46, this.playerDamage() * 1.4, 260, '#ffe9a8');
+        },
+      });
+    }
+    if (third && W.finisher === 'spin') this.ring(p.x, p.y - 6, 6, range, '#c8f0ff', 0.26);
 
     const echo = this.lvl('sesame');
     if (echo && this.rng.chance(0.2 * echo)) {
@@ -1465,6 +1635,7 @@ export class Game {
    * supplémentaire (en pixels) pour l'atteindre, 0 si elle est déjà à portée. */
   private lungeTarget(range: number, half: number): number {
     const p = this.player;
+    if (!this.settings.aim) return 0;
     let best: Enemy | null = null;
     let score = Infinity;
     let gap = 0;
@@ -1502,14 +1673,15 @@ export class Game {
     p.comboT = 0.7;
     p.combo = 1;
     p.swing = { a, half: 0.3, dir: 1, t: 0, dur: 0.3, kind: 'thrust' };
-    const range = 50 * p.rangeMult;
+    const W = p.melee;
+    const range = W.thrust[0] * p.rangeMult;
     this.slashes.push({ x: 0, y: 0, follow: true, a, r: range, half: 0.34, t: 0.05, dur: 0.22, dir: 1, color: '#96f5a8' });
     this.audio.sfx('thrust');
     const bonus = 1 + 0.5 * this.lvl('yuzu');
-    this.strike(p.x, p.y - 7, a, range, 0.5, this.playerDamage() * 1.6 * bonus, true);
+    this.strike(p.x, p.y - 7, a, range, 0.5, this.playerDamage() * W.thrust[1] * bonus, true, W.kb[1], W.stun[1]);
   }
 
-  private strike(x: number, y: number, a: number, range: number, half: number, dmg: number, heavy: boolean): void {
+  private strike(x: number, y: number, a: number, range: number, half: number, dmg: number, heavy: boolean, kb = heavy ? 210 : 130, stun = heavy ? 0.22 : 0.12): void {
     let hits = 0;
     this.critHits = 0;
     const riposte = this.player.riposteT > 0;
@@ -1521,7 +1693,8 @@ export class Game {
       if (d - e.r > range) continue;
       const ang = Math.atan2(ey, ex);
       if (d > e.r + 7 && Math.abs(angDiff(a, ang)) > half) continue;
-      this.damageEnemy(e, dmg, { melee: true, a: ang, kb: heavy ? 210 : 130, stun: heavy ? 0.22 : 0.12 });
+      this.damageEnemy(e, dmg, { melee: true, a: ang, kb, stun });
+      this.charge(ULT.melee);
       hits++;
     }
     // Elle frôle les feuillages : ils frissonnent et laissent tomber quelques feuilles.
@@ -1571,6 +1744,7 @@ export class Game {
       this.stop(Math.min(0.11, (heavy ? 0.07 : 0.035) + 0.008 * (hits - 1) + (this.critHits ? 0.02 : 0)));
       this.shake(heavy ? 4.5 : 2);
       this.kickCam(a, heavy ? 3.2 : 1.6);
+      this.input.rumble(heavy ? 0.45 : 0.15, heavy ? 0.6 : 0.35, heavy ? 90 : 55);
       if (riposte) {
         this.player.riposteT = 0;
         this.text(x + Math.cos(a) * range * 0.7, y - 22 + Math.sin(a) * range * 0.4, 'Riposte', '#7dffd8', 9);
@@ -1579,9 +1753,77 @@ export class Game {
     }
   }
 
+  /** Mille Piments : l'image se fige sur Cayenne (carton illustré), puis pendant quelques
+   * secondes le monde ralentit autour de lui ; son arme de tir se vide toute seule sur les ennemis
+   * les plus proches, des anneaux de feu l'entourent, et tout finit dans une déflagration. */
+  ultimate(): void {
+    const p = this.player;
+    if (this.state !== 'play' || p.ultT > 0 || p.dead) return;
+    if (p.ult < 100) {
+      this.audio.sfx('empty');
+      return;
+    }
+    p.ult = 0;
+    p.ultT = ULT.duration + 0.8 * this.lvl('rasel');
+    p.ultFire = 0;
+    p.ultNova = 0.25;
+    p.inv = Math.max(p.inv, p.ultT + 0.4);
+    this.stop(0.6);
+    this.ui.cutin('akimbo', 'Mille Piments', '千辛');
+    this.audio.sfx('ult');
+    this.input.rumble(1, 1, 500);
+    this.impact(0.6);
+    this.ring(p.x, p.y - 8, 6, 96, '#ffc857', 0.6);
+    this.ring(p.x, p.y - 8, 4, 64, '#ff3b5c', 0.5);
+    for (const b of this.bullets) {
+      if (b.friendly || Math.hypot(b.x - p.x, b.y - p.y) > 150) continue;
+      b.life = 0;
+      this.burst(b.x, b.y, b.shot.color, 2, 40);
+    }
+    const balm = this.lvl('baierose');
+    if (balm) this.heal(p.maxHp * 0.12 * balm);
+  }
+
+  private updateUltimate(dt: number): void {
+    const p = this.player;
+    p.ultT -= dt;
+    p.ultFire -= dt;
+    p.ultNova -= dt;
+    if (p.ultFire <= 0) {
+      const t = this.nearest(p.x, p.y, 200);
+      p.ultFire = t ? p.ranged.rate * 0.55 : 0.1;
+      if (t && !p.swing) this.shoot(Math.atan2(t.y - 5 - (p.y - 8), t.x - p.x), 0.15);
+    }
+    if (p.ultNova <= 0) {
+      p.ultNova = 0.55;
+      this.ring(p.x, p.y - 4, 8, 58, '#ff9a4a', 0.3);
+      this.wave(p.x, p.y, 6, 60, 'rgba(255,154,74,0.7)', 0.32);
+      this.sparks(p.x, p.y - 6, 0, Math.PI, 10, 170, '#ffc857');
+      this.areaDamage(p.x, p.y, 58, this.playerDamage() * 1.1, 150, '#ffd0a0');
+      this.input.rumble(0.35, 0.3, 120);
+    }
+    if (this.rng.chance(dt * 30)) this.spark(p.x + this.rng.range(-10, 10), p.y - this.rng.range(0, 20), this.rng.chance(0.5) ? '#ff7a2a' : '#ffc857', -50);
+    if (p.ultT <= 0) {
+      p.ultT = 0;
+      // La déflagration finale.
+      const rad = 112;
+      this.explodeFx(p.x, p.y - 6, 40, '#ffb060');
+      this.ring(p.x, p.y - 6, 10, rad, '#ffc857', 0.6);
+      this.ring(p.x, p.y - 6, 6, rad * 0.7, '#ff3b5c', 0.5);
+      this.wave(p.x, p.y, 10, rad, 'rgba(255,200,87,0.9)', 0.5);
+      for (let i = 0; i < 6; i++) this.fx('smoke', p.x + this.rng.range(-40, 40), p.y - 8 + this.rng.range(-26, 18), { fps: 12 + i, scale: 1.2 });
+      this.areaDamage(p.x, p.y, rad, this.playerDamage() * 5, 320, '#ffe9a8');
+      this.impact(1);
+      this.stop(0.1);
+      this.input.rumble(1, 0.8, 420);
+      p.inv = Math.max(p.inv, 0.5);
+    }
+  }
+
   kickCam(a: number, n: number): void {
-    this.kick.x += Math.cos(a) * n;
-    this.kick.y += Math.sin(a) * n;
+    const k = n * this.settings.shake;
+    this.kick.x += Math.cos(a) * k;
+    this.kick.y += Math.sin(a) * k;
   }
 
   /** Esquive parfaite : une attaque allait toucher pendant la ruée. Le temps ralentit un
@@ -1598,6 +1840,8 @@ export class Game {
       this.dodgeSlow = 2.5;
     }
     this.text(p.x, p.y - 30, 'Esquive', '#7dffd8', 9);
+    this.charge(ULT.dodge);
+    this.input.rumble(0.1, 0.55, 110);
     this.ring(p.x, p.y - 8, 6, 26, '#7dffd8', 0.28);
     this.sparks(p.x, p.y - 8, Math.atan2(p.y - y, p.x - x), 1.2, 6, 150, '#c8fff0');
     this.audio.sfx('dodge');
@@ -1653,15 +1897,17 @@ export class Game {
       return;
     }
     p.ammo--;
-    p.gunCd = GUN_RATE;
-    p.reloadT = 0.5 * p.reloadMult;
+    p.gunCd = p.ranged.rate;
+    p.reloadT = p.ranged.delay * p.reloadMult;
     this.shoot(p.aim);
-    this.shake(0.9);
+    this.shake(p.ranged.kind === 'pellet' ? 2.5 : 0.9);
   }
 
-  /** Un coup de feu des akimbo dans la direction `aim` (jeu et cinématiques). */
-  shoot(aim: number): void {
+  /** Un coup de l'arme de tir portée dans la direction `aim` (jeu, cinématiques, écran titre) :
+   * une balle des akimbo, une gerbe de plombs des tromblons, ou un kunaï lancé. */
+  shoot(aim: number, recoil = 1): void {
     const p = this.player;
+    const R = p.ranged;
     p.aim = aim;
     p.gunT = 0.34;
     p.gunKick = HeroRig.KICK;
@@ -1672,22 +1918,37 @@ export class Game {
     const side = p.gunSide ? 1 : -1;
     // La balle part de la bouche du pistolet qui tire, et file vers le point visé.
     const { x: ox, y: oy } = this.hero.muzzle(p);
-    const a = Math.atan2(p.y - 9 + sa * 90 - oy, p.x + ca * 90 - ox) + this.rng.range(-0.045, 0.045);
-    this.bullets.push({
-      x: ox, y: oy, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, r: 3, dmg: this.playerDamage() * 0.3, life: 0.55, age: 0,
-      friendly: true, pierce: this.lvl('timut') ? 0 : 1, kind: 'shot', shot: EMBER, hit: new Set(),
-    });
-    p.lx -= ca * 16;
-    p.ly -= sa * 16;
-    if (this.state === 'play') this.kickCam(aim + Math.PI, 0.7);
+    const a = Math.atan2(p.y - 9 + sa * 90 - oy, p.x + ca * 90 - ox);
+    const n = R.pellets;
+    for (let k = 0; k < n; k++) {
+      const off = n > 1 ? (k / (n - 1) - 0.5) * R.spread + this.rng.range(-0.06, 0.06) : this.rng.range(-R.spread / 2, R.spread / 2);
+      const sp = R.speed * (n > 1 ? this.rng.range(0.85, 1.1) : 1);
+      this.bullets.push({
+        x: ox, y: oy, vx: Math.cos(a + off) * sp, vy: Math.sin(a + off) * sp, r: R.kind === 'pellet' ? 2.5 : 3, dmg: this.playerDamage() * R.dmg,
+        life: R.life * (n > 1 ? this.rng.range(0.8, 1.15) : 1), age: 0, friendly: true,
+        pierce: R.kind === 'shot' && this.lvl('timut') ? 0 : R.pierce, kind: R.kind, shot: EMBER, hit: new Set(),
+      });
+    }
+    p.lx -= ca * R.recoil * recoil;
+    p.ly -= sa * R.recoil * recoil;
+    const play = this.state === 'play' && recoil >= 1;
+    if (play) this.kickCam(aim + Math.PI, R.kind === 'pellet' ? 2.4 : 0.7);
+    if (R.kind === 'kunai') {
+      this.audio.sfx('throw');
+      if (play) this.input.rumble(0, 0.1, 30);
+      return;
+    }
     // La douille saute sur le côté.
     this.parts.push({
       x: p.x - ca * 2, y: p.y - 10, vx: -sa * side * 46 - ca * 24 + this.rng.range(-12, 12), vy: -78 + this.rng.range(-14, 14),
-      life: 0.8, max: 0.8, color: '#ffc857', size: 1, grav: 420, glow: false, floor: p.y + this.rng.range(-1, 4), drag: 1,
+      life: 0.8, max: 0.8, color: '#ffc857', size: R.kind === 'pellet' ? 2 : 1, grav: 420, glow: false, floor: p.y + this.rng.range(-1, 4), drag: 1,
     });
-    this.sparks(ox + ca * 3, oy + sa * 3, a, 0.4, 3, 200, '#ffe08a');
-    this.muzzle = { x: ox + ca * 3, y: oy + sa * 3, t: 0.05 };
-    this.audio.sfx('gun');
+    const blast = R.kind === 'pellet';
+    this.sparks(ox + ca * 3, oy + sa * 3, a, blast ? 0.7 : 0.4, blast ? 8 : 3, blast ? 240 : 200, '#ffe08a');
+    if (blast) this.dust(ox + ca * 4, oy + 6, 4, ca * 60, sa * 40, '#d8d0c0');
+    this.muzzle = { x: ox + ca * 3, y: oy + sa * 3, t: blast ? 0.08 : 0.05 };
+    this.audio.sfx(blast ? 'blast' : 'gun');
+    if (play) this.input.rumble(blast ? 0.55 : 0, blast ? 0.35 : 0.12, blast ? 90 : 30);
   }
 
   private updatePowers(dt: number): void {
@@ -1837,7 +2098,7 @@ export class Game {
     }
     const top = e.y - e.z - (e.boss ? 40 : 16 * e.scale) - 4;
     const armored = e.armor < 1;
-    this.text(e.x + this.rng.range(-5, 5), top, String(Math.max(1, Math.round(dmg))), armored ? '#a0a8c0' : crit ? '#ffd23f' : (o.color ?? '#ffffff'), crit ? 11 : o.quiet || armored ? 6 : 8);
+    if (this.settings.numbers || crit) this.text(e.x + this.rng.range(-5, 5), top, String(Math.max(1, Math.round(dmg))), armored ? '#a0a8c0' : crit ? '#ffd23f' : (o.color ?? '#ffffff'), crit ? 11 : o.quiet || armored ? 6 : 8);
     if (!o.quiet) {
       const tint = armored ? '#a0a8c0' : crit ? '#ffd23f' : '#ffffff';
       // Les étincelles partent dans le sens du coup ; sans direction, elles éclatent en rond.
@@ -1918,6 +2179,7 @@ export class Game {
     if (e.dead) return;
     e.dead = true;
     this.kills++;
+    if (!silent) this.charge(e.elite || e.boss ? ULT.elite : ULT.kill);
     const cols = this.palette(e);
     // Il vole en éclats, qui retombent et rebondissent ; un souffle court le long du sol.
     // Abattu d'un coup orienté, ses éclats partent dans le sens du coup.
@@ -1952,6 +2214,7 @@ export class Game {
       this.timers.push({ t: 0.36, f: () => (this.shot = null) });
       this.slowmo = 1.1;
       this.shake(14);
+      this.input.rumble(1, 1, 700);
       this.stop(0.12);
       this.audio.sfx('boom');
       this.ring(e.x, e.y - 8, 6, 90, '#ffc857', 0.7);
@@ -2024,6 +2287,8 @@ export class Game {
     this.shake(8);
     this.kickCam(a, 4);
     this.stop(0.09);
+    this.charge(ULT.hurt);
+    this.input.rumble(0.8, 0.5, 220);
     this.ui.flash('hurt');
     this.audio.sfx('hurt');
     const nails = this.lvl('girofle');
@@ -2222,10 +2487,11 @@ export class Game {
     }
   }
 
-  private updateBullets(dt: number): void {
+  private updateBullets(fdt: number, edt = fdt): void {
     const p = this.player;
     for (const b of this.bullets) {
       if (b.life <= 0) continue;
+      const dt = b.friendly ? fdt : edt;
       b.age += dt;
       b.life -= dt;
       if (b.kind === 'seed') {
@@ -2246,11 +2512,18 @@ export class Game {
           if (!this.open(e) || b.hit!.has(e.id)) continue;
           if (Math.hypot(e.x - b.x, e.y - 5 - e.z - b.y) < b.r + e.r) {
             b.hit!.add(e.id);
-            const shot = b.kind === 'shot';
-            this.damageEnemy(e, b.dmg, { a: Math.atan2(b.vy, b.vx), kb: shot ? 26 : 70, canCrit: true, color: shot ? '#ffe6a0' : b.kind === 'ember' ? '#ffc070' : '#ffffff', quiet: shot });
+            const shot = b.kind === 'shot' || b.kind === 'pellet' || b.kind === 'kunai';
+            const R = p.ranged;
+            this.damageEnemy(e, b.dmg, {
+              a: Math.atan2(b.vy, b.vx), kb: shot ? R.kb : 70, canCrit: true, stun: b.kind === 'pellet' ? 0.1 : 0,
+              color: shot ? '#ffe6a0' : b.kind === 'ember' ? '#ffc070' : '#ffffff', quiet: b.kind === 'shot' || b.kind === 'pellet',
+            });
             // La balle fait gicler quelques étincelles vers l'arrière.
-            if (shot) this.sparks(b.x, b.y, Math.atan2(b.vy, b.vx) + Math.PI, 1, 3, 120, '#ffe6a0');
-            if (shot) this.gunHit(b, e);
+            if (shot) {
+              this.sparks(b.x, b.y, Math.atan2(b.vy, b.vx) + Math.PI, 1, 3, 120, b.kind === 'kunai' ? '#e4e2ea' : '#ffe6a0');
+              this.gunHit(b, e);
+              this.charge(R.charge);
+            }
             if (--b.pierce < 0) {
               b.life = 0;
               break;
@@ -2527,10 +2800,10 @@ export class Game {
   }
 
   shake(n: number): void {
-    this.shakeAmt = Math.min(16, Math.max(this.shakeAmt, n));
+    this.shakeAmt = Math.min(16, Math.max(this.shakeAmt, n * this.settings.shake));
   }
 
   stop(t: number): void {
-    this.hitstop = Math.max(this.hitstop, t);
+    this.hitstop = Math.max(this.hitstop, this.settings.hitstop ? t : t * 0.35);
   }
 }

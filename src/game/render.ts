@@ -440,6 +440,31 @@ export function renderGame(g: Game): void {
         s.fillRect(Math.round(q.x - dx * i * 1.6), Math.round(q.y - dy * i * 1.6), i < 2 ? 2 : 1, i < 2 ? 2 : 1);
       }
       r.glow(q.x, q.y, 7, '#ffb347', 0.9);
+    } else if (q.kind === 'pellet') {
+      // Plomb de tromblon : une grenaille brûlante, plus grosse qu'une balle, qui laisse une traîne courte.
+      const sp = Math.hypot(q.vx, q.vy) || 1;
+      const dx = q.vx / sp;
+      const dy = q.vy / sp;
+      s.fillStyle = '#ff9a3a';
+      s.fillRect(Math.round(q.x - dx * 3), Math.round(q.y - dy * 3), 1, 1);
+      s.fillStyle = '#ffe08a';
+      s.fillRect(x - 1, y - 1, 2, 2);
+      s.fillStyle = '#fff6c8';
+      s.fillRect(x, y, 1, 1);
+      r.glow(q.x, q.y, 6, '#ffb347', 0.8);
+    } else if (q.kind === 'kunai') {
+      // Kunaï : la lame file la pointe en avant, l'anneau derrière, avec un reflet qui la suit.
+      const sp = Math.hypot(q.vx, q.vy) || 1;
+      const dx = q.vx / sp;
+      const dy = q.vy / sp;
+      pxLine(s, q.x - dx * 6, q.y - dy * 6, q.x + dx * 1, q.y + dy * 1, OUTLINE);
+      pxLine(s, q.x - dx * 2, q.y - dy * 2, q.x + dx * 1, q.y + dy * 1, '#e4e2ea');
+      pxLine(s, q.x - dx * 5, q.y - dy * 5, q.x - dx * 3, q.y - dy * 3, '#763e48');
+      s.fillStyle = '#787282';
+      s.fillRect(Math.round(q.x - dx * 7), Math.round(q.y - dy * 7), 1, 1);
+      s.globalAlpha = 0.35;
+      pxLine(s, q.x - dx * 14, q.y - dy * 14, q.x - dx * 8, q.y - dy * 8, '#c8d0ff');
+      s.globalAlpha = 1;
     } else if (q.kind === 'ember') {
       const sp = Math.hypot(q.vx, q.vy) || 1;
       const dx = q.vx / sp;
@@ -914,6 +939,13 @@ function drawPlayer(g: Game): void {
   }
   r.light(p.x, p.y - 8, 104, g.world.biome.playerLight, 0.95);
   if (p.dashing) r.glow(p.x, p.y - 8, 18, '#4dffa0', 0.6);
+  // Mille Piments : Cayenne flamboie, et la lumière qu'il porte vire au feu.
+  if (p.ultT > 0) {
+    const pulse = 0.75 + 0.25 * Math.sin(g.clock * 14);
+    r.glow(p.x, p.y - 9, 24, '#ff7a2a', 0.85 * pulse);
+    r.glow(p.x, p.y - 9, 12, '#ffe08a', 0.7);
+    r.light(p.x, p.y - 8, 120, '#ff9a4a', 0.9 * pulse);
+  } else if (p.ult >= 100 && g.state === 'play') r.glow(p.x, p.y - 9, 14, '#ffc857', 0.25 + 0.15 * Math.sin(g.clock * 6));
   // Éclair de bouche des akimbo
   if (g.muzzle.t > 0) {
     r.glow(g.muzzle.x, g.muzzle.y, 9, '#ffc857', 1);

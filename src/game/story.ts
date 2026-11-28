@@ -9,6 +9,7 @@ import type { Mood } from './portrait';
 
 /** Nom affiché au générique sous « Un jeu de » ; laissé vide, le carton n'apparaît pas. */
 export const AUTHOR = 'Mothzr';
+export const STUDIO = 'Black Cloud Studio';
 
 /** Une réplique : `who` vaut « cayenne » ou l'identifiant d'un gardien. */
 export interface Line {
@@ -337,12 +338,9 @@ function runScene(act: number, chasers: string[], credit: [string, string] | und
 // image. Aucun portrait : tout passe par les sprites.
 
 export function opening(): Scene[] {
-  const cards: ([string, string] | undefined)[] = [
-    ['Créatures, décors, musiques', 'Ninja Adventure · Pixel-boy & AAA'],
-    ['Héros, monde et mise en scène', 'créés pour Cayenne'],
-    ['Polices', 'Jersey · DotGothic16'],
-    AUTHOR ? ['Un jeu de', AUTHOR] : undefined,
-  ];
+  // Le générique ne porte que deux noms : le studio, puis l'auteur (les autres crédits sont dans
+  // CREDITS.md). Les deux courses du milieu passent sans carton.
+  const cards: ([string, string] | undefined)[] = [['', STUDIO], undefined, undefined, ['', AUTHOR]];
   // Les neuf gardiens, en éventail : ils apparaissent l'un après l'autre.
   const guardians: [string, number, number][] = [
     ['tanuki', 0, -34], ['shogun', -46, -26], ['cyclop', 46, -26], ['king', -88, -10], ['frog', 88, -10],
@@ -557,7 +555,8 @@ export function opening(): Scene[] {
         g.impact(0.6);
         g.ring(0, -8, 6, 90, '#ff3b5c', 0.6);
         g.burst(0, -10, '#ffc857', 22, 130);
-        g.ui.banner({ kicker: 'Le dernier piment', title: 'Cayenne', kanji: '辛', lines: [], kind: 'act' });
+        // Le héros se présente : son illustration entre dans une bande en biais, son nom en face.
+        g.ui.cutin('titre', 'Cayenne', '辛', 'Le dernier piment', 2.8);
       },
     },
     {

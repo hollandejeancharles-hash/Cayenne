@@ -2,6 +2,7 @@
 // et soit une statistique, soit un pouvoir. Les pouvoirs sont lus par le combat (game.ts).
 
 import type { IconName } from './art';
+import { MELEE, RANGED } from './arsenal';
 import type { Game } from './game';
 
 type Tri = [string, string, string];
@@ -21,6 +22,8 @@ export interface UpgradeDef {
   desc: (lvl: number) => string;
   /** Effet immédiat à l'obtention. */
   apply?: (g: Game, lvl: number) => void;
+  /** Carte « Arme » : l'arme qu'elle met en main (elle ne compte pas parmi les épices). */
+  weapon?: { slot: 'melee' | 'ranged'; id: string };
 }
 
 export const RARITIES = [
@@ -112,11 +115,10 @@ export const UPGRADES: UpgradeDef[] = [
   },
   {
     id: 'moutarde', name: 'Graine de Moutarde', title: 'Chargeurs', kanji: '弾', rarity: 1, max: 3, icon: 'guns', cols: GOLD,
-    desc: () => '+4 balles dans les akimbo et rechargement 15 % plus rapide.',
+    desc: () => "Un tiers de munitions en plus (4 balles aux akimbo) et rechargement 15 % plus rapide.",
     apply: (g) => {
-      g.player.ammoMax += 4;
-      g.player.ammo += 4;
       g.player.reloadMult *= 0.85;
+      g.equip();
     },
   },
   {
@@ -228,10 +230,57 @@ export const UPGRADES: UpgradeDef[] = [
   },
 ];
 
-export const UPGRADE_BY_ID: Record<string, UpgradeDef> = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
+// ── L'Ultime ──
+UPGRADES.push(
+  {
+    id: 'espelette', name: "Piment d'Espelette", title: 'Ferveur', kanji: '熱', rarity: 1, max: 3, icon: 'pepper', cols: RED,
+    desc: () => "L'Ultime se charge 25 % plus vite.",
+  },
+  {
+    id: 'rasel', name: 'Ras el-hanout', title: 'Brasier prolongé', kanji: '永', rarity: 2, max: 2, icon: 'seeds', cols: ORANGE,
+    desc: () => "L'Ultime dure 0,8 seconde de plus.",
+  },
+  {
+    id: 'baierose', name: 'Baie Rose', title: 'Renaissance', kanji: '甦', rarity: 2, max: 2, icon: 'seeds', cols: ['#a8325a', '#ff6a9a', '#ffc8dc'],
+    desc: () => "Déclencher l'Ultime soigne 12 % des PV max.",
+  },
+);
 
-/** Tire `n` cartes distinctes ; la rareté monte avec les vagues. */
-export function rollChoices(g: Game, n: number, minRarity = 0): UpgradeDef[] {
+// ── Arsenal : une carte par arme ──
+const WEAPON_COLS: Record<string, Tri> = { katana: RED, naginata: ICE, kanabo: GOLD, akimbo: VIOLET, tromblon: ORANGE, kunai: WHITE };
+export const WEAPONS: UpgradeDef[] = [
+  ...Object.values(MELEE).map((m): UpgradeDef => ({
+    id: 'arme:' + m.id, name: m.name, title: 'Arme · Lame', kanji: m.kanji, rarity: 2, max: 99, icon: m.id as IconName, cols: WEAPON_COLS[m.id],
+    desc: () => `Remplace votre lame. ${m.blurb}`, weapon: { slot: 'melee', id: m.id },
+  })),
+  ...Object.values(RANGED).map((r): UpgradeDef => ({
+    id: 'arme:' + r.id, name: r.name, title: 'Arme · Tir', kanji: r.kanji, rarity: 2, max: 99, icon: r.id === 'akimbo' ? 'guns' : (r.id as IconName), cols: WEAPON_COLS[r.id],
+    desc: () => `Remplace votre arme de tir. ${r.blurb}`, weapon: { slot: 'ranged', id: r.id },
+  })),
+];
+
+/** Armes qu'on peut proposer : toutes, sauf celles déjà en main. */
+function arsenal(g: Game): UpgradeDef[] {
+  const p = g.player;
+  return WEAPONS.filter((u) => u.weapon!.id !== p.melee.id && u.weapon!.id !== p.ranged.id);
+}
+
+export const UPGRADE_BY_ID: Record<string, UpgradeDef> = Object.fromEntries([...UPGRADES, ...WEAPONS].map((u) => [u.id, u]));
+
+/** Tire `n` cartes distinctes ; la rareté monte avec les vagues. À partir de la troisième vague,
+ * une carte « Arme » s'y glisse parfois ; après un gardien, il y en a toujours une. */
+export function rollChoices(g: Game, n: number, minRarity = 0, weapon = false): UpgradeDef[] {
+  const out = rollSpices(g, n, minRarity);
+  const arms = arsenal(g);
+  if (arms.length && (weapon || (g.director.wave >= 3 && g.rng.chance(0.22)))) {
+    const card = g.rng.pick(arms);
+    if (out.length < n) out.push(card);
+    else out[n - 1] = card;
+  }
+  return out;
+}
+
+function rollSpices(g: Game, n: number, minRarity: number): UpgradeDef[] {
   const lvl = (u: UpgradeDef) => g.player.powers[u.id] ?? 0;
   const avail = UPGRADES.filter((u) => lvl(u) < u.max);
   const w = g.director.wave;

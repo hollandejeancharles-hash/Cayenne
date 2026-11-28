@@ -8,7 +8,7 @@ export type Sfx =
   | 'slash' | 'slash3' | 'hit' | 'crit' | 'kill' | 'dash' | 'hurt' | 'special' | 'shoot'
   | 'hover' | 'pick' | 'wave' | 'clear' | 'boss' | 'boom' | 'zap' | 'heal' | 'spawn'
   | 'shield' | 'over' | 'parry' | 'start' | 'reroll' | 'coin' | 'break' | 'chest' | 'cut' | 'thrust'
-  | 'gun' | 'empty' | 'reload' | 'talk' | 'impact' | 'dodge';
+  | 'gun' | 'empty' | 'reload' | 'talk' | 'impact' | 'dodge' | 'ready' | 'ult' | 'blast' | 'throw';
 
 type Mode = 'off' | 'calm' | 'battle' | 'boss';
 
@@ -22,6 +22,9 @@ const SAMPLES: Partial<Record<Sfx, [string[], number]>> = {
   coin: [['coin'], 0.45], break: [['hit7'], 0.45], chest: [['gold'], 0.6], cut: [['impact'], 0.25],
 };
 
+/** Bruitages d'interface, qu'on entend aussi sur l'écran d'accueil. */
+const UI_SFX = new Set<Sfx>(['hover', 'start', 'pick', 'reroll']);
+
 const PROG = [0, -4, -2, -5]; // La, Fa, Sol, Mi
 const MAJOR = [false, true, true, false];
 const SCALE = [0, 2, 3, 7, 8, 12, 14, 15, 19, 20]; // hirajōshi sur deux octaves
@@ -29,9 +32,15 @@ const SCALE = [0, 2, 3, 7, 8, 12, 14, 15, 19, 20]; // hirajōshi sur deux octave
 export class AudioSys {
   ctx: AudioContext | null = null;
   muted = false;
+  /** Écran d'accueil : les bruits du combat qui s'y joue restent muets (la musique, non). */
+  hush = false;
   private master!: GainNode;
   private sfxBus!: GainNode;
   private musicBus!: GainNode;
+  /** Volumes choisis dans les réglages (musique, effets), de 0 à 1. */
+  private musicVol: GainNode | null = null;
+  private sfxVol: GainNode | null = null;
+  private vol = { music: 1, sfx: 1 };
   private musicLP!: BiquadFilterNode;
   private noiseBuf!: AudioBuffer;
   private last: Record<string, number> = {};
@@ -71,15 +80,21 @@ export class AudioSys {
     comp.threshold.value = -14;
     comp.ratio.value = 6;
     this.master.connect(comp).connect(ctx.destination);
+    this.sfxVol = ctx.createGain();
+    this.sfxVol.gain.value = this.vol.sfx;
+    this.sfxVol.connect(this.master);
+    this.musicVol = ctx.createGain();
+    this.musicVol.gain.value = this.vol.music;
+    this.musicVol.connect(this.master);
     this.sfxBus = ctx.createGain();
     this.sfxBus.gain.value = 0.55;
-    this.sfxBus.connect(this.master);
+    this.sfxBus.connect(this.sfxVol);
     this.musicLP = ctx.createBiquadFilter();
     this.musicLP.type = 'lowpass';
     this.musicLP.frequency.value = 800;
     this.musicBus = ctx.createGain();
     this.musicBus.gain.value = 0;
-    this.musicBus.connect(this.musicLP).connect(this.master);
+    this.musicBus.connect(this.musicLP).connect(this.musicVol);
     const len = ctx.sampleRate;
     this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = this.noiseBuf.getChannelData(0);
@@ -176,9 +191,18 @@ export class AudioSys {
     src.playbackRate.value = 0.94 + Math.random() * 0.12;
     const g = ctx.createGain();
     g.gain.value = def[1];
-    src.connect(g).connect(this.master);
+    src.connect(g).connect(this.sfxVol ?? this.master);
     src.start();
     return true;
+  }
+
+  /** Volumes de la musique et des effets (réglages), de 0 à 1. */
+  setVolumes(music: number, sfx: number): void {
+    this.vol = { music, sfx };
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.musicVol?.gain.setTargetAtTime(music, t, 0.03);
+    this.sfxVol?.gain.setTargetAtTime(sfx, t, 0.03);
   }
 
   toggleMute(): boolean {
@@ -227,7 +251,7 @@ export class AudioSys {
 
   sfx(name: Sfx): void {
     const ctx = this.ctx;
-    if (!ctx || this.muted) return;
+    if (!ctx || this.muted || (this.hush && !UI_SFX.has(name))) return;
     const now = ctx.currentTime;
     if (now - (this.last[name] ?? -1) < 0.035) return;
     this.last[name] = now;
@@ -272,6 +296,25 @@ export class AudioSys {
         // Claquement sec : souffle bref, puis un coup grave qui retombe.
         this.noise(0.05, 0.2, 'highpass', 2600 * r(), 900);
         this.tone('square', 310 * r(), 70, 0.06, 0.13);
+        break;
+      case 'ready':
+        // L'Ultime est chargé : trois notes claires qui montent.
+        [0, 4, 7].forEach((n, i) => this.tone('triangle', 880 * 2 ** (n / 12), 880 * 2 ** (n / 12), 0.14, 0.12, i * 0.06));
+        break;
+      case 'ult':
+        // Mille Piments : un souffle qui gonfle, un accord qui éclate, un coup sourd.
+        this.noise(0.5, 0.4, 'bandpass', 400, 4200, 0, 1.2);
+        [0, 3, 7, 12].forEach((n, i) => this.tone('sawtooth', 220 * 2 ** (n / 12), 440 * 2 ** (n / 12), 0.5, 0.09, 0.05 + i * 0.03));
+        this.tone('sine', 120, 40, 0.6, 0.5, 0.1);
+        break;
+      case 'blast':
+        // Tromblon : une détonation grave et large.
+        this.noise(0.18, 0.4, 'lowpass', 3200, 300);
+        this.tone('square', 160 * r(), 45, 0.14, 0.2);
+        break;
+      case 'throw':
+        // Kunaï : un sifflement bref.
+        this.noise(0.09, 0.18, 'bandpass', 2600 * r(), 6400, 0, 2.2);
         break;
       case 'dodge':
         // Souffle qui monte et petite cloche claire : le temps se suspend.

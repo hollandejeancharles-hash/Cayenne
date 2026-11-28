@@ -48,6 +48,15 @@ GPT Image 2.6 — d'après ces illustrations et les sprites du jeu (`art/cayenne
 `art/gardiens/portraits.png`), puis ramenés à une vraie grille de pixels par
 `scripts/portraits.py`.
 
+Les illustrations en pied (`src/assets/illustrations/` : carton-titre, repos, défaite, akimbo ;
+fiche du personnage dans `docs/cayenne-fiche.png`) ont été générées avec Higgsfield — modèle
+GPT Image 2.6 — d'après ces portraits et les sprites du jeu (`art/cayenne/illustrations/`), puis
+ramenées à une vraie grille de pixels par `scripts/illustrations.py`. Les nouvelles armes
+(naginata, kanabō, tromblons, kunaï) sont dessinées par `scripts/hero-sprites.py`.
+
+Le générique du jeu ne crédite que Black Cloud Studio et Mothzr ; ce fichier garde la liste
+complète.
+
 ## Cinématique d'ouverture
 
 Jouée par le moteur du jeu, avec ses propres décors, créatures et sprites.

@@ -38,3 +38,18 @@ export function preloadPortraits(): void {
     void img.decode?.().catch(() => {});
   }
 }
+
+// ── Illustrations en pied (fabriquées par `scripts/illustrations.py`) ──
+
+const arts = import.meta.glob('../assets/illustrations/*.png', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
+
+export type Illustration = 'titre' | 'repos' | 'defaite' | 'akimbo';
+/** Taille de chaque illustration, en pixels du dessin (pour l'afficher par multiples entiers). */
+export const ART_SIZE: Record<Illustration, [number, number]> = { titre: [125, 192], repos: [89, 120], defaite: [93, 96], akimbo: [164, 118] };
+
+const ARTS: Record<string, string> = {};
+for (const [path, url] of Object.entries(arts)) ARTS[path.split('/').pop()!.replace(/\.\w+$/, '')] = url;
+
+export function artUrl(name: Illustration): string {
+  return ARTS[name] ?? '';
+}

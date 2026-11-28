@@ -4,6 +4,7 @@
 // tourne autour de l'épaule pendant un coup d'épée, les deux se tendent vers la cible quand il tire.
 
 import heroIdx from '../assets/hero/cayenne.json';
+import type { MeleeArt, RangedArt } from './arsenal';
 import { ctxOf, makeCanvas } from '../core/pixel';
 import { TAU, angDiff } from '../core/rng';
 
@@ -22,7 +23,7 @@ interface Frame {
   bust?: number[];
 }
 
-type Arm = 'sword' | 'gun' | 'sheath';
+type Arm = 'sword' | 'gun' | 'sheath' | MeleeArt | RangedArt;
 type Pt = [number, number];
 
 const FRAMES = heroIdx.frames as Record<string, Frame[]>;
@@ -34,6 +35,8 @@ const WCELL = heroIdx.wcell;
 const STEPS = heroIdx.angles;
 const COL = heroIdx.colors;
 const GUN = heroIdx.gun;
+/** Bouche (ou pointe) et axe de chaque arme de tir, par rapport au centre de la main. */
+const MOUTH = heroIdx.ranged as Record<RangedArt, { len: number; axis: number }>;
 
 interface ViewDef {
   /** Dessins debout et dessins de course utilisés pour cette vue. */
@@ -186,6 +189,10 @@ export class HeroRig {
   readonly canvas = makeCanvas(SIZE, SIZE);
   private g = ctxOf(this.canvas);
   private white = makeCanvas(SIZE, SIZE);
+  /** Armes en main (arsenal) : la lame et l'arme de tir, et la longueur de la lame. */
+  melee: MeleeArt = 'sword';
+  ranged: RangedArt = 'gun';
+  blade = BLADE;
   /** Angle de la lame, lissé d'une image à l'autre. */
   private sword = 0.6;
   private tipX = 12;
@@ -336,8 +343,8 @@ export class HeroRig {
       const k = p.sword.snap || snap ? 1 : 1 - Math.exp(-24 * dt);
       this.sword += angDiff(this.sword, p.sword.angle) * k;
       const [hx, hy] = p.hands[p.sword.hand];
-      this.tipX = hx + Math.cos(this.sword) * BLADE;
-      this.tipY = hy + p.oy + Math.sin(this.sword) * BLADE;
+      this.tipX = hx + Math.cos(this.sword) * this.blade;
+      this.tipY = hy + p.oy + Math.sin(this.sword) * this.blade;
     }
   }
 
@@ -345,8 +352,9 @@ export class HeroRig {
   private mouth(hand: Pt, angle: number, flipped: boolean): Pt {
     const c = Math.cos(angle);
     const s = Math.sin(angle);
-    const len = GUN.len * Math.hypot(c, GUN.depth * s);
-    const side = flipped ? -GUN.axis : GUN.axis;
+    const m = MOUTH[this.ranged];
+    const len = m.len * Math.hypot(c, GUN.depth * s);
+    const side = flipped ? -m.axis : m.axis;
     return [hand[0] + c * len - s * side, hand[1] + s * len + c * side];
   }
 
@@ -471,7 +479,7 @@ export class HeroRig {
       const hy = y + p.oy;
       if (p.arms) this.sleeve([v.shoulders[i][0] + p.lean, v.shoulders[i][1]], x, hy, p.oy + p.lift, i ? 1 : -1);
       if (p.sword && p.sword.hand === i) {
-        this.weapon('sword', this.sword, x, hy);
+        this.weapon(this.melee, this.sword, x, hy);
         if (shine >= 0) {
           // Un reflet glisse le long de la lame, de la garde à la pointe.
           const at = 3.5 + shine * 8;
@@ -483,24 +491,27 @@ export class HeroRig {
       if (p.drawn) this.fist(x, hy);
       if (p.guns) {
         const flipped = v.mirror === i;
-        this.weapon('gun', p.guns[i], x, hy, flipped);
-        if (fired === i) this.flash(this.mouth([x, hy], aim, flipped), aim);
+        // Le kunaï qui vient de partir a quitté la main : elle reste vide un instant.
+        const thrown = this.ranged === 'kunai' && fired === i;
+        if (!thrown) this.weapon(this.ranged, p.guns[i], x, hy, flipped);
+        if (fired === i && !thrown) this.flash(this.mouth([x, hy], aim, flipped), aim);
       }
     };
 
     const sh = v.sheath;
     const shy = sh.y + p.lift;
-    if (p.sheath && !sh.front) this.weapon('sheath', sh.a, sh.x, shy);
+    const back: Arm = this.melee === 'sword' ? 'sheath' : this.melee;
+    if (p.sheath && !sh.front) this.weapon(back, sh.a, sh.x, shy);
     for (const i of [0, 1]) if (behind(i)) item(i);
     g.drawImage(this.sheet, f.x, f.y, CELL, CELL, CX - FX, CY - FY + p.oy, CELL, CELL);
-    if (p.sheath && sh.front) this.weapon('sheath', sh.a, sh.x, shy);
+    if (p.sheath && sh.front) this.weapon(back, sh.a, sh.x, shy);
     if (p.sheath && sh.peek) {
       // Vu de face, seul le pommeau dépasse de l'épaule.
       g.save();
       g.beginPath();
       g.rect(CX + sh.peek[0], CY + sh.peek[1] + p.lift, sh.peek[2], sh.peek[3]);
       g.clip();
-      this.weapon('sheath', sh.a, sh.x, shy);
+      this.weapon(back, sh.a, sh.x, shy);
       g.restore();
     }
     for (const i of [0, 1]) if (!behind(i)) item(i);

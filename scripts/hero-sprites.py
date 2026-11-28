@@ -770,6 +770,13 @@ EXTRA_COLORS = [OUTLINE, STEEL_HI, STEEL, STEEL_LO, GOLD_HI, GOLD, GOLD_LO, GRIP
 # Vu d'en haut, un pistolet pointé vers la caméra ou vers le fond paraît plus court.
 GUN_DEPTH = 0.75
 GUN_LEN, GUN_AXIS = 6.5, -3.0  # bouche du canon et axe du canon, par rapport au centre de la main
+# Armes de l'arsenal (naginata, kanabō, tromblons, kunaï) : leurs teintes ne servent qu'à elles,
+# pour ne rien changer aux dessins du corps.
+WOOD_HI, WOOD, WOOD_LO = (156, 104, 70), (116, 74, 52), (82, 52, 42)
+IRON_HI, IRON, IRON_LO = (118, 112, 132), (78, 72, 92), (52, 46, 64)
+ARSENAL_COLORS = [WOOD_HI, WOOD, WOOD_LO, IRON_HI, IRON, IRON_LO]
+# Bouche (ou pointe) et axe de chaque arme de tir, par rapport au centre de la main.
+RANGED = {"gun": (GUN_LEN, GUN_AXIS), "tromblon": (9.5, -3.0), "kunai": (7.0, 0.0)}
 
 
 def canvas():
@@ -824,6 +831,63 @@ def draw_gun():
     box(a, 4.5, y - 1.5, GUN_LEN, y + 1.5, GUN_RING)
     box(a, 4.5, y + 0.5, GUN_LEN, y + 1.5, GUN_HI)
     box(a, 5.5, y - 0.5, GUN_LEN, y + 0.5, OUTLINE)
+    return a
+
+
+def draw_naginata():
+    """Naginata, tenue au tiers arrière de la hampe : talon doré, longue hampe de bois, bague
+    dorée, puis la lame courbe qui se relève vers la pointe."""
+    a = canvas()
+    box(a, -10.5, -1.1, -9.5, 1.1, GOLD_LO)
+    box(a, -9.5, -0.8, 9.5, 0.8, WOOD)
+    box(a, -9.5, -0.8, 9.5, -0.1, WOOD_HI)
+    box(a, 9.5, -1.5, 10.5, 1.5, GOLD)
+    box(a, 9.5, -1.5, 10.5, -0.5, GOLD_HI)
+    poly(a, [(10.5, -1.4), (15.5, -1.9), (18.5, -3.0), (19.5, -3.6), (18.5, -1.2), (16.0, 0.4), (10.5, 0.9)], STEEL)
+    poly(a, [(10.5, 0.1), (16.0, -0.2), (18.5, -1.2), (16.0, 0.4), (10.5, 0.9)], STEEL_LO)
+    poly(a, [(10.5, -1.4), (15.5, -1.9), (18.5, -3.0), (15.5, -1.0), (10.5, -0.6)], STEEL_HI)
+    return a
+
+
+def draw_kanabo():
+    """Kanabō : poignée gainée, bague dorée, massue de fer qui s'évase, cloutée d'acier."""
+    a = canvas()
+    box(a, -4.5, -1.1, -3.5, 1.1, GOLD_LO)
+    box(a, -3.5, -0.8, 1.5, 0.8, GRIP)
+    box(a, 1.5, -1.5, 2.5, 1.5, GOLD)
+    box(a, 1.5, -1.5, 2.5, -0.5, GOLD_HI)
+    poly(a, [(2.5, -1.5), (12.5, -2.8), (14.0, -2.2), (14.0, 2.2), (12.5, 2.8), (2.5, 1.5)], IRON)
+    poly(a, [(2.5, -1.5), (12.5, -2.8), (14.0, -2.2), (14.0, -1.2), (2.5, -0.5)], IRON_HI)
+    poly(a, [(2.5, 0.8), (14.0, 1.4), (14.0, 2.2), (12.5, 2.8), (2.5, 1.5)], IRON_LO)
+    for x, y in ((5.5, -1.5), (8.5, 0.5), (11.5, -2.0), (11.5, 1.5)):
+        box(a, x, y, x + 1, y + 1, STEEL_HI)
+    box(a, 12.5, -2.8, 13.5, 2.8, GOLD_LO)
+    return a
+
+
+def draw_tromblon():
+    """Tromblon, pointé vers la droite, le poing sous la culasse : crosse de bois, canon de laiton
+    qui s'évase en pavillon."""
+    a = canvas()
+    y = GUN_AXIS
+    poly(a, [(-5.5, y - 1.0), (-1.5, y - 1.0), (-1.5, y + 1.5), (-4.5, y + 2.5), (-5.5, y + 2.0)], WOOD)
+    box(a, -5.5, y - 1.0, -1.5, y - 0.0, WOOD_HI)
+    box(a, -1.5, y - 1.0, 6.5, y + 1.0, GOLD)
+    box(a, -1.5, y - 1.0, 6.5, y - 0.0, GOLD_HI)
+    box(a, -1.5, y + 0.5, 6.5, y + 1.0, GOLD_LO)
+    poly(a, [(6.5, y - 1.0), (9.5, y - 2.5), (9.5, y + 2.5), (6.5, y + 1.0)], GOLD)
+    poly(a, [(6.5, y - 1.0), (9.5, y - 2.5), (9.5, y - 1.5), (6.5, y - 0.0)], GOLD_HI)
+    box(a, 9.0, y - 1.5, 9.5, y + 1.5, OUTLINE)
+    return a
+
+
+def draw_kunai():
+    """Kunaï tenu au poing, pointe en avant : anneau, poignée gainée, lame en losange."""
+    a = canvas()
+    disc(a, -3.8, 0.0, 1.3, STEEL_LO)
+    box(a, -3.0, -0.8, 0.5, 0.8, GRIP)
+    poly(a, [(0.5, -1.5), (4.5, -1.0), (7.0, 0.0), (4.5, 1.0), (0.5, 1.5)], STEEL)
+    poly(a, [(0.5, -1.5), (4.5, -1.0), (7.0, 0.0), (0.5, 0.0)], STEEL_HI)
     return a
 
 
@@ -1047,6 +1111,10 @@ def main():
 
     # ── Re-pixellisation et planche ──
     weapons = {"sword": draw_sword(), "gun": draw_gun(), "sheath": draw_sheath()}
+    arsenal = {"naginata": draw_naginata(), "kanabo": draw_kanabo(), "tromblon": draw_tromblon(), "kunai": draw_kunai()}
+    weapons.update(arsenal)
+    # Les armes de l'arsenal ont leurs propres teintes en plus de la palette commune.
+    wpx = Pixelizer(np.concatenate([pal, np.array(ARSENAL_COLORS, np.float32)]), np.concatenate([weights, np.ones(len(ARSENAL_COLORS))]))
     total = sum(len(v) for v in frames.values())
     body_rows = (total + COLS - 1) // COLS
     per_row = (COLS * CELL) // WCELL
@@ -1078,10 +1146,11 @@ def main():
             rad = math.radians(target)
             # Pointée vers la gauche, l'arme est retournée pour garder son dessus en haut (un
             # pistolet ne l'est que franchement à gauche : sa crosse ne saute pas à la verticale).
-            flip = math.cos(rad) < -0.25 if wname == "gun" else 90 < target < 270
-            depth = math.hypot(math.cos(rad), GUN_DEPTH * math.sin(rad)) if wname == "gun" else 1.0
+            shooter = wname in RANGED
+            flip = math.cos(rad) < -0.25 if shooter else 90 < target < 270
+            depth = math.hypot(math.cos(rad), GUN_DEPTH * math.sin(rad)) if shooter else 1.0
             m = rot(target) @ (scale(1, -1) if flip else np.eye(3)) @ scale(depth, 1)
-            img = px.render(affine(art, about(PIVOT, PIVOT, m)), 1 / WLP, o, o, WCELL, WCELL // 2, WCELL // 2, full=True)
+            img = (wpx if wname in arsenal else px).render(affine(art, about(PIVOT, PIVOT, m)), 1 / WLP, o, o, WCELL, WCELL // 2, WCELL // 2, full=True)
             x0, y0 = (i % per_row) * WCELL, body_rows * CELL + (wi * wrows + i // per_row) * WCELL
             sheet.alpha_composite(Image.fromarray(img, "RGBA"), (x0, y0))
             windex[wname].append({"x": x0, "y": y0})
@@ -1092,6 +1161,7 @@ def main():
     meta = {
         "cell": CELL, "ax": AX, "ay": AY, "wcell": WCELL, "angles": ANGLES, "frames": index, "weapons": windex,
         "gun": {"len": GUN_LEN, "axis": GUN_AXIS, "depth": GUN_DEPTH},
+        "ranged": {k: {"len": v[0], "axis": v[1]} for k, v in RANGED.items()},
         "colors": {"sleeve": hexa(SLEEVE), "outline": hexa(px.dark), "skin": hexa(pal[np.abs(pal - np.array([229, 184, 157])).sum(1).argmin()]), "skinShade": hexa((204, 156, 132)), "sleeveLight": hexa((82, 66, 92))},
     }
     (OUT / "cayenne.json").write_text(json.dumps(meta))

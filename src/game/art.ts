@@ -7,9 +7,90 @@ import { ctxOf, fromMap, hueShift, makeCanvas, OUTLINE, outlined, toSprite, type
 
 // ── Icônes d'épices (14 × 14) ───────────────────────────────────────────────
 
-export type IconName = 'pepper' | 'root' | 'star' | 'leaf' | 'seeds' | 'stick' | 'drop' | 'crystal' | 'flower' | 'guns';
+export type IconName = 'pepper' | 'root' | 'star' | 'leaf' | 'seeds' | 'stick' | 'drop' | 'crystal' | 'flower' | 'guns' | 'katana' | 'naginata' | 'kanabo' | 'tromblon' | 'kunai';
 
 const ICONS: Record<IconName, string[]> = {
+  // Armes de l'arsenal : acier (g, G), bois (b, B), or (y) ; la teinte de la carte en accent.
+  katana: [
+    '............oo',
+    '...........ogo',
+    '..........ogwo',
+    '.........ogwo.',
+    '........ogwo..',
+    '.......ogwo...',
+    '......ogwo....',
+    '..oo.ogwo.....',
+    '..oyoGwo......',
+    '...oyyo.......',
+    '..oxoyo.......',
+    '.oxxo.oo......',
+    'oxxo..........',
+    'ooo...........',
+  ],
+  naginata: [
+    '...........ooo',
+    '..........ogwo',
+    '.........oggwo',
+    '.........oGgo.',
+    '........oyyo..',
+    '.......obbo...',
+    '......obBo....',
+    '.....obbo.....',
+    '....obBo......',
+    '...obbo.......',
+    '..obBo........',
+    '.oaao.........',
+    '.ooo..........',
+    '..............',
+  ],
+  kanabo: [
+    '.........oooo.',
+    '........oGgggo',
+    '.......oGgwgGo',
+    '......oGgggGo.',
+    '.....oGgwgGo..',
+    '....oGgggGo...',
+    '....oyGGGo....',
+    '...oxxyoo.....',
+    '..oxxo........',
+    '.oxxo.........',
+    'oaao..........',
+    'ooo...........',
+    '..............',
+    '..............',
+  ],
+  tromblon: [
+    '..............',
+    '...........oo.',
+    '..........oyyo',
+    'oooo.ooooooyAo',
+    'obbboyAAAAAAyo',
+    'obBBbyaaaaaayo',
+    '.oBBboxxxxxxyo',
+    '..oBBo.ooooyyo',
+    '...oBo....oyo.',
+    '....oo.....o..',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+  ],
+  kunai: [
+    '..........oo..',
+    '.........owgo.',
+    '........owggo.',
+    '.......owggo..',
+    '.......oggo...',
+    '......oGgo....',
+    '.....oyGo.....',
+    '....oxxo......',
+    '...oxxo.......',
+    '..oxxo........',
+    '.oGGo.........',
+    'oG.Go.........',
+    'oGGo..........',
+    '.oo...........',
+  ],
   // Akimbo : deux pistolets tête-bêche.
   guns: [
     '..............',
@@ -261,7 +342,7 @@ export class Art {
     const key = name + cols.join('');
     let c = this.iconCache.get(key);
     if (!c) {
-      c = fromMap(ICONS[name], { o: OUTLINE, A: cols[2], a: cols[1], x: cols[0], S: '#4fb86a', s: '#4fb86a', y: '#ffd76a', w: '#ffffff' }, name);
+      c = fromMap(ICONS[name], { o: OUTLINE, A: cols[2], a: cols[1], x: cols[0], S: '#4fb86a', s: '#4fb86a', y: '#ffd76a', w: '#ffffff', g: '#c8c4d0', G: '#787282', b: '#9a6444', B: '#6a4230' }, name);
       this.iconCache.set(key, c);
     }
     return c;
