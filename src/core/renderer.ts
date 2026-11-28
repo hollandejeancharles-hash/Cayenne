@@ -106,6 +106,15 @@ export class Renderer {
     this.post.sprite(VFX_TEX[tex], x, y, w * sc, h * sc, rot, r, g, b, alpha, add);
   }
 
+  /** Traînée lumineuse (« trace » fine, « traceB » plus large) de longueur `len` et d'épaisseur `w`
+   * visibles (pixels du monde), orientée selon l'angle `a` : le trait n'occupe qu'une bande de sa
+   * texture, on agrandit la case en conséquence. `screen` : coordonnées et tailles en pixels écran. */
+  streak(tex: 'trace' | 'traceB', x: number, y: number, a: number, len: number, w: number, color: string, alpha: number, screen = false): void {
+    const [kw, kh] = tex === 'trace' ? [0.035, 0.32] : [0.084, 0.44];
+    if (screen) this.spriteScreen(tex, x, y, w / kw, len / kh, a + Math.PI / 2, color, alpha);
+    else this.sprite(tex, x, y, w / kw, len / kh, a + Math.PI / 2, color, alpha);
+  }
+
   /** Même chose en pixels écran (effets qui ne suivent pas le monde : poussières, lucioles). */
   spriteScreen(tex: VfxTex, x: number, y: number, w: number, h: number, rot: number, color: string, alpha: number, add = 1): void {
     if (!this.post || alpha <= 0.003) return;

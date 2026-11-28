@@ -731,6 +731,10 @@ export function renderGame(g: Game): void {
       d.fillStyle = '#ffffff';
       const z = m.z > 1 ? 2 : 1;
       d.fillRect(Math.round(x), Math.round(y), sc * z, sc * z);
+      // Les flocons les plus proches passent flous devant l'objectif.
+      if (r.hd && m.z > 1.15) r.spriteScreen('glow', x, y, sc * 9 * m.z, sc * 9 * m.z, 0, '#e8f2ff', 0.18);
+    } else if (kind === 'rain' && r.hd) {
+      r.streak('trace', x - sc * 0.8, y + sc * 4.5, Math.atan2(9, -1.6), sc * 10, sc * 0.45, b.mote, 0.4, true);
     } else if (kind === 'rain') {
       d.globalAlpha = 0.34;
       d.strokeStyle = b.mote;
@@ -1109,7 +1113,7 @@ function drawHd(g: Game): void {
     const ang = Math.atan2(q.vy, q.vx) + Math.PI / 2;
     const col = q.shot.color;
     if (q.fam === 'bolt') {
-      r.sprite('trace', q.x - (q.vx / sp) * 3, q.y - (q.vy / sp) * 3, 5, 22, ang, col, 0.55);
+      r.streak('trace', q.x - (q.vx / sp) * 4, q.y - (q.vy / sp) * 4, ang - Math.PI / 2, 10, 1.6, col, 0.7);
       r.sprite('glow', q.x, q.y, 12, 12, 0, col, 0.22);
     } else if (q.fam === 'mine') {
       const blink = Math.floor(t * (q.hold !== undefined && q.hold < 0.35 ? 22 : 8)) % 2 === 0;
@@ -1122,12 +1126,13 @@ function drawHd(g: Game): void {
     } else if (q.fam) {
       r.sprite('glow', q.x, q.y, 14, 14, 0, col, 0.22);
     } else if (q.kind === 'shot') {
-      r.sprite('trace', q.x - (q.vx / sp) * 6, q.y - (q.vy / sp) * 6, 5, 26, ang, '#ffb347', 0.7);
+      r.streak('trace', q.x - (q.vx / sp) * 5, q.y - (q.vy / sp) * 5, ang - Math.PI / 2, 12, 1.4, '#ffb347', 0.8);
       r.sprite('glow', q.x, q.y, 10, 10, 0, '#ff9a3a', 0.3);
+      r.light(q.x, q.y, 26, '#ffb347', 0.35);
     } else if (q.kind === 'pellet') {
-      r.sprite('trace', q.x - (q.vx / sp) * 3, q.y - (q.vy / sp) * 3, 5, 14, ang, '#ffc457', 0.65);
+      r.streak('trace', q.x - (q.vx / sp) * 3, q.y - (q.vy / sp) * 3, ang - Math.PI / 2, 7, 1.6, '#ffc457', 0.75);
     } else if (q.kind === 'kunai') {
-      r.sprite('traceB', q.x - (q.vx / sp) * 10, q.y - (q.vy / sp) * 10, 4, 30, ang, '#c8d8ff', 0.35);
+      r.streak('traceB', q.x - (q.vx / sp) * 9, q.y - (q.vy / sp) * 9, ang - Math.PI / 2, 12, 1.2, '#c8d8ff', 0.4);
     } else if (q.kind === 'ember') {
       r.sprite('flameA', q.x - (q.vx / sp) * 3, q.y - (q.vy / sp) * 3, 10, 18, ang + Math.PI, '#ffb050', 0.75);
       r.sprite('glow', q.x, q.y, 20, 20, 0, '#ff7a2a', 0.35);
@@ -1146,9 +1151,9 @@ function drawHd(g: Game): void {
       continue;
     }
     const k = 1 - be.t / be.dur;
-    r.sprite('traceB', mx, my, be.w * 14 * k, be.len / 0.42, rot, '#ff3b5c', 0.8 * k);
-    r.sprite('traceB', mx, my, be.w * 5 * k, be.len / 0.44, rot, '#ffffff', 0.9 * k);
-    r.sprite('arc', mx, my, be.len * 1.05, be.w * 6, be.a, '#ffb0c0', 0.5 * k * (0.6 + 0.4 * Math.sin(t * 40)));
+    r.sprite('traceB', mx, my, be.w * 14 * k, be.len / 0.42, rot, '#ff3b5c', 0.5 * k);
+    r.sprite('traceB', mx, my, be.w * 4 * k, be.len / 0.44, rot, '#ffe0e8', 0.55 * k);
+    r.sprite('arc', mx, my, be.len * 1.05, be.w * 6, be.a, '#ff9ab0', 0.3 * k * (0.6 + 0.4 * Math.sin(t * 40)));
     r.sprite('starBig', be.x, be.y, 34 * k + 10, 34 * k + 10, t * 5, '#ffd0d8', 0.8 * k);
     r.sprite('flash', ex, ey, 26 * k + 8, 26 * k + 8, -t * 4, '#ff8a9a', 0.7 * k);
   }

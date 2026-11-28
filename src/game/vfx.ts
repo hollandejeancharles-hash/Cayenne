@@ -41,6 +41,9 @@ interface Particle {
   oy: number;
   /** Écrasée en ellipse au sol (ondes, cercles). */
   ground: number;
+  /** Éclaire le décor autour d'elle : rayon (pixels du monde) et intensité, qui s'éteignent avec elle. */
+  lamp: number;
+  lampI: number;
 }
 
 interface Shock {
@@ -135,6 +138,8 @@ export class Vfx {
       ox: 0,
       oy: 0,
       ground: 0,
+      lamp: 0,
+      lampI: 0.8,
       ...p,
     };
     if (p.color2 === undefined) q.color2 = q.color;
@@ -168,7 +173,7 @@ export class Vfx {
 
   /** Un éclair bref : étoile, halo, lumière. */
   burst(x: number, y: number, size: number, color: string, star: VfxTex = 'flash', life = 0.2): void {
-    this.add({ tex: 'glow', x, y, life: life * 1.3, s0: size * 1.6, s1: size * 2.4, color, alpha: 0.75 });
+    this.add({ tex: 'glow', x, y, life: life * 1.3, s0: size * 1.6, s1: size * 2.4, color, alpha: 0.75, lamp: size * 3.5, lampI: 0.6 });
     this.add({ tex: star, x, y, life, s0: size * 0.6, s1: size * 1.25, rot: Math.random() * Math.PI, color: '#ffffff', color2: color });
   }
 
@@ -220,7 +225,7 @@ export class Vfx {
     this.sparks(x, y, a, crit ? 0.75 : 0.55, crit ? 14 : 6, crit ? 260 : 190, color);
     this.add({ tex: 'scratch', x, y, life: 0.14, s0: crit ? 26 : 16, s1: crit ? 34 : 20, rot: a + Math.PI / 4, color: '#ffffff', color2: color, alpha: 0.8 });
     if (crit) {
-      this.add({ tex: 'ring', x, y, life: 0.32, s0: 6, s1: 52, color: '#ffe08a', alpha: 0.9 });
+      this.add({ tex: 'ring', x, y, life: 0.32, s0: 6, s1: 52, color: '#ffe08a', alpha: 0.9, lamp: 70, lampI: 0.8 });
       this.add({ tex: 'cross', x, y, life: 0.3, s0: 30, s1: 56, rot: 0, color: '#fff3c0', alpha: 0.9 });
       this.shock(x, y, 46, 0.32, 0.55);
       this.pulse({ ca: 0.006 });
@@ -249,15 +254,15 @@ export class Vfx {
     const tex: VfxTex = big ? 'muzzleB' : Math.random() < 0.5 ? 'muzzleA' : 'muzzleC';
     // Les flammes du pack pointent vers le haut.
     this.add({ tex, x: x + Math.cos(a) * 6 * k, y: y + Math.sin(a) * 6 * k, life: 0.07, s0: 15 * k, s1: 19 * k, aspect: 0.8, rot: a + Math.PI / 2, color: '#fff2c0', color2: color });
-    this.add({ tex: 'glow', x, y, life: 0.09, s0: 16 * k, s1: 22 * k, color, alpha: 0.7 });
+    this.add({ tex: 'glow', x, y, life: 0.09, s0: 16 * k, s1: 22 * k, color, alpha: 0.7, lamp: 46 * k, lampI: 0.9 });
     if (big || Math.random() < 0.4) this.add({ tex: 'smokeA', x: x + Math.cos(a) * 8, y: y + Math.sin(a) * 8, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30 - 10, drag: 3, life: 0.5, s0: 6 * k, s1: 16 * k, rot: Math.random() * 6, vr: 1, color: '#d8c8c0', alpha: 0.2, add: 0 });
   }
 
   /** Explosion : boule de feu qui tourne, fumée sombre, étincelles, anneau, onde, éclair. */
-  explode(x: number, y: number, r: number, color: string, hot = '#fff0b0'): void {
+  explode(x: number, y: number, r: number, color: string, hot = '#ffcf70'): void {
     const k = r / 30;
     this.add({ tex: 'flash', x, y, life: 0.14, s0: r * 1.4, s1: r * 2.4, color: '#ffffff', color2: hot });
-    this.add({ tex: 'glow', x, y, life: 0.5, s0: r * 2, s1: r * 3, color, alpha: 0.6 });
+    this.add({ tex: 'glow', x, y, life: 0.5, s0: r * 2, s1: r * 3, color, alpha: 0.6, lamp: r * 5, lampI: 1 });
     for (let i = 0; i < Math.round(5 * this.density); i++) {
       const ang = Math.random() * Math.PI * 2;
       this.add({
@@ -313,7 +318,7 @@ export class Vfx {
 
   /** Ruée : un sillage de vent et un peu de poussière au départ. */
   dash(x: number, y: number, a: number, color: string): void {
-    this.add({ tex: 'traceB', x: x - Math.cos(a) * 10, y: y - Math.sin(a) * 10, life: 0.22, s0: 30, s1: 36, aspect: 0.3, rot: a + Math.PI / 2, color, alpha: 0.6 });
+    this.add({ tex: 'traceB', x: x - Math.cos(a) * 12, y: y - Math.sin(a) * 12, vx: Math.cos(a) * 0.01, vy: Math.sin(a) * 0.01, stretch: 1, life: 0.22, s0: 34, s1: 24, color, alpha: 0.55 });
     for (let i = 0; i < 3; i++) {
       this.add({ tex: 'smokeA', x: x + (Math.random() - 0.5) * 8, y: y + 4, vx: -Math.cos(a) * 30 + (Math.random() - 0.5) * 20, vy: -6, drag: 3, life: 0.45, s0: 6, s1: 14, rot: Math.random() * 6, color: '#cbb8a8', alpha: 0.28, add: 0 });
     }
@@ -323,7 +328,7 @@ export class Vfx {
   perfect(x: number, y: number): void {
     this.add({ tex: 'cross', x, y, life: 0.45, s0: 30, s1: 80, color: '#e8f4ff', color2: '#7ad8ff', alpha: 0.95 });
     this.add({ tex: 'ring', x, y, life: 0.5, s0: 8, s1: 120, color: '#bfeaff', alpha: 0.8 });
-    this.add({ tex: 'halo', x, y, life: 0.6, s0: 20, s1: 70, color: '#7ad8ff', alpha: 0.5 });
+    this.add({ tex: 'halo', x, y, life: 0.6, s0: 20, s1: 70, color: '#7ad8ff', alpha: 0.5, lamp: 90, lampI: 0.8 });
     this.shock(x, y, 140, 0.55, 0.8);
     this.pulse({ ca: 0.008, zoom: 0.3, x, y });
   }
@@ -332,7 +337,7 @@ export class Vfx {
   ultimate(x: number, y: number, color: string): void {
     this.add({ tex: 'magicA', x, y, life: 1, s0: 20, s1: 92, ground: 0.55, vr: 2.2, fadeIn: 0.08, color: '#fff1c0', color2: color, alpha: 0.7 });
     this.add({ tex: 'magicB', x, y, life: 1.1, s0: 40, s1: 120, ground: 0.55, vr: -1.6, fadeIn: 0.08, color, alpha: 0.5 });
-    this.add({ tex: 'light', x, y: y - 16, life: 0.6, s0: 24, s1: 80, color: '#fff8e0', color2: color, alpha: 0.5 });
+    this.add({ tex: 'light', x, y: y - 16, life: 0.6, s0: 24, s1: 80, color: '#fff8e0', color2: color, alpha: 0.5, lamp: 190, lampI: 1 });
     this.add({ tex: 'starBig', x, y: y - 12, life: 0.4, s0: 20, s1: 64, rot: 0.3, color: '#ffffff', color2: color, alpha: 0.8 });
     for (let i = 0; i < 2; i++) this.add({ tex: 'ring', x, y, life: 0.55 + i * 0.15, s0: 10, s1: 110 + i * 40, ground: 0.55, color: '#ffffff', color2: color, alpha: 0.6 });
     this.sparks(x, y - 10, -Math.PI / 2, Math.PI, 26, 300, color);
@@ -350,7 +355,7 @@ export class Vfx {
 
   /** Soin : étincelles qui montent, un halo vert. */
   heal(x: number, y: number): void {
-    this.add({ tex: 'halo', x, y: y - 6, life: 0.6, s0: 14, s1: 46, color: '#7aff9a', alpha: 0.6 });
+    this.add({ tex: 'halo', x, y: y - 6, life: 0.6, s0: 14, s1: 46, color: '#7aff9a', alpha: 0.6, lamp: 70, lampI: 0.7 });
     for (let i = 0; i < Math.round(10 * this.density); i++) {
       this.add({ tex: i % 3 ? 'twinkle' : 'starB', x: x + (Math.random() - 0.5) * 22, y: y + (Math.random() - 0.5) * 10, vy: -30 - Math.random() * 40, drag: 1.5, life: 0.6 + Math.random() * 0.4, s0: 7, s1: 2, rot: Math.random(), fadeIn: 0.2, color: '#d8ffe0', color2: '#4aff7a' });
     }
@@ -374,7 +379,7 @@ export class Vfx {
   /** Gardien : changement de phase (éclair, onde, flou radial) et chute. */
   bossPhase(x: number, y: number, color: string): void {
     this.add({ tex: 'starBig', x, y: y - 14, life: 0.6, s0: 40, s1: 150, color: '#ffffff', color2: color });
-    this.add({ tex: 'light', x, y: y - 14, life: 0.7, s0: 50, s1: 180, color, alpha: 0.7 });
+    this.add({ tex: 'light', x, y: y - 14, life: 0.7, s0: 50, s1: 180, color, alpha: 0.5, lamp: 220, lampI: 1 });
     this.groundRing(x, y, 90, color, 0.7);
     this.pulse({ flash: 0.3, color: '#ffffff', ca: 0.012, zoom: 0.5, x, y });
   }
@@ -394,7 +399,7 @@ export class Vfx {
     const dy = y1 - y0;
     const len = Math.hypot(dx, dy);
     const a = Math.atan2(dy, dx);
-    this.add({ tex: 'arc', x: (x0 + x1) / 2, y: (y0 + y1) / 2, life: 0.16, s0: len * 1.1, aspect: 4, rot: a, color: '#ffffff', color2: color });
+    this.add({ tex: 'arc', x: (x0 + x1) / 2, y: (y0 + y1) / 2, life: 0.16, s0: len * 1.1, aspect: 4, rot: a, color: '#ffffff', color2: color, lamp: Math.min(120, len * 0.8), lampI: 0.9 });
     this.burst(x1, y1, 9, color, 'flash', 0.14);
   }
 
@@ -448,10 +453,10 @@ export class Vfx {
       const x = (p.follow ? p.follow.x : p.x) + p.ox;
       const y = (p.follow ? p.follow.y : p.y) + p.oy;
       const color = mix(p.color, p.color2, Math.min(1, k * 1.4));
-      if (p.stretch) {
+      if (p.lamp) r.light(x, y, p.lamp * (0.7 + 0.3 * (1 - k)), color, p.lampI * (1 - k) * fadeIn);
+      if (p.stretch && (p.tex === 'trace' || p.tex === 'traceB')) {
         const v = Math.hypot(p.vx, p.vy);
-        const len = size + v * p.stretch;
-        r.sprite(p.tex, x, y, size * 0.45, len, Math.atan2(p.vy, p.vx) + Math.PI / 2, color, a, p.add);
+        r.streak(p.tex, x, y, Math.atan2(p.vy, p.vx), size + v * p.stretch, Math.max(0.8, size * 0.22), color, a);
       } else if (p.ground) {
         r.sprite(p.tex, x, y, size, size * p.ground, p.rot, color, a, p.add);
       } else {
