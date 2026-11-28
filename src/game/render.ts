@@ -2,7 +2,7 @@
 // puis la passe haute résolution (lumières, météo du biome, chiffres de dégâts).
 
 import { drawSprite, makeCanvas, OUTLINE, rgba, silhouette, type Sprite } from '../core/pixel';
-import { TAU } from '../core/rng';
+import { hash2, TAU } from '../core/rng';
 import type { Enemy } from './enemies';
 import type { Game, Slash } from './game';
 import { Kind, type Decor } from './world';
@@ -89,8 +89,31 @@ export function renderGame(g: Game): void {
   const A = g.assets;
 
   g.world.drawGround(s, x0, y0, x1, y1);
-  g.world.drawGlow(gl, x0, y0, x1, y1);
+  // Les veines des bassins lumineux respirent, et éclairent leurs abords.
+  const pool = g.world.poolStyle;
+  const breath = 0.8 + 0.2 * Math.sin(g.clock * 2.1);
+  gl.globalAlpha = breath;
+  g.world.drawGlow(gl, x0, y0, x1, y1, (lx, ly) => r.light(lx, ly, 58, g.world.poolGlow, 0.42 * breath));
+  gl.globalAlpha = 1;
   g.world.prewarm(x0, y0, x1, y1);
+  // Eau et glace : des reflets s'allument, glissent un peu et s'éteignent.
+  if (pool === 'water' || pool === 'ice') {
+    s.fillStyle = pool === 'water' ? 'rgba(206,234,255,0.85)' : '#ffffff';
+    for (let cy = Math.floor(y0 / 9); cy <= Math.floor(y1 / 9); cy++) {
+      for (let cx = Math.floor(x0 / 15); cx <= Math.floor(x1 / 15); cx++) {
+        const h = hash2(cx, cy, 77);
+        const ph = (g.clock * (0.35 + h * 0.3) + h * 9) % 1;
+        if (ph > 0.42) continue;
+        const wx = cx * 15 + Math.floor(hash2(cx, cy, 78) * 12) + ph * 5;
+        const wy = cy * 9 + Math.floor(hash2(cx, cy, 79) * 7);
+        if (g.world.surface(wx + 1, wy) !== 2 || g.world.surface(wx + 1, wy - 4) !== 2) continue;
+        const len = pool === 'water' ? Math.round(1 + 3 * Math.sin((ph / 0.42) * Math.PI)) : 1;
+        s.globalAlpha = Math.sin((ph / 0.42) * Math.PI) * 0.8;
+        s.fillRect(Math.round(wx), wy, len, 1);
+      }
+    }
+    s.globalAlpha = 1;
+  }
   decorBuf.length = 0;
   g.world.decorIn(x0, y0, x1, y1, decorBuf);
 
@@ -329,6 +352,13 @@ export function renderGame(g: Game): void {
     const x = Math.round(q.x);
     const y = Math.round(q.y);
     if (q.kind === 'orb') {
+      // Sillage : deux échos qui s'estompent derrière le projectile.
+      s.fillStyle = q.shot.color;
+      for (let i = 1; i <= 2; i++) {
+        s.globalAlpha = 0.5 / i;
+        s.fillRect(Math.round(q.x - q.vx * 0.035 * i) - 1, Math.round(q.y - q.vy * 0.035 * i) - 1, 3 - i, 3 - i);
+      }
+      s.globalAlpha = 1;
       if (q.shot.spr) {
         const st = A.strip('fx', q.shot.spr);
         const rot = q.shot.rot ? Math.atan2(q.vy, q.vx) : q.shot.spin ? q.age * 14 : 0;
@@ -685,7 +715,11 @@ function drawDecor(g: Game, d: Decor): void {
     // L'herbe haute se couche au passage.
     const near = Math.abs(p.x - d.x) < 8 && Math.abs(p.y - d.y) < 6;
     drawSprite(s, d.spr, d.x, d.y, d.flip, 1, near ? 0.7 : 1);
-  } else drawSprite(s, d.spr, d.x, d.y, d.flip);
+  } else {
+    // Un feuillage frôlé par la lame frissonne un instant.
+    const dx = d.shake ? Math.round(Math.sin(d.shake * 70) * 2 * Math.min(1, d.shake / 0.2)) : 0;
+    drawSprite(s, d.spr, d.x + dx, d.y, d.flip);
+  }
   s.globalAlpha = 1;
   if (d.kind === Kind.Fire) {
     const fire = g.assets.strip('fx', 'pt_fire');

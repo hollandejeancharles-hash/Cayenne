@@ -121,11 +121,14 @@ npm run typecheck
   relient des placettes ; chaque biome a ses bassins, creusés dans le sol (eau à nénuphars,
   glace à reflets, braises et failles aux veines lumineuses, cristal, cour dallée) et sa terre
   (herbe, cailloux, terre craquelée, dalles de roche, congères) ; la végétation se serre en
-  fourrés et s'ouvre en clairières. Le sol réagit : rides sous les pas dans l'eau, étincelles
-  sur la braise, braises qui montent de la lave.
+  fourrés et s'ouvre en clairières ; un pont de planches enjambe l'eau là où un chemin la
+  traverse, des roseaux bordent les berges. Le sol vit : reflets qui glissent sur l'eau et la
+  glace, veines de lave qui respirent et éclairent leurs abords, rides sous les pas, étincelles
+  sur la braise.
 - **Effets** : arc d'épée en couches dont la traînée se résorbe vers la pointe, étincelles en
   traits dans le sens du coup, ennemis qui volent en éclats rebondissants, douilles qui
-  roulent, souffle au sol, traits de vitesse et poussière en ruée, portails en tourbillon.
+  roulent, souffle au sol, traits de vitesse et poussière en ruée, portails en tourbillon d'où
+  les ennemis jaillissent, feuillages qui frissonnent et perdent leurs feuilles sous la lame.
 - **Vagues qui évoluent** : chaque vague dévoile une espèce du biome et ajoute une mutation
   cumulative (Carapace, Vélocité, Frénésie, Champions…).
 - **33 cartes d'épices** en quatre raretés.

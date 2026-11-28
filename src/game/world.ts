@@ -142,6 +142,21 @@ const LOOKS: Record<string, Look & { alt: 'path' | 'pool'; other: string[]; acce
   void: { ground: 'void', path: 'paved', pool: 'rift', wet: 0.72, alt: 'pool', other: ['#1f1a33', '#2b2446', '#3a315b', '#4d4174'], accent: '#ff9ae8' },
 };
 
+/** Ce qui pousse ou traîne sur la berge d'un bassin, selon sa nature. */
+const SHORE: Record<string, string> = { water: 'tallgrass', crystal: '@shroom', rift: 'crystal_pink', embers: 'rock_brown_s', ice: 'rock_snow_s' };
+
+/** Couleurs des feuilles qu'une lame fait tomber d'un arbre, par biome. */
+export const LEAVES: Record<string, string[]> = {
+  forest: ['#8ac84a', '#b8e86a', '#5a9a3a'],
+  swamp: ['#7aa04a', '#a8c860', '#4a7a3a'],
+  ruins: ['#d8782a', '#f0a040', '#b8502a'],
+  sakura: ['#ffb0d0', '#ffd9e8', '#f48ab8'],
+  ash: ['#6a5a50', '#8a7460', '#4a3e3a'],
+  caves: ['#8ad8ff', '#d0ffff', '#4a90c0'],
+  snow: ['#ffffff', '#d8e8ff', '#b8cff0'],
+  void: ['#b06ad8', '#ff9ae8', '#7a3a9a'],
+};
+
 const ECHO = ['', ' · Écho', ' · Abîme', ' · Zénith', ' · Éternité'];
 
 /** Biome de l'acte n : les huit de base, puis des échos recolorés à l'infini. */
@@ -245,6 +260,8 @@ export interface Decor {
   light?: { r: number; color: string; dy: number; i: number };
   /** Coffre déjà ouvert. */
   open?: boolean;
+  /** Temps restant du frisson d'un feuillage qu'une lame vient de frôler. */
+  shake?: number;
 }
 
 interface Chunk {
@@ -253,6 +270,8 @@ interface Chunk {
   glow: HTMLCanvasElement | null;
   /** Matière de chaque pixel : 0 terre, 1 chemin, 2 bassin. */
   mat: Uint8Array;
+  /** Points de lumière des bassins lumineux (x, y, x, y… dans le chunk). */
+  lights: number[];
   decor: Decor[];
 }
 
@@ -554,7 +573,17 @@ export class World {
           else if (path < -3 && pool < -4 && h < 0.16) push(this.make('@lantern', x, y));
           continue;
         }
-        if (pool > -5) continue;
+        if (pool > -3) continue;
+        if (pool > -12) {
+          // Sur la berge : des roseaux au bord de l'eau, des champignons près du cristal…
+          const shore = SHORE[this.poolStyle];
+          if (shore && h < 0.5) {
+            if (shore === 'tallgrass') {
+              for (let q = 0; q < 4; q++) push(this.make('tallgrass', x + Math.round((hash2(gx + q, gy, seed + 106) - 0.5) * 22), y + Math.round((hash2(gx, gy + q, seed + 107) - 0.5) * 14), q % 2 === 0));
+            } else push(this.make(shore, x, y, flip));
+          }
+          continue;
+        }
         const thick = terrain.thick(x, y);
         if (h > biome.density * (0.3 + 1.7 * thick)) continue;
         let total = 0;
@@ -574,7 +603,7 @@ export class World {
         } else push(this.make(name, x, y, flip));
       }
     }
-    return { canvas, glow: ground.glow, mat: ground.mat, decor };
+    return { canvas, glow: ground.glow, mat: ground.mat, lights: ground.lights, decor };
   }
 
   /** Dessine le sol couvrant le rectangle monde donné. */
@@ -605,12 +634,14 @@ export class World {
     return c ? c.mat[(Math.floor(y) - cy * CHUNK) * CHUNK + Math.floor(x) - cx * CHUNK] : 0;
   }
 
-  /** Dessine le calque lumineux du sol (à additionner à la scène). */
-  drawGlow(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void {
-    for (let cy = Math.floor(y0 / CHUNK); cy <= Math.floor(y1 / CHUNK); cy++) {
-      for (let cx = Math.floor(x0 / CHUNK); cx <= Math.floor(x1 / CHUNK); cx++) {
+  /** Dessine le calque lumineux du sol (à additionner à la scène), et appelle `light` pour chaque
+   * point d'où un bassin lumineux éclaire ses abords. */
+  drawGlow(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, light: (x: number, y: number) => void): void {
+    for (let cy = Math.floor((y0 - 40) / CHUNK); cy <= Math.floor((y1 + 40) / CHUNK); cy++) {
+      for (let cx = Math.floor((x0 - 40) / CHUNK); cx <= Math.floor((x1 + 40) / CHUNK); cx++) {
         const c = this.chunk(cx, cy);
         if (c.glow) g.drawImage(c.glow, cx * CHUNK, cy * CHUNK);
+        for (let i = 0; i < c.lights.length; i += 2) light(cx * CHUNK + c.lights[i], cy * CHUNK + c.lights[i + 1]);
       }
     }
   }

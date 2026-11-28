@@ -16,7 +16,7 @@ import { renderGame } from './render';
 import { echo, opening, pickTalk, type Cine, type Line, type Scene } from './story';
 import { guardianUrl } from './portrait';
 import { rollChoices, type UpgradeDef } from './upgrades';
-import { biomeForAct, Kind, World, type Decor } from './world';
+import { biomeForAct, Kind, LEAVES, World, type Decor } from './world';
 
 export interface Player extends HeroState {
   /** Impulsion passagère (fente, recul). */
@@ -245,6 +245,8 @@ type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk';
 
 const BASE_DMG = 12;
 const BASE_SPEED = 92;
+/** Décors dont le feuillage réagit à la lame. */
+const LEAFY = /^(tree|grove|big_|bush|bamboo)/;
 const DASH_CD = 0.75;
 const GUN_RATE = 0.085;
 const AMMO = 12;
@@ -283,6 +285,9 @@ export class Game {
   private ghostPool: HTMLCanvasElement[] = [];
   private palettes = new Map<string, string[]>();
   private nearby: Decor[] = [];
+  /** Décors examinés par un coup d'épée, et ceux qui frissonnent encore. */
+  private rustle: Decor[] = [];
+  private shaken: Decor[] = [];
   /** Éclair de bouche du dernier coup de feu. */
   muzzle = { x: 0, y: 0, t: 0 };
   boss: Enemy | null = null;
@@ -1407,6 +1412,25 @@ export class Game {
       this.damageEnemy(e, dmg, { melee: true, a: ang, kb: heavy ? 210 : 130 });
       hits++;
     }
+    // Elle frôle les feuillages : ils frissonnent et laissent tomber quelques feuilles.
+    this.rustle.length = 0;
+    this.world.decorIn(x - range - 12, y - range - 4, x + range + 12, y + range + 30, this.rustle);
+    for (const d of this.rustle) {
+      if (d.shake || !LEAFY.test(d.name)) continue;
+      const top = d.y - d.spr.h * 0.55;
+      const dd = Math.hypot(d.x - x, top - y);
+      if (dd > range + 12 || (dd > 12 && Math.abs(angDiff(a, Math.atan2(top - y, d.x - x))) > half + 0.3)) continue;
+      d.shake = 0.3;
+      this.shaken.push(d);
+      const cols = LEAVES[this.world.biome.id] ?? LEAVES.forest;
+      for (let i = 0; i < (heavy ? 11 : 7); i++) {
+        const life = this.rng.range(0.8, 1.4);
+        this.parts.push({
+          x: d.x + this.rng.range(-d.spr.w * 0.34, d.spr.w * 0.34), y: top + this.rng.range(-8, 8), vx: Math.cos(a) * 36 + this.rng.range(-30, 30), vy: this.rng.range(-44, 0),
+          life, max: life, color: this.rng.pick(cols), size: this.rng.chance(0.6) ? 2 : 1, grav: 46, glow: false, floor: d.y + this.rng.range(-2, 7), drag: 2.2,
+        });
+      }
+    }
     // La lame tranche aussi les projectiles ennemis.
     let parried = 0;
     for (const b of this.bullets) {
@@ -1612,6 +1636,8 @@ export class Game {
       if (d < 9) {
         h.t = 0;
         this.heal(12 + 4 * this.lvl('shiso'));
+        this.sparks(p.x, p.y - 10, -Math.PI / 2, 1.3, 7, 110, '#ff8aa8');
+        this.wave(p.x, p.y, 3, 17, 'rgba(125,255,154,0.85)', 0.32);
       }
     }
     if (this.pickups.some((h) => h.t <= 0)) this.pickups = this.pickups.filter((h) => h.t > 0);
@@ -1807,6 +1833,8 @@ export class Game {
     p.ly += Math.sin(a) * 170;
     this.text(p.x, p.y - 30, `-${dmg}`, '#ff5a6a', 10);
     this.burst(p.x, p.y - 8, '#e8334a', 10, 90);
+    this.sparks(p.x, p.y - 8, a, 0.7, 8, 190, '#ff8a9a');
+    this.wave(p.x, p.y, 4, 22, 'rgba(255,90,110,0.8)', 0.3);
     this.shake(8);
     this.stop(0.09);
     this.ui.flash('hurt');
@@ -1906,7 +1934,11 @@ export class Game {
       if (e.spawnT > 0) {
         e.spawnT -= dt;
         if (e.spawnT <= 0) {
-          this.fx('circle_white', e.x, e.y - 6, { fps: 16, scale: e.boss ? 2 : 1, tint: e.boss ? '#ff3b5c' : '#c06bff', glow: true });
+          const col = e.boss ? '#ff3b5c' : '#c06bff';
+          this.fx('circle_white', e.x, e.y - 6, { fps: 16, scale: e.boss ? 2 : 1, tint: col, glow: true });
+          // Il jaillit du portail : gerbe vers le haut, souffle au sol.
+          this.sparks(e.x, e.y - 4, -Math.PI / 2, 1.1, e.boss ? 16 : 5, e.boss ? 220 : 130, col);
+          this.wave(e.x, e.y, e.r * 0.5, e.r * (e.boss ? 4 : 2.4), col, e.boss ? 0.5 : 0.28);
           if (e === this.boss) this.bossIntro(e);
         }
         continue;
@@ -2129,6 +2161,10 @@ export class Game {
       }
     }
     this.ambient(dt);
+    if (this.shaken.length) {
+      for (const d of this.shaken) d.shake = Math.max(0, (d.shake ?? 0) - dt);
+      this.shaken = this.shaken.filter((d) => (d.shake ?? 0) > 0);
+    }
     for (const s of this.slashes) s.t += dt;
     for (const r of this.rings) r.t += dt;
     for (const b of this.bolts) b.t -= dt;

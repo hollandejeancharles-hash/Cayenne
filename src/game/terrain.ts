@@ -52,6 +52,8 @@ export interface Ground {
   m: number;
   /** Matière de chaque pixel du chunk : 0 terre, 1 chemin, 2 bassin. */
   mat: Uint8Array;
+  /** Points d'un bassin lumineux d'où part de la lumière (x, y, x, y… dans le chunk). */
+  lights: number[];
 }
 
 type RGB = number[];
@@ -187,7 +189,8 @@ export class Terrain {
         for (const s of all) {
           const d = Math.hypot(wx - s.x, (wy - s.y) * 1.25);
           if (d > s.r + 60) continue;
-          a = Math.max(a, s.r * 0.74 - d + jit * 7);
+          // (Le point de départ de l'acte écarte l'eau, mais n'a pas de placette.)
+          if (s !== this.start) a = Math.max(a, s.r * 0.74 - d + jit * 7);
           b = Math.min(b, d - s.r - 16);
         }
         const o = py * n + px;
@@ -224,7 +227,8 @@ export class Terrain {
         this.em = null;
         if (dPath[o] > 0) {
           mat[i >> 2] = 1;
-          c = this.shadePath(wx, wy, dPath[o], width[o]);
+          // Là où le chemin traverse un bassin, il devient un pont.
+          c = this.shadePath(wx, wy, dPath[o], width[o], dPool[o] > 1.5 && !flush);
         } else if (dPool[o] > 0) {
           const d = dPool[o];
           mat[i >> 2] = 2;
@@ -258,7 +262,14 @@ export class Terrain {
     }
     g.putImageData(img, 0, 0);
     if (glowC && glowImg && any) ctxOf(glowC).putImageData(glowImg, 0, 0);
-    return { canvas, glow: any ? glowC : null, path: dPath, pool: dPool, n, m: M, mat };
+    // Un bassin lumineux éclaire ses abords : un point de lumière tous les 40 pixels.
+    const lights: number[] = [];
+    if (lit) {
+      for (let py = 20; py < size; py += 40) {
+        for (let px = 20; px < size; px += 40) if (mat[py * size + px] === 2) lights.push(px, py);
+      }
+    }
+    return { canvas, glow: any ? glowC : null, path: dPath, pool: dPool, n, m: M, mat, lights };
   }
 
   /** Terre du biome : de grandes plages de trois ou quatre tons, puis sa texture propre. */
@@ -333,8 +344,18 @@ export class Terrain {
   }
 
   /** Chemin : terre battue semée de cailloux, ou dalles disjointes. `null` : le sol y affleure. */
-  private shadePath(wx: number, wy: number, d: number, hw: number): RGB | null {
+  private shadePath(wx: number, wy: number, d: number, hw: number, bridge: boolean): RGB | null {
     const { P, seed } = this;
+    if (bridge && this.look.path !== 'paved') {
+      // Pont de planches : lisses sombres sur les bords, joints entre les planches.
+      if (d < 1.6) return PLANK[0];
+      if (d < 2.6) return PLANK[3];
+      const row = Math.floor(wy / 4);
+      if (wy - row * 4 === 0) return PLANK[0];
+      const h = hash2(row, Math.floor(wx / 23), seed + 26);
+      if (hash2(wx, row, seed + 27) < 0.06) return PLANK[0];
+      return PLANK[h < 0.35 ? 1 : 2];
+    }
     if (this.look.path === 'paved') {
       const row = Math.floor(wy / 7);
       const off = (row & 1) * 5 + Math.floor(hash2(row, 7, seed + 21) * 3);
@@ -342,8 +363,8 @@ export class Terrain {
       const lx = wx + off - col * 11;
       const ly = wy - row * 7;
       const h = hash2(col, row, seed + 22);
-      // Au bord, des dalles manquent : la route est ancienne.
-      if (d < 4.5 && h < 0.42) return null;
+      // Au bord, des dalles manquent : la route est ancienne (sauf sur un pont).
+      if (d < 4.5 && h < 0.42 && !bridge) return null;
       if (lx === 0 || ly === 0) return P[0];
       const tone = 1 + Math.floor(h * 2.4);
       if (h > 0.92 && (lx === ly + 2 || lx === ly + 3)) return P[0];
@@ -451,6 +472,12 @@ export class Terrain {
   }
 }
 
+const PLANK: RGB[] = [
+  [43, 28, 26],
+  [88, 60, 44],
+  [116, 82, 56],
+  [150, 112, 76],
+];
 const LILY: RGB = [47, 106, 58];
 const LILY_HI: RGB = [112, 178, 96];
 const EMBER_HOT: RGB = [255, 210, 122];
