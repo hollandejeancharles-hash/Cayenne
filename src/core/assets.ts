@@ -5,6 +5,8 @@ import bossesIdx from '../assets/atlas/bosses.json';
 import bossesUrl from '../assets/atlas/bosses.png?inline';
 import charsIdx from '../assets/atlas/chars.json';
 import charsUrl from '../assets/atlas/chars.png?inline';
+import foesIdx from '../assets/atlas/foes.json';
+import foesUrl from '../assets/atlas/foes.png?inline';
 import fxIdx from '../assets/atlas/fx.json';
 import heroUrl from '../assets/hero/cayenne.png?inline';
 import fxUrl from '../assets/atlas/fx.png?inline';
@@ -20,9 +22,17 @@ interface Entry {
   w: number;
   h: number;
   n?: number;
+  /** Feuille de monstre redessinée : côté d'une case et ancre (pieds) dans la case. */
+  cell?: number;
+  ax?: number;
+  ay?: number;
 }
 type Index = Record<string, Entry>;
 export type AtlasName = 'monsters' | 'chars' | 'bosses' | 'props' | 'fx';
+
+/** Créatures redessinées (`scripts/foe-sprites.py`) : « bosses/<bande> » et « walker/<nom> ».
+ * Quand une entrée existe ici, elle remplace celle du pack. */
+const FOES = foesIdx as unknown as Index;
 
 const SOURCES: Record<AtlasName, [string, Index]> = {
   monsters: [monstersUrl, monstersIdx as Index],
@@ -102,6 +112,7 @@ export class Assets {
   private img = {} as Record<AtlasName, HTMLCanvasElement>;
   /** Planche de sprites de Cayenne (voir `game/hero.ts`). */
   hero!: HTMLCanvasElement;
+  private foes!: HTMLCanvasElement;
   private cache = new Map<string, unknown>();
 
   static async load(): Promise<Assets> {
@@ -110,6 +121,7 @@ export class Assets {
     const imgs = await Promise.all(names.map((n) => loadImage(SOURCES[n][0])));
     names.forEach((n, i) => (a.img[n] = imgs[i]));
     a.hero = await loadImage(heroUrl);
+    a.foes = await loadImage(foesUrl);
     return a;
   }
 
@@ -123,9 +135,9 @@ export class Assets {
     return name in SOURCES[atlas][1];
   }
 
-  private cut(atlas: AtlasName, x: number, y: number, w: number, h: number): HTMLCanvasElement {
+  private cut(atlas: AtlasName | 'foes', x: number, y: number, w: number, h: number): HTMLCanvasElement {
     const c = makeCanvas(w, h);
-    ctxOf(c).drawImage(this.img[atlas], x, y, w, h, 0, 0, w, h);
+    ctxOf(c).drawImage(atlas === 'foes' ? this.foes : this.img[atlas], x, y, w, h, 0, 0, w, h);
     return c;
   }
 
@@ -141,6 +153,20 @@ export class Assets {
   /** Monstre du pack (feuille 64×64) ou personnage (bloc 64×96), avec teinte optionnelle. */
   walker(name: string, hue = 0): Walker {
     return this.memo(`w:${name}:${hue}`, () => {
+      const hd = FOES['walker/' + name];
+      if (hd?.cell) {
+        // Feuille redessinée : cases plus grandes, mêmes rangées (marche, puis attaque et attente).
+        const size = hd.cell;
+        const sheet = recolor(this.cut('foes', hd.x, hd.y, hd.w, hd.h), hue, 1.05);
+        const cell = (col: number, row: number): Sprite => {
+          const c = makeCanvas(size, size);
+          ctxOf(c).drawImage(sheet, col * size, row * size, size, size, 0, 0, size, size);
+          return toSprite(c, hd.ax ?? size >> 1, hd.ay ?? size - 1);
+        };
+        const walk = [0, 1, 2, 3].map((d) => [0, 1, 2, 3].map((f) => cell(d, f)));
+        if (hd.h < size * 6) return { walk };
+        return { walk, attack: [0, 1, 2, 3].map((d) => cell(d, 4)), idle: [0, 1, 2, 3].map((d) => cell(d, 5)) };
+      }
       const isChar = this.has('chars', name);
       const atlas: AtlasName = isChar ? 'chars' : 'monsters';
       const e = this.entry(atlas, name);
@@ -159,10 +185,11 @@ export class Assets {
   /** Bande d'animation : gardiens (`bosses`), effets et projectiles (`fx`), objets animés (`props`). */
   strip(atlas: AtlasName, name: string, hue = 0): Strip {
     return this.memo(`s:${atlas}:${name}:${hue}`, () => {
-      const e = this.entry(atlas, name);
+      const hd = atlas === 'bosses' ? FOES['bosses/' + name] : undefined;
+      const e = hd ?? this.entry(atlas, name);
       const n = e.n ?? 1;
       const fw = Math.floor(e.w / n);
-      const sheet = recolor(this.cut(atlas, e.x, e.y, e.w, e.h), hue);
+      const sheet = recolor(this.cut(hd ? 'foes' : atlas, e.x, e.y, e.w, e.h), hue);
       // Ligne des pieds : dernière ligne opaque de la première frame.
       const data = ctxOf(sheet).getImageData(0, 0, fw, e.h).data;
       let base = e.h - 1;
