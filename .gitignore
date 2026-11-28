@@ -5,3 +5,6 @@ dist/
 shots/
 cinematic/out/
 __pycache__/
+
+# Copies de travail des agents (git worktree)
+.claude/worktrees/
