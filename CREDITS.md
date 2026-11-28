@@ -36,8 +36,9 @@ Fournis par Mothzr :
 
 - les sprites de Cayenne en jeu (`src/assets/hero/`), tirés de trois planches (course dans
   quatre vues, poses debout) re-pixellisées, recalées et complétées par
-  `scripts/hero-sprites.py` (les poses de combat et la chute en sont dérivées ; l'épée, les
-  pistolets et le fourreau sont redessinés d'après ces planches) ;
+  `scripts/hero-sprites.py` (les poses de combat, la chute, le profil debout et les images
+  intermédiaires de course en sont dérivés ; l'épée, les pistolets et le fourreau sont
+  redessinés d'après ces planches) ;
 - ses douze portraits illustrés, affichés pendant les dialogues et dans le HUD
   (`src/assets/portraits/`), découpés dans deux planches d'expressions par
   `scripts/portraits.py`.

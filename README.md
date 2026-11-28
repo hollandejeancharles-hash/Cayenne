@@ -69,19 +69,20 @@ npm run typecheck
 
 ## Ce que contient le jeu
 
-- **Cayenne en sprites** : son corps vient de trois planches dessinées (course de profil en
-  huit images, course de face, de dos et de ¾ en quatre images, poses debout l'épée en main
-  puis les pistolets en main). `scripts/hero-sprites.py` les ramène à une vraie grille de
-  pixels (couleur dominante par pixel, palette commune), les recale, corrige l'écharpe vue de
-  dos et en tire les poses qui manquaient — respiration, clignement d'yeux, écharpe qui ondule,
-  élan, fente, recul, joie, ruée, chute — par petites retouches des dessins en haute
-  définition. L'épée, les pistolets et le fourreau sont redessinés d'après les planches et
-  tournés sur 32 angles. En jeu (`src/game/hero.ts`), le bras tourne autour de l'épaule pendant
-  un coup d'épée, le coude plie, et le corps accompagne la fente sans que la tête se déforme ;
-  pistolets en main, les deux bras se tendent vers la cible et suivent la foulée, l'arme qui
-  tire recule, et l'épée attend au fourreau, en travers du dos. Le ¾ dos reprend la vue de
-  dos ; à l'arrêt, le profil reprend le ¾ face. Toutes les poses :
-  [`docs/cayenne-sprites.png`](docs/cayenne-sprites.png) ; en mouvement :
+- **Cayenne en sprites** : son corps vient de trois planches dessinées (course de profil en huit
+  images, course de face, de dos et de ¾ en quatre images, poses debout l'épée en main puis les
+  pistolets en main). `scripts/hero-sprites.py` les ramène à une vraie grille de pixels (couleur
+  dominante par pixel, palette commune), les recale, corrige l'écharpe vue de dos et en tire ce
+  qui manquait : les poses — respiration, clignement d'yeux, écharpe qui ondule, élan, fente,
+  recul, joie, ruée, chute — par petites retouches des dessins en haute définition ; le profil
+  debout, en posant la tête de profil de la course sur le corps de ¾ resserré ; et les courses
+  de face, de dos et de ¾, doublées de quatre à huit images par interpolation entre deux
+  dessins. L'épée, les pistolets et le fourreau sont redessinés d'après les planches et tournés
+  sur 32 angles. En jeu (`src/game/hero.ts`), le bras tourne autour de l'épaule pendant un coup
+  d'épée, le coude plie, et le corps accompagne la fente sans que la tête se déforme ; pistolets
+  en main, les deux bras se tendent vers la cible et suivent la foulée, l'arme qui tire recule,
+  et l'épée attend au fourreau, en travers du dos. Le ¾ dos reprend la vue de dos. Toutes les
+  poses : [`docs/cayenne-sprites.png`](docs/cayenne-sprites.png) ; en mouvement :
   [`docs/cayenne-animations.gif`](docs/cayenne-animations.gif).
 - **Une lame et des akimbo** : la lame au contact (combo de trois coups, estocade en ruée),
   deux pistolets à braises à distance. Tir maintenu, un canon après l'autre, chargeur de douze

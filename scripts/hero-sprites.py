@@ -6,8 +6,10 @@ y fait 8 à 20 px d'écran) et changent d'échelle d'une planche à l'autre. La 
 donc en deux temps :
 
 1. en haute définition, sur les dessins : découpe, retrait des armes tenues en main (le jeu les
-   anime lui-même), correction de l'écharpe vue de dos, puis synthèse des poses qui manquent
-   (respiration, élan, fente, recul, chute…) par petites déformations ;
+   anime lui-même), correction de l'écharpe vue de dos, puis synthèse de ce qui manque :
+   les poses (respiration, élan, fente, recul, chute…) par petites déformations, le profil
+   debout par assemblage de la tête de profil et du corps de trois quarts, et les images
+   intermédiaires des courses à quatre images par interpolation entre deux dessins ;
 2. re-pixellisation : chaque pixel du jeu prend la couleur dominante de sa zone, dans une palette
    commune ; les images sont recalées sur les pieds et le centre de la chevelure.
 
@@ -17,6 +19,8 @@ L'épée, les pistolets et le fourreau sont redessinés d'après les mêmes plan
 Usage : python3 -I scripts/hero-sprites.py <course profil> <course face/dos/trois-quarts> <poses>
         [--debug dossier]   (planche de contrôle agrandie, avec ancres et mains)
 Sortie : src/assets/hero/cayenne.png et cayenne.json
+Dépendances : numpy, Pillow ; opencv-python-headless pour les images intermédiaires de course
+(sans lui, les courses de face, de dos et de trois quarts gardent leurs quatre images).
 """
 import json
 import math
@@ -25,6 +29,11 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
+
+try:
+    import cv2
+except ImportError:
+    cv2 = None
 
 OUT = Path(__file__).resolve().parent.parent / "src" / "assets" / "hero"
 HAIR = 18  # largeur de la chevelure, en pixels du jeu : fixe l'échelle de tout le personnage
@@ -392,6 +401,79 @@ def fix_back_scarf(base, torso):
     return base.copy(a)
 
 
+def chin_line(base):
+    """Dernière ligne du visage : la peau qui touche les yeux."""
+    lp = base.lp
+    eyes = eye_mask(base.a)
+    m = int(1.3 * lp)
+    faces = [c for c in blobs(is_skin(base.a), int(lp * lp)) if eyes[max(0, c[4] - m) : c[6] + m, max(0, c[3] - m) : c[5] + m].any()]
+    return max(faces, key=lambda c: c[0])[6] + 1 if faces else base.hair_bottom
+
+
+def profile(body, run, hands, narrow=0.85, forward=0.6, drop=0.4):
+    """Profil debout, qu'aucune planche ne montre : la tête de profil d'une image de course (chevelure,
+    visage, écharpe au vent), posée menton sur menton sur le corps de trois quarts, lui-même
+    resserré pour se présenter de côté. `hands` : mains au repos, en pixels du jeu depuis l'ancre."""
+    lp = body.lp
+    cut_b, cut_r = int(chin_line(body) + drop * lp), int(chin_line(run) + drop * run.lp)
+    a = body.a.copy()
+    a[:cut_b] = 0
+    a = affine(a, about(body.cx, body.floor, scale(narrow, 1.0)))
+    dx, dy = int(round(body.cx - run.cx + forward * lp)), cut_b - cut_r
+    ys, xs = np.where(run.a[:cut_r, :, 3] > 128)
+    ty, tx = ys + dy, xs + dx
+    ok = (ty >= 0) & (ty < a.shape[0]) & (tx >= 0) & (tx < a.shape[1])
+    a[ty[ok], tx[ok]] = run.a[ys[ok], xs[ok]]
+    out = body.copy(a, [[body.cx + x * lp, body.floor + y * lp] for x, y in hands])
+    out.hair_bottom = run.hair_bottom + dy
+    return out
+
+
+def tween(a, b):
+    """Image intermédiaire entre deux dessins de course consécutifs. Sous le menton, chaque point
+    est suivi d'un dessin à l'autre (flot optique) et placé à mi-chemin ; la tête, elle, est celle
+    du premier dessin, déplacée d'un bloc de la moitié de son trajet : elle reste intacte."""
+    lp = a.lp
+    other = np.roll(np.roll(b.a, int(round(a.floor - b.floor)), 0), int(round(a.cx - b.cx)), 1)
+
+    def gray(x):
+        al = x[..., 3:4].astype(np.float32) / 255
+        return cv2.cvtColor((x[..., :3] * al + 128 * (1 - al)).astype(np.uint8), cv2.COLOR_RGB2GRAY)
+
+    flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    flow.setFinestScale(1)
+    ga, gb = gray(a.a), gray(other)
+    fab, fba = flow.calc(ga, gb, None), flow.calc(gb, ga, None)
+    H, W = ga.shape
+    gx, gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+    half = lambda img, f: cv2.remap(img, gx - 0.5 * f[..., 0], gy - 0.5 * f[..., 1], cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    out = half(a.a, fab)
+    # Les deux moitiés votent à parts égales lors de la re-pixellisation : un pixel sur deux chacune.
+    odd = (np.indices((H, W)).sum(0) % 2).astype(bool)
+    out[odd] = half(other, fba)[odd]
+    top = lambda x: int(np.where(is_hair(x))[0].min())
+    cut, dy = chin_line(a) + int(0.4 * lp), int(round((top(other) - top(a.a)) / 2))
+    out[: cut + dy] = 0
+    if dy >= 0:
+        out[dy : cut + dy] = a.a[:cut]
+    else:
+        out[: cut + dy] = a.a[-dy:cut]
+    mid = a.copy(out)
+    mid.hands = mid.find_hands()
+    return mid
+
+
+def inbetween(run):
+    """Double une course à quatre images : entre chaque dessin et le suivant, une image intermédiaire."""
+    if cv2 is None:
+        print("OpenCV absent : les courses à quatre images ne sont pas interpolées.")
+        return run
+    out = []
+    for i, f in enumerate(run):
+        out += [f, tween(f, run[(i + 1) % len(run)])]
+    return out
+
+
 def eye_mask(a):
     r, g, b = rgb(a)
     return (a[..., 3] > 128) & ((np.minimum(np.minimum(r, g), b) > 205) | ((r > 150) & (g < 75) & (b < 80)))
@@ -612,42 +694,29 @@ def main():
 
     # Course : les dessins tels quels (les poings y sont dessinés ; l'arme s'y accroche).
     frames["side/run"] = bases("side", 0, 4) + bases("side", 1, 4)
-    frames["front/run"] = bases("multi", 0, 4)
+    frames["front/run"] = inbetween(bases("multi", 0, 4))
     back_torso = torso_bounds(Base(sheets["pose"]["cells"][1][1], sheets["pose"]["k"]))
     k_run = sheets["multi"]["k"] / sheets["pose"]["k"]  # les deux planches n'ont pas la même échelle
-    frames["back/run"] = [fix_back_scarf(b, (back_torso[0] / k_run, back_torso[1] / k_run)) for b in bases("multi", 1, 4)]
-    frames["front34/run"] = bases("multi", 2, 4)
+    frames["back/run"] = inbetween([fix_back_scarf(b, (back_torso[0] / k_run, back_torso[1] / k_run)) for b in bases("multi", 1, 4)])
+    frames["front34/run"] = inbetween(bases("multi", 2, 4))
 
     # Course, pistolets en main : mêmes dessins sans les poings, que le jeu tend vers la cible.
     for view in ("side", "front", "back", "front34"):
         frames[f"{view}/grun"] = [hide_fists(b, every=True) for b in frames[f"{view}/run"]]
 
-    # Poses debout. Rangée du haut : l'épée en main (pistolets aux étuis) ; rangée du bas : les
-    # pistolets en main (l'épée au fourreau, en travers du dos). Les armes tenues sont retirées.
-    views = ["front", "back", "front34"]
-    sword_side = {"front": -1, "back": 1, "front34": 1}
-    pose = sheets["pose"]
-    for i, view in enumerate(views):
-        b = cut_weapon(Base(pose["cells"][0][i], pose["k"]), sword_side[view], 4.5, 5.5)
-        g = Base(pose["cells"][1][i], pose["k"])
-        g = cut_weapon(cut_weapon(g, -1, 5.0, 2.6, 3.4), 1, 5.0, 2.6, 3.4)
-        torso = torso_bounds(g)
-        if view == "back":
-            b, g = fix_back_scarf(b, torso), fix_back_scarf(g, torso)
-        b.hands, g.hands = b.find_hands(), g.find_hands()
-        stand = hide_fists(b)  # au repos : le dessin d'origine, bras compris
-        act = strip_arms(b, torso)  # en action : le jeu dessine les bras
-        guns = strip_arms(g, torso)
+    def poses(view, lateral, stand, act, guns, fallen):
+        """Toutes les poses debout d'une vue. `stand` : le dessin au repos ; `act`, `guns` : le corps
+        sans bras, épée ou pistolets en main ; `fallen` : le dessin complet, pour la chute."""
         lp = stand.lp
         # Respiration : le haut du corps descend d'un demi-pixel, puis d'un pixel.
-        # L'écharpe ondule au même rythme ; de face et de trois quarts, il cligne des yeux.
+        # L'écharpe ondule au même rythme ; quand on voit son visage, il cligne des yeux.
         breath = lambda b0: [flutter(b0.settle(d), i * math.pi / 2) for i, d in enumerate((0, 0.5, 1.0, 0.5))]
         frames[f"{view}/idle"] = breath(stand)
         frames[f"{view}/gun"] = breath(guns)
         if view != "back":
             frames[f"{view}/blink"] = [blink(f) for f in frames[f"{view}/idle"]]
-        if view == "front34":
-            # De trois quarts, le corps se penche : élan vers l'arrière, fente vers l'avant, retour.
+        if lateral:
+            # De côté, le corps se penche : élan vers l'arrière, fente vers l'avant, retour.
             # (L'écharpe suit avec un temps de retard : elle ondule d'une pose à l'autre.)
             frames[f"{view}/wind"] = [flutter(act, 0.4).settle(0.8).lean(-1.8)]
             frames[f"{view}/strike"] = [flutter(act, 2.0).settle(0.6).lean(2.6).warp(move(1.0 * lp, 0))]
@@ -673,21 +742,50 @@ def main():
             frames[f"{view}/kick"] = [guns.settle(0.9)]
         # Joie : il se ramasse, bondit en s'étirant, retombe.
         frames[f"{view}/cheer"] = [act.settle(1.4).warp(scale(1.05, 0.95)), act.warp(scale(0.96, 1.06)), act.warp(scale(0.98, 1.03)), act.settle(0.8)]
+        if fallen is None:
+            return
         # Chute : il chancelle, ses genoux cèdent, il bascule, touche le sol et y reste étendu.
         # (Les poings dessinés reviennent : plus rien ne les anime. Le corps étendu est tourné
         # d'un quart de tour exact, ce qui garde ses pixels intacts.)
         hip = move(0, -13 * lp)
         unhip = np.linalg.inv(hip)
         frames[f"{view}/fall"] = [
-            b.settle(1.0).lean(-1.3),
-            b.settle(3.6).lean(-2.4),
-            b.settle(2.0).warp(move(0, 5 * lp) @ hip @ rot(-45) @ unhip),
-            b.warp(move(4 * lp, 2.4 * lp) @ hip @ rot(-90) @ unhip),
-            b.warp(move(4 * lp, 4 * lp) @ hip @ rot(-90) @ unhip),
+            fallen.settle(1.0).lean(-1.3),
+            fallen.settle(3.6).lean(-2.4),
+            fallen.settle(2.0).warp(move(0, 5 * lp) @ hip @ rot(-45) @ unhip),
+            fallen.warp(move(4 * lp, 2.4 * lp) @ hip @ rot(-90) @ unhip),
+            fallen.warp(move(4 * lp, 4 * lp) @ hip @ rot(-90) @ unhip),
         ]
+
+    # Poses debout. Rangée du haut : l'épée en main (pistolets aux étuis) ; rangée du bas : les
+    # pistolets en main (l'épée au fourreau, en travers du dos). Les armes tenues sont retirées.
+    views = ["front", "back", "front34"]
+    sword_side = {"front": -1, "back": 1, "front34": 1}
+    pose = sheets["pose"]
+    for i, view in enumerate(views):
+        b = cut_weapon(Base(pose["cells"][0][i], pose["k"]), sword_side[view], 4.5, 5.5)
+        g = Base(pose["cells"][1][i], pose["k"])
+        g = cut_weapon(cut_weapon(g, -1, 5.0, 2.6, 3.4), 1, 5.0, 2.6, 3.4)
+        torso = torso_bounds(g)
+        if view == "back":
+            b, g = fix_back_scarf(b, torso), fix_back_scarf(g, torso)
+        b.hands, g.hands = b.find_hands(), g.find_hands()
+        stand = hide_fists(b)  # au repos : le dessin d'origine, bras compris
+        act = strip_arms(b, torso)  # en action : le jeu dessine les bras
+        guns = strip_arms(g, torso)
+        poses(view, view == "front34", stand, act, guns, b)
+        if view == "front34":
+            # Le profil debout se fabrique à partir du trois quarts : le jeu en dessine les bras,
+            # même au repos, et y ajoute le fourreau quand les pistolets sont en main.
+            head = frames["side/run"][1]
+            rest = [[-1.0, -8.5], [8.0, -10.5]]
+            side = profile(act, head, rest)
+            poses("side", True, side, side, profile(guns, head, rest), None)
 
     # Ruée : la plus grande foulée de chaque course, étirée vers l'avant (avec et sans poings).
     for view, pick in (("side", (3, 7)), ("front34", (0, 2)), ("front", (0, 2)), ("back", (0, 2))):
+        if view != "side" and len(frames[f"{view}/run"]) == 8:
+            pick = (0, 4)  # les mêmes dessins, une fois la course doublée
         if view in ("side", "front34"):
             rush = lambda b0: b0.lean(1.8, hip=6.0, neck=12.0).warp(scale(1.07, 0.96))
         else:

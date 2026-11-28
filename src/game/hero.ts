@@ -33,10 +33,14 @@ const COL = heroIdx.colors;
 const GUN = heroIdx.gun;
 
 interface ViewDef {
-  /** Dessins debout et dessins de course utilisés pour cette vue.
-   * Le ¾ dos reprend le dos ; à l'arrêt, le profil reprend le ¾ face. */
+  /** Dessins debout, dessins de course et dessins de chute utilisés pour cette vue.
+   * Le ¾ dos reprend le dos ; le profil debout est fabriqué à partir du ¾ face, dont il garde la chute. */
   stand: string;
   run: string;
+  fall: string;
+  /** Les dessins debout n'ont pas de bras (profil fabriqué) : le jeu les dessine même au repos,
+   * et ajoute le fourreau quand les pistolets sont en main. */
+  bare?: boolean;
   /** Main qui tient l'épée (0 gauche, 1 droite) ; angle de la lame à l'arrêt, puis en course. */
   hand: number;
   idle: number;
@@ -54,33 +58,34 @@ interface ViewDef {
    * pour que les deux canons restent à l'extérieur des poings ; −1 : aucune. */
   mirror: number;
   /** Fourreau porté dans le dos en course, pistolets en main : centre, angle, devant ou derrière le corps,
-   * et la zone où le pommeau repasse devant (vues de face). */
-  sheath: { x: number; y: number; a: number; front: boolean; peek?: number[] };
+   * la zone où le pommeau repasse devant (vues de face), et de combien il remonte quand Cayenne
+   * est debout (`still`, pour le profil dont le dessin ne le porte pas). */
+  sheath: { x: number; y: number; a: number; front: boolean; peek?: number[]; still?: number };
 }
 
 const VIEWS: Record<View, ViewDef> = {
   front: {
-    stand: 'front', run: 'front', hand: 0, idle: 3.55, runAngle: 2.2, away: false, aim: Math.PI / 2,
+    stand: 'front', run: 'front', fall: 'front', hand: 0, idle: 3.55, runAngle: 2.2, away: false, aim: Math.PI / 2,
     shoulders: [[-5, -14.5], [4, -14.5]], guns: [[-7.5, -11.5], [6.5, -11.5]], far: [false, false], mirror: 0,
     sheath: { x: 3, y: -12.5, a: 2.2, front: false, peek: [6, -23, 7, 6] },
   },
   front34: {
-    stand: 'front34', run: 'front34', hand: 1, idle: 0.32, runAngle: 2.6, away: false, aim: 0.6,
+    stand: 'front34', run: 'front34', fall: 'front34', hand: 1, idle: 0.32, runAngle: 2.6, away: false, aim: 0.6,
     shoulders: [[-4.5, -13.5], [4.5, -14.5]], guns: [[2, -6.5], [8.5, -12.5]], far: [false, true], mirror: -1,
     sheath: { x: 2.5, y: -11.5, a: 2.2, front: false, peek: [5.5, -22, 7, 6] },
   },
   side: {
-    stand: 'front34', run: 'side', hand: 1, idle: 0.32, runAngle: 2.75, away: false, aim: 0,
+    stand: 'side', run: 'side', fall: 'front34', bare: true, hand: 1, idle: 0.32, runAngle: 2.75, away: false, aim: 0,
     shoulders: [[0, -13], [3, -14.5]], guns: [[6.5, -7.5], [8.5, -13.5]], far: [false, true], mirror: -1,
-    sheath: { x: -4.5, y: -12, a: 1.95, front: false },
+    sheath: { x: -4.5, y: -12, a: 1.95, front: false, still: -2.5 },
   },
   back34: {
-    stand: 'back', run: 'back', hand: 1, idle: -0.38, runAngle: 0.9, away: true, aim: -0.6,
+    stand: 'back', run: 'back', fall: 'back', hand: 1, idle: -0.38, runAngle: 0.9, away: true, aim: -0.6,
     shoulders: [[-4.5, -14.5], [5, -14.5]], guns: [[4.5, -14.5], [8.5, -9.5]], far: [true, true], mirror: -1,
     sheath: { x: 0.5, y: -12, a: 2.2, front: true },
   },
   back: {
-    stand: 'back', run: 'back', hand: 1, idle: -0.38, runAngle: 0.9, away: true, aim: -Math.PI / 2,
+    stand: 'back', run: 'back', fall: 'back', hand: 1, idle: -0.38, runAngle: 0.9, away: true, aim: -Math.PI / 2,
     shoulders: [[-4.5, -14.5], [5, -14.5]], guns: [[-8.5, -13], [9, -13]], far: [true, true], mirror: 1,
     sheath: { x: 0.5, y: -12, a: 2.2, front: true },
   },
@@ -157,7 +162,7 @@ interface Pose {
   sword: { angle: number; hand: number; snap: boolean } | null;
   /** Pistolets en main : angle de chacun (le recul relève le canon). */
   guns: number[] | null;
-  /** Fourreau à ajouter sur le dessin (course, pistolets en main). */
+  /** Fourreau à ajouter sur le dessin (pistolets en main, quand le dessin ne le porte pas). */
   sheath: boolean;
   /** Décalage vertical des épaules et du fourreau : le buste monte et descend avec la foulée. */
   lift: number;
@@ -231,7 +236,7 @@ export class HeroRig {
     const running = h.moving || h.dashing;
     const aim = this.local(h.aim, h.face);
 
-    if (h.fall > 0) return baked(st('fall', Math.min(4, Math.floor(h.fall * 5))), null);
+    if (h.fall > 0) return baked(FRAMES[`${v.fall}/fall`][Math.min(4, Math.floor(h.fall * 5))], null);
 
     // L'estocade se porte en pleine ruée : la lame pointe droit devant.
     if (h.dashing && h.swing) return baked(FRAMES[`${v.run}/dash`][Math.floor(h.anim * 20) % 2], { angle: this.swingAngle(h.swing, h.face), hand: 1, snap: true });
@@ -267,7 +272,7 @@ export class HeroRig {
       // En course, bras et armes suivent le buste, qui monte et descend avec la foulée.
       const lift = running ? Math.round(frame.top - STRIDE[v.run]) : 0;
       for (const hand of hands) hand[1] += lift;
-      return { frame, oy: 0, drawn: true, arms: true, hands, sword: null, guns: angles, sheath: running, lift };
+      return { frame, oy: 0, drawn: true, arms: true, hands, sword: null, guns: angles, sheath: running || !!v.bare, lift };
     }
 
     if (h.dashing) return baked(FRAMES[`${v.run}/dash`][Math.floor(h.anim * 20) % 2], { angle: v.runAngle + 0.2, hand: v.away ? 1 : 0, snap: false });
@@ -301,7 +306,7 @@ export class HeroRig {
     const breath = Math.floor(h.anim * 3.2) % 4;
     const blink = FRAMES[`${v.stand}/blink`];
     const frame = blink && h.anim % 3.7 > 3.58 ? blink[breath] : st('idle', breath);
-    return { frame, oy: 0, drawn: true, arms: false, hands: frame.hands as Pt[], sword: { angle: v.idle + Math.sin(h.anim * 2.2) * 0.05, hand: v.hand, snap: false }, guns: null, sheath: false, lift: 0 };
+    return { frame, oy: 0, drawn: true, arms: !!v.bare, hands: frame.hands as Pt[], sword: { angle: v.idle + Math.sin(h.anim * 2.2) * 0.05, hand: v.hand, snap: false }, guns: null, sheath: false, lift: 0 };
   }
 
   /** Image de course : huit de profil, quatre ailleurs, à la même cadence de pas. */
@@ -470,7 +475,7 @@ export class HeroRig {
     };
 
     const sh = v.sheath;
-    const shy = sh.y + p.lift;
+    const shy = sh.y + p.lift + (h.moving || h.dashing ? 0 : (sh.still ?? 0));
     if (p.sheath && !sh.front) this.weapon('sheath', sh.a, sh.x, shy);
     for (const i of [0, 1]) if (behind(i)) item(i);
     g.drawImage(this.sheet, f.x, f.y, CELL, CELL, CX - FX, CY - FY + p.oy, CELL, CELL);
