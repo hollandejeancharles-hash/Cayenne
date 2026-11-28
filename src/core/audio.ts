@@ -1,25 +1,43 @@
-// Audio : musiques et bruitages du pack Ninja Adventure (CC0) quand ils sont chargeables,
-// sinon tout est synthétisé (bruitages WebAudio, thème de combat procédural en gamme hirajōshi).
+// Audio : la bande originale (src/assets/music), les sons fabriqués par scripts/sfx.py (combat,
+// pas, ambiances des terres), quelques bruitages d'interface du pack Ninja Adventure (CC0) ; si
+// rien ne se charge, tout est synthétisé (bruitages WebAudio, thème procédural en hirajōshi).
 
-import { MUSIC_URLS, SFX_URLS } from './assets';
+import { MUSIC_URLS, SFX_URLS, SOUND_URLS } from './assets';
 import { Rng } from './rng';
 
 export type Sfx =
   | 'slash' | 'slash3' | 'hit' | 'crit' | 'kill' | 'dash' | 'hurt' | 'special' | 'shoot'
   | 'hover' | 'pick' | 'wave' | 'clear' | 'boss' | 'boom' | 'zap' | 'heal' | 'spawn'
   | 'shield' | 'over' | 'parry' | 'start' | 'reroll' | 'coin' | 'break' | 'chest' | 'cut' | 'thrust'
-  | 'gun' | 'empty' | 'reload' | 'talk' | 'impact' | 'dodge' | 'ready' | 'ult' | 'blast' | 'throw';
+  | 'gun' | 'empty' | 'reload' | 'talk' | 'impact' | 'dodge' | 'ready' | 'ult' | 'blast' | 'throw' | 'shock';
 
 type Mode = 'off' | 'calm' | 'battle' | 'boss';
 
-/** Bruitage logique → échantillons possibles du pack, volume. */
+/** Bruitage logique → variantes possibles (tirées au hasard), volume. Les noms en « -n » viennent
+ * de scripts/sfx.py, les autres du pack Ninja Adventure. Une variante absente laisse la synthèse
+ * prendre le relais. */
+const v = (base: string, n: number): string[] => Array.from({ length: n }, (_, i) => `${base}-${i + 1}`);
 const SAMPLES: Partial<Record<Sfx, [string[], number]>> = {
-  slash: [['sword'], 0.45], slash3: [['sword2'], 0.55], thrust: [['sword2'], 0.5], hit: [['hit1', 'hit3', 'hit4'], 0.45], crit: [['hit6'], 0.6],
-  kill: [['kill'], 0.45], dash: [['jump'], 0.4], hurt: [['hit5'], 0.7], special: [['fireball'], 0.45], shoot: [['fireball2'], 0.22],
-  hover: [['menu'], 0.35], pick: [['powerup'], 0.6], wave: [['alert2'], 0.5], clear: [['success'], 0.6], boss: [['alert'], 0.7],
-  boom: [['explosion', 'explosion2'], 0.5], zap: [['magic2'], 0.35], heal: [['bonus'], 0.45], spawn: [['spirit'], 0.2],
-  shield: [['magic'], 0.45], over: [['gameover'], 0.7], parry: [['impact'], 0.45], start: [['accept2'], 0.6], reroll: [['menu3'], 0.45],
-  coin: [['coin'], 0.45], break: [['hit7'], 0.45], chest: [['gold'], 0.6], cut: [['impact'], 0.25],
+  slash: [v('slash', 3), 0.55], slash3: [v('slash3', 2), 0.7], thrust: [v('thrust', 2), 0.6], hit: [v('hit', 4), 0.6], crit: [v('crit', 2), 0.75],
+  kill: [v('kill', 3), 0.55], dash: [v('dash', 2), 0.45], hurt: [v('hurt', 2), 0.85], special: [['fireball'], 0.45], shoot: [v('shoot', 3), 0.22],
+  gun: [v('gun', 3), 0.42], blast: [v('blast', 2), 0.6], throw: [v('throw', 2), 0.45], reload: [['reload'], 0.35], empty: [['empty'], 0.4],
+  dodge: [['dodge'], 0.6], ult: [['ult'], 0.85], shock: [['shock'], 0.55],
+  hover: [['menu'], 0.35], pick: [['powerup'], 0.6], wave: [['taiko'], 0.6], clear: [['clear'], 0.55], boss: [['gong'], 0.7],
+  boom: [v('boom', 2), 0.6], zap: [['zap'], 0.4], heal: [['bonus'], 0.45], spawn: [['spawn'], 0.22],
+  shield: [['magic'], 0.45], over: [['gameover'], 0.7], parry: [v('parry', 2), 0.5], start: [['accept2'], 0.6], reroll: [['menu3'], 0.45],
+  coin: [['coin'], 0.45], break: [v('break', 2), 0.55], chest: [['gold'], 0.6], cut: [v('cut', 3), 0.4],
+};
+
+/** Bruits ponctuels de chaque terre : son (préfixe des variantes), intervalle min et max (s), volume. */
+const EVENTS: Record<string, [string, number, number, number][]> = {
+  forest: [['evt-bird', 3, 9, 0.35]],
+  swamp: [['evt-frog', 2, 6, 0.4], ['evt-thunder', 20, 45, 0.5]],
+  ruins: [['evt-crow', 7, 16, 0.32], ['evt-templebell', 22, 45, 0.28]],
+  sakura: [['evt-uguisu', 12, 26, 0.32], ['evt-chimes', 6, 14, 0.3], ['evt-bird', 6, 13, 0.22]],
+  ash: [['evt-lava', 4, 10, 0.4], ['evt-thunder', 30, 60, 0.3]],
+  caves: [['evt-drip', 2, 6, 0.5], ['evt-shimmer', 10, 22, 0.3]],
+  snow: [['evt-avalanche', 25, 55, 0.4]],
+  void: [['evt-whisper', 6, 14, 0.3], ['evt-glitch', 4, 10, 0.22]],
 };
 
 /** Bande originale : le thème de l'écran titre et le prologue de Mothzr ; l'ambiance des terres,
@@ -54,7 +72,15 @@ export class AudioSys {
   /** Volumes choisis dans les réglages (musique, effets), de 0 à 1. */
   private musicVol: GainNode | null = null;
   private sfxVol: GainNode | null = null;
-  private vol = { music: 1, sfx: 1 };
+  private ambVol: GainNode | null = null;
+  private vol = { music: 1, sfx: 1, amb: 1 };
+  /** Ambiance de la terre : nappe en boucle (chargée à la demande), son niveau, ses bruits ponctuels. */
+  private ambName: string | null = null;
+  private ambSrc: AudioBufferSourceNode | null = null;
+  private ambGain: GainNode | null = null;
+  private beds = new Map<string, AudioBuffer>();
+  private ambCalm = false;
+  private eventT: Record<string, number> = {};
   private musicLP!: BiquadFilterNode;
   private noiseBuf!: AudioBuffer;
   private last: Record<string, number> = {};
@@ -100,6 +126,9 @@ export class AudioSys {
     this.musicVol = ctx.createGain();
     this.musicVol.gain.value = this.vol.music;
     this.musicVol.connect(this.master);
+    this.ambVol = ctx.createGain();
+    this.ambVol.gain.value = this.vol.amb;
+    this.ambVol.connect(this.master);
     this.sfxBus = ctx.createGain();
     this.sfxBus.gain.value = 0.55;
     this.sfxBus.connect(this.sfxVol);
@@ -124,8 +153,10 @@ export class AudioSys {
 
   private async loadSamples(): Promise<void> {
     const ctx = this.ctx!;
+    // Les nappes d'ambiance (longues) se chargent à la demande ; tout le reste d'emblée.
+    const all = { ...SFX_URLS, ...Object.fromEntries(Object.entries(SOUND_URLS).filter(([k]) => !k.startsWith('amb-'))) };
     await Promise.all(
-      Object.entries(SFX_URLS).map(async ([name, url]) => {
+      Object.entries(all).map(async ([name, url]) => {
         try {
           const data = await (await fetch(url)).arrayBuffer();
           this.samples.set(name, await ctx.decodeAudioData(data));
@@ -200,29 +231,129 @@ export class AudioSys {
     this.trackSrc = src;
   }
 
-  private sample(name: Sfx): boolean {
-    const ctx = this.ctx!;
+  private sample(name: Sfx, pan = 0, gain = 1): boolean {
     const def = SAMPLES[name];
     if (!def) return false;
-    const buf = this.samples.get(def[0][Math.floor(Math.random() * def[0].length)]);
-    if (!buf) return false;
+    return this.playBuf(this.samples.get(def[0][Math.floor(Math.random() * def[0].length)]), def[1] * gain, pan, 0.06);
+  }
+
+  /** Joue un tampon : volume, position gauche-droite, désaccord aléatoire (± `vary`). */
+  private playBuf(buf: AudioBuffer | undefined, gain: number, pan: number, vary: number, bus?: AudioNode): boolean {
+    const ctx = this.ctx;
+    if (!ctx || !buf) return false;
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.playbackRate.value = 0.94 + Math.random() * 0.12;
+    src.playbackRate.value = 1 + (Math.random() * 2 - 1) * vary;
     const g = ctx.createGain();
-    g.gain.value = def[1];
-    src.connect(g).connect(this.sfxVol ?? this.master);
+    g.gain.value = gain;
+    let node: AudioNode = src.connect(g);
+    if (pan && ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      node = node.connect(p);
+    }
+    node.connect(bus ?? this.sfxVol ?? this.master);
     src.start();
     return true;
   }
 
-  /** Volumes de la musique et des effets (réglages), de 0 à 1. */
-  setVolumes(music: number, sfx: number): void {
-    this.vol = { music, sfx };
+  /** Une variante au hasard parmi « base », « base-1 », « base-2 »… */
+  private pick(base: string): AudioBuffer | undefined {
+    const one = this.samples.get(base);
+    if (one) return one;
+    const list: AudioBuffer[] = [];
+    for (let i = 1; i < 9; i++) {
+      const b = this.samples.get(`${base}-${i}`);
+      if (!b) break;
+      list.push(b);
+    }
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  /** Un pas de Cayenne sur la matière donnée (herbe, terre, pierre, dalle, bois, eau, boue, neige,
+   * cendre, glace, cristal, braise, neant). */
+  footstep(kind: string, gain = 1): void {
+    if (!this.ctx || this.muted || this.hush) return;
+    this.playBuf(this.pick('pas-' + kind), 0.34 * gain, (Math.random() - 0.5) * 0.15, 0.08);
+  }
+
+  /** Ambiance de la terre en cours (ou aucune) : la nappe change en fondu enchaîné ; `calm` la
+   * retient (menus, pause). */
+  ambience(biome: string | null, calm = false): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (biome !== this.ambName) {
+      this.ambName = biome;
+      const old = this.ambSrc;
+      const og = this.ambGain;
+      this.ambSrc = null;
+      this.ambGain = null;
+      if (old && og) {
+        og.gain.setTargetAtTime(0, ctx.currentTime, 0.6);
+        try {
+          old.stop(ctx.currentTime + 3);
+        } catch {
+          /* déjà arrêtée */
+        }
+      }
+      if (biome) void this.startBed(biome);
+      this.eventT = {};
+    }
+    if (calm !== this.ambCalm) {
+      this.ambCalm = calm;
+      this.ambGain?.gain.setTargetAtTime(calm ? 0.35 : 1, ctx.currentTime, 0.3);
+    }
+  }
+
+  private async startBed(biome: string): Promise<void> {
+    const ctx = this.ctx!;
+    let buf = this.beds.get(biome);
+    if (!buf) {
+      const url = SOUND_URLS['amb-' + biome];
+      if (!url) return;
+      try {
+        buf = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+      } catch {
+        return;
+      }
+      this.beds.set(biome, buf);
+      if (this.beds.size > 2) this.beds.delete(this.beds.keys().next().value as string);
+    }
+    if (this.ambName !== biome || this.ambSrc) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    g.gain.setTargetAtTime(this.ambCalm ? 0.35 : 1, ctx.currentTime, 0.8);
+    src.connect(g).connect(this.ambVol ?? this.master);
+    // Chaque terre reprend sa nappe à un endroit différent.
+    src.start(0, Math.random() * buf.duration);
+    this.ambSrc = src;
+    this.ambGain = g;
+  }
+
+  /** Sème les bruits ponctuels de la terre en cours, à gauche ou à droite, plus ou moins loin. */
+  ambientTick(dt: number): void {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || !this.ambName || this.ambCalm) return;
+    for (const [name, lo, hi, gain] of EVENTS[this.ambName] ?? []) {
+      const t = (this.eventT[name] ??= lo + Math.random() * (hi - lo));
+      this.eventT[name] = t - dt;
+      if (this.eventT[name] > 0) continue;
+      this.eventT[name] = lo + Math.random() * (hi - lo);
+      this.playBuf(this.pick(name), gain * (0.5 + Math.random() * 0.5), (Math.random() * 2 - 1) * 0.85, 0.1, this.ambVol ?? undefined);
+    }
+  }
+
+  /** Volumes de la musique, des effets et de l'ambiance (réglages), de 0 à 1. */
+  setVolumes(music: number, sfx: number, amb = this.vol.amb): void {
+    this.vol = { music, sfx, amb };
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.musicVol?.gain.setTargetAtTime(music, t, 0.03);
     this.sfxVol?.gain.setTargetAtTime(sfx, t, 0.03);
+    this.ambVol?.gain.setTargetAtTime(amb, t, 0.03);
   }
 
   toggleMute(): boolean {
@@ -269,13 +400,14 @@ export class AudioSys {
     src.stop(t + dur + 0.03);
   }
 
-  sfx(name: Sfx): void {
+  /** Un bruitage ; `pan` le place à gauche ou à droite (−1 à 1), `gain` le dose. */
+  sfx(name: Sfx, pan = 0, gain = 1): void {
     const ctx = this.ctx;
     if (!ctx || this.muted || (this.hush && !UI_SFX.has(name))) return;
     const now = ctx.currentTime;
     if (now - (this.last[name] ?? -1) < 0.035) return;
     this.last[name] = now;
-    if (this.sample(name)) return;
+    if (this.sample(name, pan, gain)) return;
     const r = () => 0.94 + Math.random() * 0.12;
     switch (name) {
       case 'slash':

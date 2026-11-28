@@ -18,7 +18,7 @@ Seuls les éléments utilisés sont versionnés, regroupés par `scripts/extract
 | Dossier                | Contenu                                                              |
 | ---------------------- | -------------------------------------------------------------------- |
 | `src/assets/atlas/`    | planches de sprites : monstres, personnages, gardiens, décors, effets |
-| `src/assets/sfx/`      | 29 bruitages (combat, menus)                                          |
+| `src/assets/sfx/`      | 10 bruitages d'interface (menus, cartes, coffres, soins)              |
 
 Certaines teintes sont modifiées à l'exécution (feuillages d'automne, variantes d'ennemis,
 biomes « écho »).
@@ -64,6 +64,14 @@ complète.
   (`ambiance.ogg`, `gardien.ogg`, `epices.ogg`, `defaite.ogg`) sont composés et synthétisés par
   `scripts/music.py` (koto, shakuhachi, taiko, chiptune, nappes, cloches, chœur, sans aucun
   échantillon), en mi mineur comme les deux thèmes de Mothzr, et égalisés vers leur couleur.
+
+## Sons
+
+Les bruitages de combat (lame, coups, critiques, ennemis vaincus, parades, ruée, tirs,
+explosions, ondes de choc, rayons, Ultime, esquive), les pas de Cayenne sur treize matières, les
+nappes d'ambiance des huit terres et leurs bruits ponctuels (oiseaux, grenouilles, corbeaux,
+cloche de temple, carillons, lave, gouttes, avalanches, murmures…) sont synthétisés par
+`scripts/sfx.py` (`src/assets/sound/`), sans aucun échantillon.
 
 ## Cinématique d'ouverture
 

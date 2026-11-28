@@ -2,9 +2,10 @@
 // manette, chiffres de dégâts. Gardés dans le navigateur d'une partie à l'autre.
 
 export interface Settings {
-  /** Volumes de la musique et des effets, de 0 à 1. */
+  /** Volumes de la musique, des effets et des sons d'ambiance, de 0 à 1. */
   music: number;
   sfx: number;
+  ambience: number;
   /** Intensité des secousses de l'écran, de 0 à 1. */
   shake: number;
   /** Arrêts sur impact et ralentis : complets, ou réduits pour qui les trouve gênants. */
@@ -21,7 +22,7 @@ export interface Settings {
 
 const KEY = 'cayenne.settings.v1';
 
-export const DEFAULTS: Settings = { music: 0.8, sfx: 0.9, shake: 1, hitstop: true, aim: true, rumble: 1, numbers: true, density: 1 };
+export const DEFAULTS: Settings = { music: 0.8, sfx: 0.9, ambience: 0.8, shake: 1, hitstop: true, aim: true, rumble: 1, numbers: true, density: 1 };
 
 export function loadSettings(): Settings {
   try {

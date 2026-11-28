@@ -670,11 +670,17 @@ export class World {
     return (LOOKS[this.biome.id] ?? LOOKS.forest).ground;
   }
 
+  /** Nature des chemins du biome (terre battue ou dalles). */
+  get pathStyle(): string {
+    return (LOOKS[this.biome.id] ?? LOOKS.forest).path;
+  }
+
   get poolGlow(): string {
     return this.poolStyle === 'crystal' ? this.biome.crystal[1] : this.biome.glow;
   }
 
-  /** Matière sous le point donné : 0 terre, 1 chemin, 2 bassin (0 hors des chunks déjà fabriqués). */
+  /** Matière sous le point donné : 0 terre, 1 chemin, 2 bassin, 3 pont de planches (0 hors des
+   * chunks déjà fabriqués). */
   surface(x: number, y: number): number {
     const cx = Math.floor(x / CHUNK);
     const cy = Math.floor(y / CHUNK);

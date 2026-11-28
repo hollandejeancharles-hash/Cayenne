@@ -226,9 +226,10 @@ export class Terrain {
         let c: RGB | null = null;
         this.em = null;
         if (dPath[o] > 0) {
-          mat[i >> 2] = 1;
-          // Là où le chemin traverse un bassin, il devient un pont.
-          c = this.shadePath(wx, wy, dPath[o], width[o], dPool[o] > 1.5 && !flush);
+          // Là où le chemin traverse un bassin, il devient un pont (matière 3 : des planches).
+          const bridge = dPool[o] > 1.5 && !flush;
+          mat[i >> 2] = bridge && this.look.path !== 'paved' ? 3 : 1;
+          c = this.shadePath(wx, wy, dPath[o], width[o], bridge);
         } else if (dPool[o] > 0) {
           const d = dPool[o];
           mat[i >> 2] = 2;

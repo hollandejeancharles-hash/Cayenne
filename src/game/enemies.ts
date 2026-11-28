@@ -278,7 +278,7 @@ const orbit: AI = (e, g, dt) => {
       stream(g, e, 3, toward(g, e), P(e, 'pspeed', 110), 20, { fam: 'bolt', life: 2.4 });
       g.after(0.22, () => !e.dead && stream(g, e, 3, toward(g, e) + 0.18 * e.n, P(e, 'pspeed', 110), 20, { fam: 'bolt', life: 2.4 }));
     } else fan(e, g, P(e, 'n', 3), Math.atan2(dy, dx), P(e, 'spread', 0.2), P(e, 'pspeed', 100));
-    g.audio.sfx('shoot');
+    g.sfxAt('shoot', e.x);
   }
 };
 
@@ -294,7 +294,7 @@ const striker: AI = (e, g, dt) => {
     if (e.t <= 0) {
       go(e, 'strike', 0.14);
       e.pose = 0.3;
-      g.audio.sfx('slash');
+      g.sfxAt('slash', e.x);
       g.arcFx(e.x, e.y - 6, Math.atan2(e.ay, e.ax), reach, '#ff5a7a');
       const pdx = g.player.x - e.x;
       const pdy = g.player.y - e.y;
@@ -350,7 +350,7 @@ const dasher: AI = (e, g, dt) => {
     e.tele = { kind: 'line', r: 96, p: 1 - Math.max(0, e.t) / 0.45 };
     if (e.t <= 0) {
       go(e, 'dash', 0.3);
-      g.audio.sfx('dash');
+      g.sfxAt('dash', e.x);
     }
   } else if (e.state === 'dash') {
     e.vx = e.ax * 320;
@@ -403,7 +403,7 @@ const charger: AI = (e, g, dt) => {
       e.tele = { kind: 'line', r: 170, p: 1 - Math.max(0, e.t) / windup };
       if (e.t <= 0) {
         go(e, 'charge', 0.75);
-        g.audio.sfx('dash');
+        g.sfxAt('dash', e.x);
       }
       break;
     case 'charge':
@@ -491,7 +491,7 @@ const shooter: AI = (e, g, dt) => {
           fan(e, g, n, base, P(e, 'spread', 0.24), sp);
       }
       e.pose = 0.25;
-      g.audio.sfx('shoot');
+      g.sfxAt('shoot', e.x);
       e.m--;
       e.t = 0.16;
       if (e.m <= 0) {
@@ -527,7 +527,7 @@ const mortar: AI = (e, g, dt) => {
         g.lob(e.x, e.y - 8, g.player.x + Math.cos(a) * off, g.player.y + Math.sin(a) * off, 1 + i * 0.12, 20, e.dmg, e.def.shot, P(e, 'shock', 0) > 0 ? { shock: 64 } : { burst: 6 });
       }
       e.pose = 0.3;
-      g.audio.sfx('shoot');
+      g.sfxAt('shoot', e.x);
       e.state = 'kite';
       e.cd = P(e, 'cd', 3) * g.rng.range(0.85, 1.2);
     }
@@ -552,7 +552,7 @@ const ringer: AI = (e, g, dt) => {
       ringShot(e, g, n, 44, e.anim, 2.6, e.dmg * 0.8, 0.7);
       g.after(0.28, () => !e.dead && ringShot(e, g, n, 44, e.anim + Math.PI / n, 2.6, e.dmg * 0.8, -0.7));
       g.burst(e.x, e.y - 8, e.def.shot.color, 10, 40);
-      g.audio.sfx('shoot');
+      g.sfxAt('shoot', e.x);
       e.state = 'walk';
       e.cd = g.rng.range(3, 4.2);
       e.squash = -0.3;
@@ -614,7 +614,7 @@ export function slam(e: Enemy, g: Game, radius: number, rocks: number, waves = 1
   g.shake(e.boss ? 9 : 5);
   g.ring(e.x, e.y, 8, radius, '#c8d0e8', 0.3);
   g.fx('rock', e.x, e.y - 4, { fps: 22 });
-  g.audio.sfx('boom');
+  g.sfxAt('boom', e.x);
   // Le sol se soulève : une onde de choc à franchir d'une ruée, puis d'autres, avec une brèche.
   for (let i = 0; i < waves; i++) g.after(i * 0.38, () => shock(g, e.x, e.y, 110, radius + 90, e.dmg * 0.6, i > 0 ? 1 : 0));
   if (rocks) ring(g, e, rocks, 70, e.n * 0.26, { life: 3.2 });
@@ -655,7 +655,7 @@ const teleporter: AI = (e, g, dt) => {
         if (P(e, 'n', 3) > 3) fan(e, g, P(e, 'n', 3), Math.atan2(dy, dx), 0.26, 84);
         mines(g, e, P(e, 'mines', 4), 16, 0.6, 120);
         e.pose = 0.3;
-        g.audio.sfx('shoot');
+        g.sfxAt('shoot', e.x);
         go(e, 'idle', g.rng.range(1.6, 2.4));
       }
       break;
@@ -681,7 +681,7 @@ const burrower: AI = (e, g, dt) => {
         if (Math.hypot(g.player.x - e.x, g.player.y - e.y) < 25) g.hurtPlayer(e.dmg, e.x, e.y);
         g.fx('rock', e.x, e.y - 2, { fps: 24 });
         g.shake(3);
-        g.audio.sfx('boom');
+        g.sfxAt('boom', e.x);
         ring(g, e, 6, 64, e.anim, { life: 1.8 });
         shock(g, e.x, e.y, 110, 80, e.dmg * 0.5, 1);
         go(e, 'up', 2.4);
@@ -771,7 +771,7 @@ const healer: AI = (e, g, dt) => {
     }
     g.ring(e.x, e.y - 6, 6, 80, '#7dff9a', 0.5);
     ring(g, e, 6, 36, g.rng.angle(), { life: 3 }, 7 * g.director.dmgMul());
-    if (healed) g.audio.sfx('heal');
+    if (healed) g.sfxAt('heal', e.x);
   }
 };
 
@@ -797,7 +797,7 @@ const breather: AI = (e, g, dt) => {
         e.cd = 0.07;
         const sweep = (1 - e.t / 0.9 - 0.5) * 0.9 * e.n;
         shot(g, e.x + e.ax * 6, e.y - 7 + e.ay * 6, Math.atan2(e.ay, e.ax) + sweep, 124, e.dmg * 0.6, { life: 0.8 });
-        g.audio.sfx('shoot');
+        g.sfxAt('shoot', e.x);
       }
       if (e.t <= 0) {
         ring(g, e, 10, 50, g.rng.angle(), { life: 3 });
@@ -838,7 +838,7 @@ const sheller: AI = (e, g, dt) => {
       fan(e, g, 5, Math.atan2(dy, dx), 0.3, 80);
       for (let i = 1; i <= 5; i++) g.after(i * 0.1, () => !e.dead && spiral(g, e, 3, 0.32, 58, { life: 3 }));
       e.pose = 0.3;
-      g.audio.sfx('shoot');
+      g.sfxAt('shoot', e.x);
       go(e, 'walk', g.rng.range(2.4, 3.4));
     }
   } else {
@@ -861,7 +861,7 @@ const summoner: AI = (e, g, dt) => {
           g.spawnEnemy(e.def.minion ?? 'larva', e.x + Math.cos(a) * 22, e.y + Math.sin(a) * 18, i * 0.1);
         }
       }
-      g.audio.sfx('spawn');
+      g.sfxAt('spawn', e.x);
       wall(g, e, toward(g, e), 8, 2, 52, { life: 3.4 });
       e.state = 'kite';
       e.cd = 5.5;

@@ -1,7 +1,7 @@
 // Cœur du jeu : Cayenne, le combat, les pouvoirs des épices et le déroulé d'une partie.
 
 import type { Assets, Strip } from '../core/assets';
-import type { AudioSys } from '../core/audio';
+import type { AudioSys, Sfx } from '../core/audio';
 import type { Input } from '../core/input';
 import { loadSettings, type Settings } from '../core/settings';
 import { ctxOf, makeCanvas, rgbToHex } from '../core/pixel';
@@ -458,7 +458,7 @@ export class Game {
 
   applySettings(s: Settings): void {
     this.settings = s;
-    this.audio.setVolumes(s.music, s.sfx);
+    this.audio.setVolumes(s.music, s.sfx, s.ambience);
     this.input.rumbleScale = s.rumble;
   }
 
@@ -1279,6 +1279,11 @@ export class Game {
       this.zoom += (goal - this.zoom) * (1 - Math.exp(-(this.state === 'over' ? 1.1 : 3.2) * rdt));
     }
     this.audio.hush = this.state === 'title';
+    // L'ambiance de la terre : en jeu, et retenue dans les menus et les dialogues.
+    const st = this.state;
+    const amb = st === 'play' || st === 'cards' || st === 'pause' || st === 'talk';
+    this.audio.ambience(amb ? this.world.biome.id : null, st !== 'play');
+    if (st === 'play') this.audio.ambientTick(rdt);
     this.zoomPunch *= Math.exp(-7 * rdt);
     this.gray += (this.grayGoal - this.gray) * (1 - Math.exp(-this.grayRate * rdt));
     this.ui.view(this.zoom + this.zoomPunch, this.gray);
@@ -1526,6 +1531,7 @@ export class Game {
         p.stepT -= dt;
         if (p.stepT <= 0) {
           p.stepT = 0.31;
+          this.audio.footstep(this.stepKind(p.x, p.y), p.gunT > 0 || p.swingT > 0 ? 0.75 : 1);
           // Chaque foulée marque le sol : une ride dans l'eau, des étincelles sur la braise,
           // un peu de poussière ailleurs.
           const pool = this.world.surface(p.x, p.y) === 2 ? this.world.poolStyle : '';
@@ -1880,6 +1886,23 @@ export class Game {
     }
   }
 
+  /** Matière qui sonne sous un pas : planches d'un pont, nature du bassin, du chemin ou du sol. */
+  stepKind(x: number, y: number): string {
+    const w = this.world;
+    const s = w.surface(x, y);
+    if (s === 3) return 'bois';
+    if (s === 2) return ({ water: 'eau', ice: 'glace', embers: 'braise', crystal: 'cristal', rift: 'neant', court: 'dalle' } as Record<string, string>)[w.poolStyle] ?? 'pierre';
+    if (s === 1) return w.pathStyle === 'paved' ? 'dalle' : w.biome.id === 'snow' ? 'neige' : w.biome.id === 'ash' ? 'cendre' : 'terre';
+    const ground: Record<string, string> = { grass: w.biome.id === 'swamp' ? 'boue' : 'herbe', earth: 'terre', ash: 'cendre', stone: 'pierre', snow: 'neige', void: 'neant' };
+    return ground[w.groundStyle] ?? 'terre';
+  }
+
+  /** Bruitage situé : à gauche ou à droite selon sa place à l'écran, plus doux s'il est loin. */
+  sfxAt(name: Sfx, x: number, gain = 1): void {
+    const d = x - this.cam.x;
+    this.audio.sfx(name, Math.max(-1, Math.min(1, d / 180)) * 0.8, gain * (1 - Math.min(0.5, Math.abs(d) / 600)));
+  }
+
   kickCam(a: number, n: number): void {
     const k = n * this.settings.shake;
     this.kick.x += Math.cos(a) * k;
@@ -1921,12 +1944,12 @@ export class Game {
     this.world.remove(d);
     if (d.kind === Kind.Grass) {
       this.fx('pt_grass', d.x, d.y - 4, { fps: 16 });
-      this.audio.sfx('cut');
+      this.sfxAt('cut', d.x);
       if (this.rng.chance(0.04)) this.dropHeart(d.x, d.y);
     } else if (d.kind === Kind.Break) {
       this.fx(d.name === 'crate' ? 'pt_wood' : 'pt_vase', d.x, d.y - 6, { fps: 14 });
       this.fx('smoke', d.x, d.y - 6, { fps: 16, scale: 0.6 });
-      this.audio.sfx('break');
+      this.sfxAt('break', d.x);
       this.shake(1.5);
       if (this.rng.chance(0.16)) this.dropHeart(d.x, d.y);
     } else if (d.kind === Kind.Chest) {
@@ -2165,7 +2188,7 @@ export class Game {
       if (o.a !== undefined) this.sparks(e.x, e.y - 6 - e.z, o.a, 0.85, crit ? 9 : 5, crit ? 210 : 160, tint);
       else this.burst(e.x, e.y - 6 - e.z, tint, crit ? 7 : 3, 70);
       if (crit) this.wave(e.x, e.y, 3, e.r * 2.4, '#ffd23f', 0.22);
-      this.audio.sfx(armored ? 'parry' : crit ? 'crit' : 'hit');
+      this.sfxAt(armored ? 'parry' : crit ? 'crit' : 'hit', e.x);
       if (o.melee) this.fx(crit ? 'spark' : 'cut', e.x, e.y - 7 - e.z, { fps: 22, glow: true, scale: crit ? 1 : 0.8 });
     }
     if (o.melee) {
@@ -2260,7 +2283,7 @@ export class Game {
     this.dust(e.x, e.y, e.boss ? 14 : 4);
     this.fx('smoke', e.x, e.y - 7 * e.scale - e.z, { fps: 14, scale: e.boss ? 2.4 : e.scale });
     if (!silent) {
-      this.audio.sfx('kill');
+      this.sfxAt('kill', e.x);
       this.stop(0.03);
     }
     const drain = this.lvl('sumac');
@@ -2449,6 +2472,7 @@ export class Game {
   /** Onde de choc au sol (voir patterns.ts). */
   shockwave(x: number, y: number, speed: number, max: number, dmg: number, o: { gap?: number; gapA?: number; w?: number } = {}): void {
     this.shocks.push({ x, y, r: 4, speed, max, w: o.w ?? 7, dmg, hit: false, gap: o.gap ?? 0, gapA: o.gapA ?? 0 });
+    this.sfxAt('shock', x);
     this.input.rumble(0.25, 0.1, 90);
   }
 
@@ -2711,7 +2735,7 @@ export class Game {
           this.burst(h.x, h.y - 2, h.color, 8, 80);
         }
         this.shake(2.5);
-        this.audio.sfx('boom');
+        this.sfxAt('boom', h.x);
         // Certaines bombes éclatent en orbes, d'autres soulèvent une onde de choc.
         if (h.burst) {
           const n = Math.max(3, Math.round(h.burst * this.density));
@@ -2953,7 +2977,7 @@ export class Game {
     this.burst(x, y, '#fff1b8', 6, 60);
     this.fx('smoke', x, y - 4, { fps: 14, scale: r / 22 });
     this.shake(3.5);
-    this.audio.sfx('boom');
+    this.sfxAt('boom', x);
   }
 
   shake(n: number): void {

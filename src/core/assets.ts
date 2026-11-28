@@ -49,6 +49,9 @@ const byName = (files: Record<string, string>): Record<string, string> =>
 
 export const MUSIC_URLS = byName(musicFiles);
 export const SFX_URLS = byName(sfxFiles);
+/** Sons fabriqués par scripts/sfx.py : combat, pas, ambiances et leurs bruits ponctuels. */
+const soundFiles = import.meta.glob('../assets/sound/*.ogg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+export const SOUND_URLS = byName(soundFiles);
 
 /** Une créature à quatre directions : frames[direction][image]. 0 bas, 1 haut, 2 gauche, 3 droite. */
 export interface Walker {

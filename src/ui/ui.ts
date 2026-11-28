@@ -923,7 +923,7 @@ export class UI {
       g.applySettings({ ...g.settings, ...patch });
       saveSettings(g.settings);
     };
-    const slider = (key: 'music' | 'sfx' | 'shake' | 'rumble', label: string) => {
+    const slider = (key: 'music' | 'sfx' | 'ambience' | 'shake' | 'rumble', label: string) => {
       const row = document.createElement('label');
       row.className = 'set-row';
       const out = document.createElement('output');
@@ -966,6 +966,7 @@ export class UI {
     };
     slider('music', 'Musique');
     slider('sfx', 'Effets sonores');
+    slider('ambience', "Sons d'ambiance");
     slider('shake', "Secousses de l'écran");
     slider('rumble', 'Vibrations de la manette');
     toggle('hitstop', 'Arrêts sur impact et ralentis', 'Complets', 'Réduits');

@@ -270,6 +270,29 @@ Une terre peut recevoir plus tard son propre morceau (`foret.ogg`, `marais.ogg`�
 alors avant l'ambiance (`src/core/audio.ts`, `trackFor`). Fichiers en Ogg Vorbis
 (`ffmpeg -i piste.wav -c:a libvorbis -q:a 5 piste.ogg`), joués en boucle.
 
+## Sons
+
+`scripts/sfx.py` fabrique tous les sons du jeu (`src/assets/sound/`), sans échantillon :
+
+- **Combat** en couches, avec plusieurs variantes par son, tirées au hasard et légèrement
+  désaccordées : la lame (souffle qui passe et chant de l'acier), le troisième coup (plus grave,
+  un « whoomp »), l'estocade, le coup qui porte (claquement, corps, grain), le critique (un éclat
+  qui sonne), l'ennemi qui vole en éclats, la parade, la ruée, les pistolets, les tromblons, les
+  kunaï, les explosions, les ondes de choc, les rayons, l'esquive parfaite, l'Ultime ; le gong
+  d'un gardien, les taiko d'une nouvelle vague, le koto d'une vague terminée. Les sons des
+  ennemis et du décor sont placés à gauche ou à droite selon leur place à l'écran.
+- **Pas de Cayenne** selon la matière sous ses pieds : herbe, terre, pierre, dalles, planches
+  d'un pont, eau, boue, neige, cendre, glace, cristal, braises, néant.
+- **Ambiances** : une nappe en boucle par terre (feuillage et insectes, pluie, vent qui siffle
+  dans les ruines, brise et ruisseau, chaleur et crépitements, bourdon des cavernes, rafales,
+  battements du néant) et des bruits ponctuels semés au hasard autour de Cayenne. Elle s'efface
+  dans les menus ; son volume se règle à part.
+
+```bash
+python3 -I scripts/sfx.py                 # tous les sons
+python3 -I scripts/sfx.py --only pas-     # seulement les pas (ou slash, amb-, evt-…)
+```
+
 ## Assets et licences
 
 Le générique du jeu ne crédite que le studio et l'auteur ; la liste complète des sources
