@@ -409,6 +409,17 @@ export function renderGame(g: Game): void {
     s.fillRect(Math.round(ax + Math.cos(p.aim) * 2), Math.round(ay + Math.sin(p.aim) * 2), 1, 1);
   }
 
+  // Coup chargé : un arc doré se referme aux pieds de Cayenne ; plein, il clignote en blanc.
+  const chg = p.charge ?? 0;
+  if (playing && !p.dead && chg > 0) {
+    const full = chg >= 1;
+    s.strokeStyle = full && Math.floor(g.clock * 16) % 2 ? '#ffffff' : p.melee.color[1];
+    s.lineWidth = 1;
+    s.beginPath();
+    s.ellipse(Math.round(p.x) + 0.5, Math.round(p.y) + 0.5, 13, 6.5, 0, -Math.PI / 2, -Math.PI / 2 + TAU * chg);
+    s.stroke();
+  }
+
   // ── Tri en profondeur : décors, ennemis, cœurs, Cayenne ──
   sorted.length = 0;
   for (const d of decorBuf) sorted.push({ y: d.y, f: () => drawDecor(g, d) });
@@ -1067,6 +1078,12 @@ function drawPlayer(g: Game): void {
   const tip = rig.tip(p);
   const aura = g.lvl('fantome') ? '#ff8a3c' : g.lvl('givre') ? '#8ad8ff' : g.lvl('sichuan') ? '#ffe14a' : null;
   if (p.swing) r.glow(tip.x, tip.y, 8, aura ?? '#ff5a6a', 0.8);
+  else if ((p.charge ?? 0) > 0) {
+    const c = p.charge ?? 0;
+    r.glow(tip.x, tip.y, 6 + 10 * c, c >= 1 ? '#ffffff' : p.melee.color[1], 0.4 + 0.5 * c);
+    r.light(tip.x, tip.y, 20 + 40 * c, p.melee.color[1], 0.6 * c);
+    if (r.hd && c >= 1) r.sprite('starB', tip.x, tip.y, 16 + 4 * Math.sin(g.clock * 30), 16, g.clock * 4, '#ffffff', 0.8);
+  }
   else if (aura && p.gunT <= 0) r.glow(tip.x, tip.y, 6, aura, 0.45 + 0.15 * Math.sin(g.clock * 6));
 }
 

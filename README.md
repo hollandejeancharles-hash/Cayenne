@@ -43,6 +43,7 @@ npm run dev        # serveur local avec rechargement à chaud
 | Se déplacer       | ZQSD ou WASD, flèches       | stick gauche, croix | stick à gauche    |
 | Viser             | souris                      | stick droit        | automatique        |
 | Frapper (combo ×3)| clic gauche, `J`            | `X`, `L2`          | bouton Frappe      |
+| Coup chargé       | maintenir clic gauche / `J`, relâcher | maintenir `X` | maintenir Frappe |
 | Arme de tir (maintenir)| clic droit, `K`        | `R2`               | bouton Akimbo      |
 | Rechargement parfait | chargeur vide : rappuyer sur Tirer dans la zone dorée | `R2` | bouton Akimbo |
 | Tir secondaire    | `E`, `O`, clic molette      | `Y`                | bouton au kanji    |
@@ -78,7 +79,14 @@ quand le curseur traverse la zone dorée remplit le chargeur aussitôt et lance 
 (tirs +30 % de dégâts et 25 % plus rapides pendant 4 s). Un seul essai, sinon le rechargement
 va à son terme. **Tir secondaire**, un par arme, sur quelques secondes de recharge : *lance de
 braise* des akimbo (un trait de feu qui traverse tout, 7 s), *plomb incendiaire* des tromblons
-(il explose au premier ennemi et laisse des flammes, 8 s), *éventail* de neuf kunaï (6 s).
+(il explose au premier ennemi et laisse des flammes, 8 s), *éventail* de neuf kunaï (6 s). **Coup
+chargé** : un appui donne un coup du combo ; tenir Frappe, le coup parti, arme la lame (Cayenne
+ralentit, la lame s'illumine, un arc doré se referme à ses pieds) et relâcher une fois chargé
+déclenche le coup de l'arme : *iaï* du katana (une coupe en ligne droite, Cayenne traverse),
+*tourbillon* du naginata (tout autour), *fente du sol* du kanabō (la terre s'ouvre devant lui,
+coup après coup). Environ trois fois un coup normal ; il perce l'armure, tranche tous les
+projectiles sur son passage, grosses orbes et mines comprises, et nourrit l'Ultime. Un coup reçu
+ou une ruée annule la charge.
 
 **Adrénaline.** Tous les trois ennemis abattus sans être touché, un niveau de plus, cinq au
 plus (I dégâts, II cadence, III charge de l'Ultime, IV vitesse, V dégâts et critiques) ; tout

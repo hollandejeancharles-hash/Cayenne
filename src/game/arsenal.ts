@@ -33,6 +33,8 @@ export interface MeleeDef {
   color: [string, string];
   /** Le troisième coup : large balayage, tour complet, ou frappe au sol qui fend la terre. */
   finisher: 'sweep' | 'spin' | 'slam';
+  /** Coup chargé (maintenir Frappe) : son nom et le temps de charge (s). */
+  charged: { name: string; time: number };
 }
 
 export interface RangedDef {
@@ -71,21 +73,21 @@ export const MELEE: Record<MeleeDef['id'], MeleeDef> = {
     blurb: T('Trois coups rapides, le dernier balaie large. Estocade en ruée.', 'Three swift cuts, the last one sweeping wide. Lunges mid-dash.'),
     range: [30, 37], half: [1.05, 1.5], rate: [0.27, 0.44], slow: [0.14, 0.2], dur: [0.24, 0.36],
     dmg: [1, 1.7], kb: [130, 210], stun: [0.12, 0.22], lunge: 75, thrust: [50, 1.6],
-    color: ['#ff3b5c', '#ffb347'], finisher: 'sweep',
+    color: ['#ff3b5c', '#ffb347'], finisher: 'sweep', charged: { name: T('Iaï', 'Iai Strike'), time: 0.45 },
   },
   naginata: {
     id: 'naginata', name: 'Naginata', kanji: '薙', art: 'naginata', blade: 19,
     blurb: T('Très longue allonge ; le troisième coup tourne tout autour de Cayenne.', 'Huge reach; the third strike spins all the way around Cayenne.'),
     range: [44, 46], half: [0.55, Math.PI], rate: [0.34, 0.56], slow: [0.16, 0.26], dur: [0.26, 0.44],
     dmg: [1.05, 1.5], kb: [170, 240], stun: [0.1, 0.2], lunge: 40, thrust: [66, 1.5],
-    color: ['#7ad8ff', '#c8f0ff'], finisher: 'spin',
+    color: ['#7ad8ff', '#c8f0ff'], finisher: 'spin', charged: { name: T('Tourbillon', 'Whirlwind'), time: 0.5 },
   },
   kanabo: {
     id: 'kanabo', name: 'Kanabō', kanji: '鬼', art: 'kanabo', blade: 13,
     blurb: T('Lent et terrible : chaque coup assomme, le troisième fend le sol tout autour du point d’impact.', 'Slow and fearsome: every blow stuns, and the third splits the earth all around the point of impact.'),
     range: [32, 36], half: [1.2, 1.3], rate: [0.44, 0.7], slow: [0.22, 0.32], dur: [0.32, 0.46],
     dmg: [1.75, 2.9], kb: [240, 320], stun: [0.26, 0.42], lunge: 60, thrust: [46, 2.2],
-    color: ['#ffd23f', '#ff9a4a'], finisher: 'slam',
+    color: ['#ffd23f', '#ff9a4a'], finisher: 'slam', charged: { name: T('Fente du sol', 'Earthsplitter'), time: 0.6 },
   },
 };
 

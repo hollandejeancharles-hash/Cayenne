@@ -165,6 +165,7 @@ const TEMPLATE = `
         <div><dt>${T('Se déplacer', 'Move')}</dt><dd>${T('<kbd>ZQSD</kbd> ou <kbd>WASD</kbd>, flèches', '<kbd>WASD</kbd> or <kbd>ZQSD</kbd>, arrow keys')}</dd></div>
         <div><dt>${T('Viser', 'Aim')}</dt><dd>${T('souris', 'mouse')}</dd></div>
         <div><dt>${T('Frapper (trois coups)', 'Attack (three-hit combo)')}</dt><dd><kbd>${T('Clic gauche', 'Left click')}</kbd> · <kbd>J</kbd></dd></div>
+        <div><dt>${T('Coup chargé', 'Charged attack')}</dt><dd>${T('maintenir Frappe, relâcher', 'hold Attack, release')}</dd></div>
         <div><dt>${T('Tirer (maintenir)', 'Fire (hold)')}</dt><dd><kbd>${T('Clic droit', 'Right click')}</kbd> · <kbd>K</kbd></dd></div>
         <div><dt>${T('Tir secondaire', 'Alt-fire')}</dt><dd><kbd>E</kbd> · <kbd>O</kbd> · <kbd>${T('Clic molette', 'Middle click')}</kbd></dd></div>
         <div><dt>${T('Ruée', 'Dash')}</dt><dd><kbd>${T('Espace', 'Space')}</kbd> · <kbd>${T('Maj', 'Shift')}</kbd> · <kbd>L</kbd></dd></div>
@@ -178,6 +179,7 @@ const TEMPLATE = `
         <div><dt>${T('Tirer (maintenir)', 'Fire (hold)')}</dt><dd><kbd>R2</kbd></dd></div>
         <div><dt>${T('Tir secondaire', 'Alt-fire')}</dt><dd><kbd>Y</kbd></dd></div>
         <div><dt>${T('Frapper', 'Attack')}</dt><dd><kbd>X</kbd> · <kbd>L2</kbd></dd></div>
+        <div><dt>${T('Coup chargé', 'Charged attack')}</dt><dd>${T('maintenir <kbd>X</kbd>, relâcher', 'hold <kbd>X</kbd>, release')}</dd></div>
         <div><dt>${T('Ruée', 'Dash')}</dt><dd><kbd>A</kbd> · <kbd>R1</kbd></dd></div>
         <div><dt>${T('Ultime', 'Ultimate')}</dt><dd><kbd>L1</kbd></dd></div>
         <div><dt>Menus</dt><dd>${T('croix · <kbd>A</kbd> valider · <kbd>B</kbd> retour · <kbd>Y</kbd> relance', 'D-pad · <kbd>A</kbd> confirm · <kbd>B</kbd> back · <kbd>Y</kbd> reroll')}</dd></div>
@@ -188,6 +190,7 @@ const TEMPLATE = `
         <div><dt>${T('Viser', 'Aim')}</dt><dd>${T('automatique', 'automatic')}</dd></div>
         <div><dt>${T('Frapper · tirer', 'Attack · fire')}</dt><dd>${T('boutons Frappe · Akimbo (maintenir)', 'Attack · Akimbo buttons (hold)')}</dd></div>
         <div><dt>${T('Ruée', 'Dash')}</dt><dd>${T('bouton Ruée', 'Dash button')}</dd></div>
+        <div><dt>${T('Coup chargé', 'Charged attack')}</dt><dd>${T('maintenir Frappe, relâcher', 'hold Attack, release')}</dd></div>
         <div><dt>${T('Tir secondaire', 'Alt-fire')}</dt><dd>${T('bouton au kanji, au-dessus d’Akimbo', 'kanji button, above Akimbo')}</dd></div>
         <div><dt>${T('Ultime', 'Ultimate')}</dt><dd>${T('bouton Ultime, quand il apparaît', 'Ult button, once it appears')}</dd></div>
       </dl>
@@ -198,6 +201,7 @@ const TEMPLATE = `
         <li>${T("<b>Ondes de choc</b> : les anneaux rouges au sol se franchissent d'une ruée, ou par leur brèche.", '<b>Shockwaves</b>: cross the red rings on the ground with a dash, or slip through their gap.')}</li>
         <li>${T('<b>Rechargement parfait</b> : chargeur vide, une barre apparaît au-dessus de Cayenne ; appuyez de nouveau sur Tirer quand le curseur traverse la zone dorée : chargeur plein aussitôt et tirs renforcés quatre secondes. Un seul essai.', '<b>Perfect reload</b>: when the magazine runs dry, a bar appears above Cayenne; press Fire again as the cursor crosses the golden zone for an instant full reload and stronger shots for four seconds. One try only.')}</li>
         <li>${T('<b>Tir secondaire</b> : chaque arme de tir a le sien, sur une recharge de quelques secondes (lance de braise, plomb incendiaire, éventail de kunaï).', '<b>Alt-fire</b>: every ranged weapon has its own, on a few seconds’ cooldown (ember lance, incendiary slug, blade fan).')}</li>
+        <li>${T('<b>Coup chargé</b> : maintenez Frappe après un coup ; quand la lame brille et que l’arc doré se referme, relâchez. Iaï du katana, tourbillon du naginata, fente du sol du kanabō : il perce l’armure et tranche tous les projectiles, grosses orbes et mines comprises. Cayenne est ralenti pendant la charge.', '<b>Charged attack</b>: keep holding Attack after a swing; once the blade shines and the golden arc closes, release. Katana Iai Strike, naginata Whirlwind, kanabō Earthsplitter: it pierces armor and cuts every projectile, big orbs and mines included. Cayenne slows down while charging.')}</li>
         <li>${T('<b>Parade</b> : la lame tranche les petits projectiles et nourrit l’Ultime ; grosses orbes et mines lui résistent, il faut les esquiver.', '<b>Parry</b>: the blade cuts small projectiles and feeds the Ultimate; big orbs and mines resist it, so dodge them.')}</li>
         <li>${T('<b>Adrénaline</b> : tous les trois ennemis abattus sans être touché, un niveau de plus (cinq au plus) ; tout est perdu au premier coup reçu.', "<b>Adrenaline</b>: every three kills without taking a hit, one more level (five at most); it's all lost the moment you get hit.")}</li>
       </ul>

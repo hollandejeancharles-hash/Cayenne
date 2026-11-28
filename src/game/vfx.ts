@@ -404,6 +404,20 @@ export class Vfx {
     this.shock(x0, y0, 50, 0.3, 0.35);
   }
 
+  /** Iaï (coup chargé du katana) : une coupe nette, blanche puis rouge, tout le long de la ligne. */
+  iai(x0: number, y0: number, x1: number, y1: number, color: string): void {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const a = Math.atan2(y1 - y0, x1 - x0);
+    const mx = (x0 + x1) / 2;
+    const my = (y0 + y1) / 2;
+    const v = { vx: Math.cos(a) * 0.01, vy: Math.sin(a) * 0.01, stretch: 1 };
+    this.add({ tex: 'traceB', x: mx, y: my, ...v, life: 0.28, s0: len * 1.05, s1: len * 1.1, aspect: 0.05, color: '#ffffff', color2: color, alpha: 0.8 });
+    this.add({ tex: 'traceB', x: mx, y: my, ...v, life: 0.35, s0: len, s1: len * 1.15, aspect: 0.12, color, alpha: 0.32 });
+    this.add({ tex: 'starC', x: x1, y: y1, life: 0.25, s0: 14, s1: 34, color: '#ffffff', color2: color, lamp: 70, lampI: 0.7 });
+    this.sparks(x1, y1, a, 0.5, 8, 260, color);
+    this.shock(mx, my, len * 0.6, 0.35, 0.4);
+  }
+
   /** Éclair (Sichuan, Sanshō) entre deux points. */
   bolt(x0: number, y0: number, x1: number, y1: number, color: string): void {
     const dx = x1 - x0;

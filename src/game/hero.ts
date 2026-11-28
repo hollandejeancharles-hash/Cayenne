@@ -142,6 +142,8 @@ export interface HeroState {
   gunKick: number;
   /** > 0 : épée levée après une vague vaincue. */
   cheerT: number;
+  /** Coup chargé en préparation (0 → 1) : la lame reste armée en arrière. */
+  charge?: number;
   hurtT: number;
   /** 0 → 1 : chute de Cayenne. */
   fall: number;
@@ -264,13 +266,16 @@ export class HeroRig {
     // (une grande foulée de la course, étirée ; la ruée dessinée a les bras rejetés en arrière).
     if (h.dashing && h.swing) return baked(FRAMES[`${v.run}/rush`][Math.floor(h.anim * 20) % 2], { angle: this.swingAngle(h.swing, h.face), hand: 1, snap: true });
 
-    if (h.swing) {
-      const k = h.swing.t / h.swing.dur;
-      const thrust = h.swing.kind === 'thrust';
+    // Coup chargé en préparation : la pose d'élan, lame tirée loin en arrière, qui tremble une
+    // fois la charge pleine.
+    const sw = h.swing ?? (h.charge && h.charge > 0 ? { a: h.aim + (h.charge >= 1 ? Math.sin(h.anim * 60) * 0.05 : 0), half: 1.2 + 0.4 * h.charge, dir: 1, t: 0, dur: 1, kind: 'heavy' as const } : null);
+    if (sw) {
+      const k = sw.t / sw.dur;
+      const thrust = sw.kind === 'thrust';
       // Le troisième coup du combo retombe ramassé sur ses appuis, et y reste le temps du coup.
-      const heavy = h.swing.kind === 'heavy';
+      const heavy = sw.kind === 'heavy';
       const frame = thrust ? st('strike') : k < 0.12 ? st('wind') : heavy && k < 0.78 ? st('smash') : k < 0.5 ? st('strike') : k < 0.78 ? st('follow') : st('recover');
-      const a = this.swingAngle(h.swing, h.face);
+      const a = this.swingAngle(sw, h.face);
       // Le bras tourne autour de l'épaule : la main décrit un arc, la lame la prolonge.
       // (Dans une fente dessinée, l'épaule est partie avec le buste.)
       const sh = v.shoulders[v.hand];

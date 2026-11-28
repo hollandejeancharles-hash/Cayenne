@@ -303,6 +303,8 @@ interface HitOpts {
   quiet?: boolean;
   /** Durée pendant laquelle un ennemi ordinaire, touché, perd l'initiative. */
   stun?: number;
+  /** Le coup traverse l'armure (coups chargés). */
+  pierce?: boolean;
 }
 
 type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk';
@@ -465,7 +467,7 @@ export class Game {
       dashMax: 2, dashCharges: 2, dashCd: 0, dashT: 0,
       atkT: 0, combo: 0, comboT: 0, swingT: 0, ammo: AMMO, ammoMax: AMMO, gunCd: 0, reloadT: 0, reloadMult: 1,
       inv: 0, powers: {}, shieldUp: false, shieldT: 0, seedT: 1, boltT: 2, orbitA: 0, ghostT: 0, stepT: 0, trailT: 0, dashHit: false, dodgeT: 0, dodged: false, riposteT: 0,
-      fullT: 0, fullDur: 1, perfectTried: false, surgeT: 0, altCd: 0,
+      fullT: 0, fullDur: 1, perfectTried: false, surgeT: 0, altCd: 0, charge: 0,
       melee: MELEE.katana, ranged: RANGED.akimbo, ult: 0, ultT: 0, ultFire: 0, ultNova: 0, adr: 0, adrKills: 0, dead: false,
     };
     this.equip();
@@ -1496,6 +1498,7 @@ export class Game {
       p.dashY = dy / len;
       p.dashT = 0.17;
       p.dashHit = false;
+      p.charge = 0;
       p.dodgeT = 0.2;
       p.dodged = false;
       this.dust(p.x, p.y, 7, -p.dashX * 46, -p.dashY * 30);
@@ -1554,7 +1557,7 @@ export class Game {
         }
       }
     } else {
-      const sp = BASE_SPEED * p.speedMult * (p.adr >= 4 ? 1.1 : 1) * (p.swingT > 0 ? 0.75 : p.gunT > 0 ? p.ranged.move : 1);
+      const sp = BASE_SPEED * p.speedMult * (p.adr >= 4 ? 1.1 : 1) * ((p.charge ?? 0) > 0 ? 0.5 : p.swingT > 0 ? 0.75 : p.gunT > 0 ? p.ranged.move : 1);
       const k = Math.min(1, 18 * dt);
       p.vx += (mx * sp - p.vx) * k;
       p.vy += (my * sp - p.vy) * k;
@@ -1600,18 +1603,43 @@ export class Game {
     this.touchDecor(p.x, p.y, 10, false);
 
     // Frapper pendant la ruée porte une estocade (une par ruée), sans attendre la cadence.
-    const atk = inp.attackHeld() || this.bufAtk > 0;
+    // Un appui donne un coup du combo ; tenir Frappe, le coup parti, arme un coup chargé qui part
+    // quand on relâche (s'il est plein).
+    const held = inp.attackHeld();
+    const atk = this.bufAtk > 0;
+    const charge = p.charge ?? 0;
     if (p.dashing) {
-      if (atk && !p.dashHit && p.dashT < 0.12) {
+      p.charge = 0;
+      if ((atk || held) && !p.dashHit && p.dashT < 0.12) {
         this.bufAtk = 0;
         this.dashStrike();
       }
-    } else if (atk && p.atkT <= 0) {
+    } else if (atk && p.atkT <= 0 && charge <= 0) {
       this.bufAtk = 0;
       this.attack();
+    } else if (held && p.atkT <= 0 && !p.swing) {
+      const was = charge;
+      p.charge = Math.min(1, charge + dt / p.melee.charged.time);
+      if (was < 1 && p.charge >= 1) {
+        // Charge pleine : la lame chante.
+        this.audio.sfx('ready');
+        this.input.rumble(0, 0.35, 80);
+        const tip = this.hero.tip(p);
+        this.vfx.burst(tip.x, tip.y, 10, p.melee.color[1], 'starB', 0.22);
+      }
+      // Des étincelles convergent vers la lame pendant qu'elle se charge.
+      if (p.charge < 1 && this.rng.chance(dt * 30)) {
+        const tip = this.hero.tip(p);
+        const r = this.rng.angle();
+        this.vfx.add({ tex: 'glow', x: tip.x + Math.cos(r) * 16, y: tip.y + Math.sin(r) * 12, vx: -Math.cos(r) * 70, vy: -Math.sin(r) * 55, life: 0.22, s0: 4, s1: 1.5, color: p.melee.color[1], alpha: 0.8 });
+      }
+      this.bufAtk = 0;
+    } else if (!held && charge > 0) {
+      p.charge = 0;
+      if (charge >= 1) this.chargedStrike();
     }
     // Akimbo : tir maintenu, tant que la lame ne travaille pas.
-    else if (inp.specialHeld() && !atk && !p.swing && p.gunCd <= 0) this.fire();
+    else if (inp.specialHeld() && !atk && !held && !p.swing && p.gunCd <= 0) this.fire();
     this.hero.update(dt, p);
     // La lame reflète les épices acquises : braises, givre, étincelles.
     const tip = this.hero.tip(p);
@@ -1752,6 +1780,103 @@ export class Game {
   }
 
   /** Frappe en ruée : une estocade longue et étroite, plus forte qu'un coup normal. */
+  /** Coup chargé, propre à chaque arme : iaï du katana (une coupe en ligne droite, Cayenne
+   * traverse), tourbillon du naginata (tout autour), fente du sol du kanabō (la terre s'ouvre
+   * devant lui). Environ trois fois un coup normal ; il perce l'armure, tranche tous les
+   * projectiles sur son passage, grosses orbes et mines comprises, et nourrit l'Ultime. */
+  private chargedStrike(): void {
+    const p = this.player;
+    const W = p.melee;
+    const a = p.aim;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const dmg = this.playerDamage() * W.dmg[1] * 2.4;
+    const kind = W.finisher;
+    p.combo = 2;
+    p.comboT = 0;
+    p.atkT = W.rate[1] * 1.15 / p.atkSpeed;
+    p.swingT = W.slow[1];
+    this.faceAim();
+    this.charge(ULT.melee * 3);
+    this.text(p.x, p.y - 44, W.charged.name, W.color[1], 9);
+    const hit = (e: Enemy, k = 1): void => this.damageEnemy(e, dmg * k, { melee: true, a: Math.atan2(e.y - p.y, e.x - p.x), kb: 280, stun: 0.45, pierce: true, color: W.color[1] });
+    const cut = (inside: (b: Bullet) => boolean): void => {
+      let n = 0;
+      for (const b of this.bullets) {
+        if (b.friendly || b.life <= 0 || !inside(b)) continue;
+        b.life = 0;
+        n++;
+        this.burst(b.x, b.y, b.shot.color, 4, 60);
+      }
+      if (n) {
+        this.audio.sfx('parry');
+        this.charge(Math.min(n, 6) * ULT.parry);
+      }
+    };
+    if (kind === 'sweep') {
+      // Iaï : Cayenne file droit devant et tranche tout sur sa ligne.
+      const len = 100;
+      const x0 = p.x;
+      const y0 = p.y - 7;
+      const x1 = x0 + ca * len;
+      const y1 = y0 + sa * len;
+      const near = (x: number, y: number, r: number): boolean => {
+        const t = Math.max(0, Math.min(len, (x - x0) * ca + (y - y0) * sa));
+        return Math.hypot(x0 + ca * t - x, y0 + sa * t - y) < r;
+      };
+      for (const e of this.enemies) if (this.open(e) && near(e.x, e.y - 6 - e.z, e.r + 10)) hit(e);
+      cut((b) => near(b.x, b.y, 12));
+      p.swing = { a, half: 0.3, dir: 1, t: 0, dur: 0.32, kind: 'thrust' };
+      p.lx += ca * 230;
+      p.ly += sa * 230;
+      p.inv = Math.max(p.inv, 0.28);
+      this.slashes.push({ x: 0, y: 0, follow: true, a, r: 46, half: 0.3, t: 0.04, dur: 0.24, dir: 1, color: W.color[0] });
+      this.vfx.iai(x0, y0, x1, y1, W.color[0]);
+      this.dust(p.x, p.y, 6, -ca * 50, -sa * 30);
+      this.audio.sfx('slash3');
+      this.audio.sfx('dash');
+    } else if (kind === 'spin') {
+      // Tourbillon : la lame fait le tour complet de Cayenne.
+      const R = W.range[1] * p.rangeMult * 1.35;
+      for (const e of this.enemies) if (this.open(e) && Math.hypot(e.x - p.x, e.y - 6 - e.z - (p.y - 7)) < R + e.r) hit(e);
+      cut((b) => Math.hypot(b.x - p.x, b.y - (p.y - 7)) < R + 3);
+      p.swing = { a, half: Math.PI, dir: 1, t: 0, dur: 0.42, kind: 'heavy' };
+      this.slashes.push({ x: 0, y: 0, follow: true, a, r: R, half: Math.PI, t: 0.06, dur: 0.4, dir: 1, color: W.color[0] });
+      for (let i = 0; i < 3; i++) this.vfx.slash(p, a + (i * Math.PI * 2) / 3, R * 0.9, 1, W.color[i % 2], false);
+      this.vfx.groundRing(p.x, p.y, R * 0.55, W.color[1], 0.45);
+      this.ring(p.x, p.y - 6, 8, R, W.color[1], 0.3);
+      this.audio.sfx('slash3');
+    } else {
+      // Fente du sol : le kanabō s'abat, et la terre s'ouvre devant Cayenne, coup après coup.
+      p.swing = { a, half: 1.3, dir: 1, t: 0, dur: 0.46, kind: 'heavy' };
+      const x0 = p.x + ca * 22;
+      const y0 = p.y + sa * 16;
+      this.audio.sfx('slash3');
+      for (let i = 0; i < 6; i++) {
+        this.timers.push({
+          t: 0.06 + i * 0.07,
+          f: () => {
+            const x = x0 + ca * i * 20;
+            const y = y0 + sa * i * 15;
+            const r = 22 + i * 1.5;
+            for (const e of this.enemies) if (this.open(e) && Math.hypot(e.x - x, e.y - y) < r + e.r) hit(e, i === 0 ? 1 : 0.55);
+            cut((b) => Math.hypot(b.x - x, b.y - y) < r + 3);
+            this.fx('rock', x, y - 6, { fps: 22, scale: 0.8 });
+            this.debris(x, y - 2, y + 2, ['#8a7a6a', '#5a4a3e', '#b8a890'], 6, 130);
+            this.dust(x, y, 3);
+            this.vfx.groundRing(x, y, r * 0.55, W.color[0], 0.35);
+            this.shake(i === 0 ? 7 : 3);
+            if (i === 0 || i === 5) this.audio.sfx('boom');
+          },
+        });
+      }
+    }
+    this.stop(0.07);
+    this.shake(5);
+    this.kickCam(a, 3);
+    this.input.rumble(0.8, 0.5, 200);
+  }
+
   private dashStrike(): void {
     const p = this.player;
     p.dashHit = true;
@@ -2337,7 +2462,11 @@ export class Game {
   damageEnemy(e: Enemy, amount: number, o: HitOpts = {}): void {
     if (!this.open(e)) return;
     const p = this.player;
-    let dmg = amount * e.armor;
+    let dmg = amount * (o.pierce ? 1 : e.armor);
+    if (o.pierce && e.armor < 1) {
+      this.text(e.x, e.y - e.z - 26, T('Armure percée', 'Armor pierced'), '#c8d8ff', 7);
+      this.vfx.impact(e.x, e.y - 8 - e.z, o.a ?? 0, '#c8d8ff', false, true);
+    }
     let crit = false;
     if (o.melee || o.canCrit) {
       crit = (o.melee && p.riposteT > 0) || this.rng.chance(p.crit + (p.adr >= 5 ? 0.1 : 0));
@@ -2585,6 +2714,7 @@ export class Game {
     this.input.rumble(0.8, 0.5, 220);
     this.ui.flash('hurt');
     this.vfx.hurt(p.x, p.y);
+    p.charge = 0;
     this.audio.sfx('hurt');
     const nails = this.lvl('girofle');
     if (nails) {
