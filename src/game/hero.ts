@@ -34,7 +34,8 @@ const GUN = heroIdx.gun;
 
 interface ViewDef {
   /** Dessins debout, dessins de course et dessins de chute utilisés pour cette vue.
-   * Le ¾ dos reprend le dos ; le profil debout est fabriqué à partir du ¾ face, dont il garde la chute. */
+   * Le ¾ dos reprend le dos tant que la planche n'a pas ses propres dessins (`BACK34`) ; le profil
+   * debout est fabriqué à partir du ¾ face, dont il garde la chute. */
   stand: string;
   run: string;
   fall: string;
@@ -63,6 +64,9 @@ interface ViewDef {
   sheath: { x: number; y: number; a: number; front: boolean; peek?: number[]; still?: number };
 }
 
+/** Dessins du ¾ dos : les siens quand la planche les contient, sinon ceux du dos. */
+const BACK34 = 'back34/idle' in FRAMES ? 'back34' : 'back';
+
 const VIEWS: Record<View, ViewDef> = {
   front: {
     stand: 'front', run: 'front', fall: 'front', hand: 0, idle: 3.55, runAngle: 2.2, away: false, aim: Math.PI / 2,
@@ -80,7 +84,7 @@ const VIEWS: Record<View, ViewDef> = {
     sheath: { x: -4.5, y: -12, a: 1.95, front: false, still: -2.5 },
   },
   back34: {
-    stand: 'back', run: 'back', fall: 'back', hand: 1, idle: -0.38, runAngle: 0.9, away: true, aim: -0.6,
+    stand: BACK34, run: BACK34, fall: BACK34, hand: 1, idle: -0.38, runAngle: 0.9, away: true, aim: -0.6,
     shoulders: [[-4.5, -14.5], [5, -14.5]], guns: [[4.5, -14.5], [8.5, -9.5]], far: [true, true], mirror: -1,
     sheath: { x: 0.5, y: -12, a: 2.2, front: true },
   },
