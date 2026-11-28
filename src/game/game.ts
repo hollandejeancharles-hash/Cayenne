@@ -1537,6 +1537,10 @@ export class Game {
     const st = this.state;
     const amb = st === 'play' || st === 'cards' || st === 'pause' || st === 'talk' || st === 'event';
     this.audio.ambience(amb ? this.world.biome.id : null, st !== 'play');
+    // La musique d'ambiance suit la pression du combat (couches combat et tension) ; en pause ou
+    // pendant un dialogue elle reste où elle est.
+    if (st === 'play') this.audio.setIntensity(this.dojo ? 0.2 : this.musicIntensity());
+    else if (st === 'cards' || st === 'event' || st === 'over' || st === 'title') this.audio.setIntensity(0);
     if (st === 'play') this.audio.ambientTick(rdt);
     this.vfx.tick(rdt);
     this.zoomPunch *= Math.exp(-7 * rdt);
@@ -2467,6 +2471,24 @@ export class Game {
     }
   }
 
+  /** Intensité de la musique (0 calme → 1 combat chargé) : la pression autour de Cayenne,
+   * ennemis proches (les élites comptent double) et projectiles ennemis à l'écran. */
+  private musicIntensity(): number {
+    const p = this.player;
+    let press = 0;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawnT > 0 || e.boss) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      press += (e.elite ? 2 : 1) * Math.max(0, Math.min(1, (220 - d) / 140));
+    }
+    let shots = 0;
+    for (const b of this.bullets) if (!b.friendly) shots++;
+    let v = 1 - Math.exp(-(press / 8 + shots / 40));
+    if (p.hp < p.maxHp * 0.35) v += 0.15;
+    if (this.director.phase === 'spawn') v = Math.max(v, 0.12);
+    return Math.min(1, v);
+  }
+
   /** Zone dorée de la barre de rechargement (la Nigelle l'élargit de moitié par niveau). */
   perfectZone(): [number, number] {
     const mid = (PERFECT[0] + PERFECT[1]) / 2;
@@ -2824,6 +2846,7 @@ export class Game {
     const phase = e.boss && e.hp > 0 ? (e.hp < e.maxHp / 3 ? 3 : e.hp < (e.maxHp * 2) / 3 ? 2 : 1) : 0;
     if (phase > this.bossPhase) {
       this.bossPhase = phase;
+      this.audio.setBossPhase(phase as 2 | 3);
       this.bossFury = true;
       for (const b of this.bullets) if (!b.friendly) b.life = 0;
       this.shocks = [];
@@ -3060,6 +3083,7 @@ export class Game {
       this.bossFury = false;
       this.bossPhase = 1;
       this.audio.music('gardien');
+      this.audio.setBossPhase(1);
       if (id === 'daitengu') {
         e.state = 'intro';
         e.t = 1.1;
