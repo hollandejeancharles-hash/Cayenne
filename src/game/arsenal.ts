@@ -2,6 +2,8 @@
 // akimbo ; les autres armes se trouvent en chemin, sur des cartes « Arme » (une lame remplace la
 // lame, une arme de tir remplace l'arme de tir). Chaque arme garde les épices déjà réunies.
 
+import { T } from '../core/i18n';
+
 /** Image de l'arme dans la planche de Cayenne. */
 export type MeleeArt = 'sword' | 'naginata' | 'kanabo';
 export type RangedArt = 'gun' | 'tromblon' | 'kunai';
@@ -63,22 +65,22 @@ export interface RangedDef {
 
 export const MELEE: Record<MeleeDef['id'], MeleeDef> = {
   katana: {
-    id: 'katana', name: 'Lame de Cayenne', kanji: '刀', art: 'sword', blade: 12,
-    blurb: 'Trois coups rapides, le dernier balaie large. Estocade en ruée.',
+    id: 'katana', name: T('Lame de Cayenne', "Cayenne's Blade"), kanji: '刀', art: 'sword', blade: 12,
+    blurb: T('Trois coups rapides, le dernier balaie large. Estocade en ruée.', 'Three swift cuts, the last one sweeping wide. Lunges mid-dash.'),
     range: [30, 37], half: [1.05, 1.5], rate: [0.27, 0.44], slow: [0.14, 0.2], dur: [0.24, 0.36],
     dmg: [1, 1.7], kb: [130, 210], stun: [0.12, 0.22], lunge: 75, thrust: [50, 1.6],
     color: ['#ff3b5c', '#ffb347'], finisher: 'sweep',
   },
   naginata: {
     id: 'naginata', name: 'Naginata', kanji: '薙', art: 'naginata', blade: 19,
-    blurb: 'Très longue allonge ; le troisième coup tourne tout autour de Cayenne.',
+    blurb: T('Très longue allonge ; le troisième coup tourne tout autour de Cayenne.', 'Huge reach; the third strike spins all the way around Cayenne.'),
     range: [44, 46], half: [0.55, Math.PI], rate: [0.34, 0.56], slow: [0.16, 0.26], dur: [0.26, 0.44],
     dmg: [1.05, 1.5], kb: [170, 240], stun: [0.1, 0.2], lunge: 40, thrust: [66, 1.5],
     color: ['#7ad8ff', '#c8f0ff'], finisher: 'spin',
   },
   kanabo: {
     id: 'kanabo', name: 'Kanabō', kanji: '鬼', art: 'kanabo', blade: 13,
-    blurb: 'Lent et terrible : chaque coup assomme, le troisième fend le sol tout autour du point d’impact.',
+    blurb: T('Lent et terrible : chaque coup assomme, le troisième fend le sol tout autour du point d’impact.', 'Slow and fearsome: every blow stuns, and the third splits the earth all around the point of impact.'),
     range: [32, 36], half: [1.2, 1.3], rate: [0.44, 0.7], slow: [0.22, 0.32], dur: [0.32, 0.46],
     dmg: [1.75, 2.9], kb: [240, 320], stun: [0.26, 0.42], lunge: 60, thrust: [46, 2.2],
     color: ['#ffd23f', '#ff9a4a'], finisher: 'slam',
@@ -87,17 +89,17 @@ export const MELEE: Record<MeleeDef['id'], MeleeDef> = {
 
 export const RANGED: Record<RangedDef['id'], RangedDef> = {
   akimbo: {
-    id: 'akimbo', name: 'Akimbo', kanji: '銃', art: 'gun', blurb: 'Deux pistolets à braises : tir rapide, chargeur de douze balles.',
+    id: 'akimbo', name: 'Akimbo', kanji: '銃', art: 'gun', blurb: T('Deux pistolets à braises : tir rapide, chargeur de douze balles.', 'Twin ember pistols: rapid fire, twelve-round magazine.'),
     ammo: 12, rate: 0.085, reload: 0.13, delay: 0.5, pellets: 1, spread: 0.09, speed: 340, life: 0.55,
     dmg: 0.3, pierce: 1, kb: 26, move: 0.72, recoil: 16, kind: 'shot', charge: 0.1,
   },
   tromblon: {
-    id: 'tromblon', name: 'Tromblons', kanji: '砲', art: 'tromblon', blurb: 'Une gerbe de six plombs à bout portant, qui repousse tout ; quatre coups par chargeur.',
+    id: 'tromblon', name: T('Tromblons', 'Blunderbusses'), kanji: '砲', art: 'tromblon', blurb: T('Une gerbe de six plombs à bout portant, qui repousse tout ; quatre coups par chargeur.', 'A point-blank spray of six pellets that blasts everything back; four shots per load.'),
     ammo: 4, rate: 0.36, reload: 0.45, delay: 0.55, pellets: 6, spread: 0.55, speed: 300, life: 0.3,
     dmg: 0.32, pierce: 0, kb: 95, move: 0.6, recoil: 70, kind: 'pellet', charge: 0.05,
   },
   kunai: {
-    id: 'kunai', name: 'Kunaï', kanji: '苦', art: 'kunai', blurb: 'Lames de jet qui filent loin et traversent trois ennemis ; six en main.',
+    id: 'kunai', name: T('Kunaï', 'Kunai'), kanji: '苦', art: 'kunai', blurb: T('Lames de jet qui filent loin et traversent trois ennemis ; six en main.', 'Throwing blades that fly far and pierce three enemies; six in hand.'),
     ammo: 6, rate: 0.16, reload: 0.28, delay: 0.35, pellets: 1, spread: 0.03, speed: 430, life: 0.7,
     dmg: 0.75, pierce: 2, kb: 50, move: 0.8, recoil: 6, kind: 'kunai', charge: 0.2,
   },

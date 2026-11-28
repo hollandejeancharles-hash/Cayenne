@@ -171,7 +171,8 @@ def room(x, rt=0.28, mix=0.18, damp=3500):
 
 
 def crit(v):
-    """Coup critique : un claquement sec, la lame qui mord (un souffle qui retombe aussitôt), un
+    """(Non utilisé : le critique reprend pour l'instant le « Hit6 » du pack Ninja Adventure.)
+    Coup critique : un claquement sec, la lame qui mord (un souffle qui retombe aussitôt), un
     impact plein dans les médiums, saturé, et un grave qui pèse. Aucune note qui sonne : il doit
     frapper plus fort qu'un coup normal sans siffler, même répété dix fois de suite."""
     d = 0.4
@@ -755,7 +756,7 @@ EVENTS = {
 
 
 COMBAT = {
-    "slash": (slash, 3), "slash3": (slash_heavy, 2), "thrust": (thrust, 2), "hit": (hit, 4), "crit": (crit, 2), "kill": (kill, 3), "parry": (parry, 2),
+    "slash": (slash, 3), "slash3": (slash_heavy, 2), "thrust": (thrust, 2), "hit": (hit, 4), "kill": (kill, 3), "parry": (parry, 2),
     "dash": (dash, 2), "hurt": (hurt, 2), "gun": (gun, 3), "blast": (blast, 2), "throw": (throw, 2), "boom": (boom, 2), "shoot": (shoot, 3), "cut": (cut, 3), "break": (crack, 2),
 }
 SINGLE = {"reload": reload, "empty": empty, "dodge": dodge, "ult": ult, "shock": shock, "zap": zap, "spawn": spawn, "gong": gong, "taiko": taiko_call, "clear": clear}

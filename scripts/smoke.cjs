@@ -51,7 +51,8 @@ function serve() {
   }
   const srv = await serve();
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  // Le test lit les textes français : navigateur réglé en français (sinon le jeu passe en anglais).
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, locale: 'fr-FR' });
   const problems = [];
   page.on('pageerror', (e) => problems.push(`erreur : ${e.message}`));
   page.on('console', (m) => {

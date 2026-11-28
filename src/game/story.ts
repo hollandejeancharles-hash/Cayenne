@@ -2,6 +2,7 @@
 // gardiens, mémoire de chaque terre, et l'interlude qui explique pourquoi le monde recommence.
 // Les tableaux sont joués par le moteur du jeu lui-même (mêmes biomes, mêmes créatures).
 
+import { T } from '../core/i18n';
 import { TAU } from '../core/rng';
 import type { Enemy } from './enemies';
 import type { Game } from './game';
@@ -74,14 +75,14 @@ export interface Scene {
 
 /** Ce que chaque terre a perdu. */
 export const LORE: Record<string, string> = {
-  forest: 'Ici dormait le poivre vert. Les lucioles s’en souviennent encore.',
-  swamp: 'Les kappa gardaient le wasabi. La Fadeur a noyé leur mémoire.',
-  ruins: 'Un temple au safran, tombé avec ses moines. Les feuilles y brûlent sans feu.',
-  sakura: 'Le jardin du gingembre rose. Tout y est beau, plus rien n’y a de goût.',
-  ash: 'Le berceau des piments. C’est ici que Cayenne est né.',
-  caves: 'Le sel dort sous la pierre. Il ne se réveille plus.',
-  snow: 'Là-haut, la menthe gelait la langue des voyageurs.',
-  void: 'Le ventre de la Fadeur. Ce qu’elle a mangé y tourne encore.',
+  forest: T('Ici dormait le poivre vert. Les lucioles s’en souviennent encore.', 'Here slept the green peppercorn. The fireflies still remember.'),
+  swamp: T('Les kappa gardaient le wasabi. La Fadeur a noyé leur mémoire.', 'The kappa kept the wasabi. The Blandness drowned their memory.'),
+  ruins: T('Un temple au safran, tombé avec ses moines. Les feuilles y brûlent sans feu.', 'A temple to saffron, fallen with its monks. Here, leaves burn without fire.'),
+  sakura: T('Le jardin du gingembre rose. Tout y est beau, plus rien n’y a de goût.', 'The garden of pink ginger. Everything is lovely, and nothing tastes of anything.'),
+  ash: T('Le berceau des piments. C’est ici que Cayenne est né.', 'The cradle of peppers. This is where Cayenne was born.'),
+  caves: T('Le sel dort sous la pierre. Il ne se réveille plus.', 'Salt sleeps beneath the stone. It wakes no more.'),
+  snow: T('Là-haut, la menthe gelait la langue des voyageurs.', 'Up there, mint once froze the tongues of travelers.'),
+  void: T('Le ventre de la Fadeur. Ce qu’elle a mangé y tourne encore.', 'The belly of the Blandness. All it has eaten still churns here.'),
 };
 
 const C = (text: string, mood: Mood = 'calm'): Line => ({ who: 'cayenne', text, mood });
@@ -97,109 +98,109 @@ export const TALKS: Record<string, { meet: Line[][]; freed: Line[][] }> = {
   king: guardian(
     'king',
     [
-      ['Plus… de goût… Donne…', C('Tu gardais le poivre vert. Tu t’en souviens ?'), 'Faim… Tout est… gris…', C('Alors ouvre grand. Je te rends ce qu’on t’a pris.', 'fierce')],
-      ['Encore… toi… Le petit… piment…', C('Encore moi. Tu vas finir par aimer ça.', 'smile')],
-      ['Faim…', C('Je sais. On recommence.', 'yawn')],
+      [T('Plus… de goût… Donne…', 'No… more… taste… Give…'), C(T('Tu gardais le poivre vert. Tu t’en souviens ?', 'You kept the green peppercorn. Remember?')), T('Faim… Tout est… gris…', 'Hungry… All is… gray…'), C(T('Alors ouvre grand. Je te rends ce qu’on t’a pris.', 'Then open wide. I’m giving back what they took.'), 'fierce')],
+      [T('Encore… toi… Le petit… piment…', 'You… again… The little… pepper…'), C(T('Encore moi. Tu vas finir par aimer ça.', 'Me again. You’ll learn to love it.'), 'smile')],
+      [T('Faim…', 'Hungry…'), C(T('Je sais. On recommence.', 'I know. Here we go again.'), 'yawn')],
     ],
     [
-      ['Oh… Ça pique. Ça… réveille. J’avais faim depuis si longtemps.', C('Garde la forêt. Je m’occupe du reste.', 'smile')],
-      ['Merci, petit piment. La prochaine fois, je me souviendrai.', C('C’est ce que tu dis à chaque fois.', 'sad')],
+      [T('Oh… Ça pique. Ça… réveille. J’avais faim depuis si longtemps.', 'Oh… It stings. It… wakes me. I’ve been hungry for so long.'), C(T('Garde la forêt. Je m’occupe du reste.', 'Watch over the forest. I’ll handle the rest.'), 'smile')],
+      [T('Merci, petit piment. La prochaine fois, je me souviendrai.', 'Thank you, little pepper. Next time, I’ll remember.'), C(T('C’est ce que tu dis à chaque fois.', 'You say that every time.'), 'sad')],
     ],
   ),
   frog: guardian(
     'frog',
     [
-      ['Coâ. Tu sens le feu. Je vais t’éteindre.', C('Les kappa te confiaient le wasabi. Maintenant tu gardes de la vase.'), 'La vase ne brûle pas la langue. La vase ne fait pas pleurer.', C('Justement.', 'fierce')],
-      ['Coâ… Encore l’allumette.', C('Encore l’extincteur. Prêt ?', 'smile')],
-      ['Le marais t’avalera.', C('Il a déjà essayé.', 'fierce')],
+      [T('Coâ. Tu sens le feu. Je vais t’éteindre.', 'Croak. You reek of fire. I’ll put you out.'), C(T('Les kappa te confiaient le wasabi. Maintenant tu gardes de la vase.', 'The kappa trusted you with their wasabi. Now you guard mud.')), T('La vase ne brûle pas la langue. La vase ne fait pas pleurer.', 'Mud doesn’t burn the tongue. Mud doesn’t make you cry.'), C(T('Justement.', 'That’s the point.'), 'fierce')],
+      [T('Coâ… Encore l’allumette.', 'Croak… The matchstick again.'), C(T('Encore l’extincteur. Prêt ?', 'The wet blanket again. Ready?'), 'smile')],
+      [T('Le marais t’avalera.', 'The marsh will swallow you.'), C(T('Il a déjà essayé.', 'It already tried.'), 'fierce')],
     ],
     [
-      ['…Ça monte au nez. Coâ ! Le marais retrouve son odeur.', C('Respire. C’est le wasabi.', 'laugh')],
-      ['Coâ. Va. Et reviens moins souvent.', C('Promis. Ou pas.', 'pout')],
+      [T('…Ça monte au nez. Coâ ! Le marais retrouve son odeur.', '…It’s going up my nose. Croak! The marsh smells like itself again.'), C(T('Respire. C’est le wasabi.', 'Breathe. That’s the wasabi.'), 'laugh')],
+      [T('Coâ. Va. Et reviens moins souvent.', 'Croak. Go. And come back less often.'), C(T('Promis. Ou pas.', 'Promise. Or not.'), 'pout')],
     ],
   ),
   shogun: guardian(
     'shogun',
     [
-      ['Mon serment n’a plus de saveur. Ma lame, si.', C('Tu avais juré de protéger le safran. Pas de le laisser pourrir.'), 'Un serment fade reste un serment. En garde, enfant.', C('Une lame et deux canons. Désolé pour l’étiquette.', 'smile')],
-      ['Tu reviens. Ta garde a-t-elle progressé ?', C('Juge par toi-même.', 'fierce')],
-      ['Le même duel. Encore.', C('Jusqu’à ce que tu t’en souviennes.', 'sad')],
+      [T('Mon serment n’a plus de saveur. Ma lame, si.', 'My oath has lost its savor. My blade has not.'), C(T('Tu avais juré de protéger le safran. Pas de le laisser pourrir.', 'You swore to protect the saffron. Not to let it rot.')), T('Un serment fade reste un serment. En garde, enfant.', 'A bland oath is still an oath. Draw, child.'), C(T('Une lame et deux canons. Désolé pour l’étiquette.', 'One blade, two barrels. Sorry about the etiquette.'), 'smile')],
+      [T('Tu reviens. Ta garde a-t-elle progressé ?', 'You return. Has your guard improved?'), C(T('Juge par toi-même.', 'Judge for yourself.'), 'fierce')],
+      [T('Le même duel. Encore.', 'The same duel. Again.'), C(T('Jusqu’à ce que tu t’en souviennes.', 'Until you remember.'), 'sad')],
     ],
     [
-      ['Tu frappes comme on assaisonne : juste assez. Je me souviens du safran.', C('Garde tes ruines, Shogun. Elles sentent déjà meilleur.', 'smile')],
-      ['Mon serment a de nouveau un goût. Merci.', C('Tiens-le, cette fois.')],
+      [T('Tu frappes comme on assaisonne : juste assez. Je me souviens du safran.', 'You strike the way one seasons: just enough. I remember the saffron.'), C(T('Garde tes ruines, Shogun. Elles sentent déjà meilleur.', 'Guard your ruins, Shogun. They smell better already.'), 'smile')],
+      [T('Mon serment a de nouveau un goût. Merci.', 'My oath has its flavor again. Thank you.'), C(T('Tiens-le, cette fois.', 'Keep it this time.'))],
     ],
   ),
   tanuki: guardian(
     'tanuki',
     [
-      ['Encore un voleur de provisions ! Mon jardin ! Mon gingembre !', C('Ton jardin ? Regarde-le. Plus rien n’y a de goût.', 'surprised'), 'Menteur ! Je… je ne sens plus rien. C’est toi qui…', C('Ce n’est pas moi. Je vais te le prouver à ma façon.', 'shout')],
-      ['Le voleur vert ! Cette fois je t’aplatis !', C('Tu dis ça le ventre vide.', 'laugh')],
-      ['Rends-moi mon gingembre !', C('J’y travaille.', 'pout')],
+      [T('Encore un voleur de provisions ! Mon jardin ! Mon gingembre !', 'Another pantry thief! My garden! My ginger!'), C(T('Ton jardin ? Regarde-le. Plus rien n’y a de goût.', 'Your garden? Look at it. Nothing here tastes of anything.'), 'surprised'), T('Menteur ! Je… je ne sens plus rien. C’est toi qui…', 'Liar! I… I can’t smell a thing. You’re the one who…'), C(T('Ce n’est pas moi. Je vais te le prouver à ma façon.', 'It wasn’t me. I’ll prove it, my way.'), 'shout')],
+      [T('Le voleur vert ! Cette fois je t’aplatis !', 'The green thief! This time I’ll flatten you!'), C(T('Tu dis ça le ventre vide.', 'That’s your empty belly talking.'), 'laugh')],
+      [T('Rends-moi mon gingembre !', 'Give me back my ginger!'), C(T('J’y travaille.', 'Working on it.'), 'pout')],
     ],
     [
-      ['Hé… Ce n’était pas toi, le voleur. C’était elle. La brume.', C('Mange quelque chose de relevé. Ça ira mieux.', 'smile')],
-      ['Reviens quand les cerisiers auront retrouvé leur parfum. Je régale.', C('J’apporterai le piment.', 'laugh')],
+      [T('Hé… Ce n’était pas toi, le voleur. C’était elle. La brume.', 'Hey… You weren’t the thief after all. It was the mist.'), C(T('Mange quelque chose de relevé. Ça ira mieux.', 'Eat something spicy. You’ll feel better.'), 'smile')],
+      [T('Reviens quand les cerisiers auront retrouvé leur parfum. Je régale.', 'Come back when the cherry trees smell sweet again. Dinner’s on me.'), C(T('J’apporterai le piment.', 'I’ll bring the heat.'), 'laugh')],
     ],
   ),
   brasier: guardian(
     'brasier',
     [
-      ['Je suis le dernier feu. Tu n’es qu’une étincelle.', C('Je suis né ici. Dans ta cendre.', 'sad'), 'Alors tu sais que tout finit en gris. Même les braises.', C('Pas celle-là.', 'fierce')],
-      ['L’étincelle revient au foyer.', C('Pour le rallumer.')],
-      ['Brûle, ou éteins-toi.', C('Je choisis de brûler.', 'shout')],
+      [T('Je suis le dernier feu. Tu n’es qu’une étincelle.', 'I am the last fire. You are but a spark.'), C(T('Je suis né ici. Dans ta cendre.', 'I was born here. In your ashes.'), 'sad'), T('Alors tu sais que tout finit en gris. Même les braises.', 'Then you know all things end in gray. Even embers.'), C(T('Pas celle-là.', 'Not this one.'), 'fierce')],
+      [T('L’étincelle revient au foyer.', 'The spark returns to the hearth.'), C(T('Pour le rallumer.', 'To rekindle it.'))],
+      [T('Brûle, ou éteins-toi.', 'Burn, or go out.'), C(T('Je choisis de brûler.', 'I choose to burn.'), 'shout')],
     ],
     [
-      ['…Tu brûles plus fort que moi. Emporte ma chaleur. Tu en auras besoin là-haut.', C('Merci. Je la rapporterai.')],
-      ['Va, fils de ma cendre.', C('À bientôt, vieux feu.', 'smile')],
+      [T('…Tu brûles plus fort que moi. Emporte ma chaleur. Tu en auras besoin là-haut.', '…You burn brighter than I. Take my warmth. You will need it up there.'), C(T('Merci. Je la rapporterai.', 'Thank you. I’ll bring it back.'))],
+      [T('Va, fils de ma cendre.', 'Go, son of my ashes.'), C(T('À bientôt, vieux feu.', 'See you soon, old flame.'), 'smile')],
     ],
   ),
   cyclop: guardian(
     'cyclop',
     [
-      ['Je ne vois plus que du gris. Même toi, tu es gris.', C('Vert et rouge. Regarde mieux.', 'surprised'), 'Mon œil est plein de sel. Il ne se réveille plus.', C('Alors je vais le faire pleurer un bon coup.', 'fierce')],
-      ['Une tache de couleur… Ça fait mal à l’œil.', C('C’est bon signe.', 'smile')],
-      ['Gris. Gris. Gris.', C('Rouge.', 'shout')],
+      [T('Je ne vois plus que du gris. Même toi, tu es gris.', 'All I see is gray. Even you are gray.'), C(T('Vert et rouge. Regarde mieux.', 'Green and red. Look closer.'), 'surprised'), T('Mon œil est plein de sel. Il ne se réveille plus.', 'My eye is full of salt. It wakes no more.'), C(T('Alors je vais le faire pleurer un bon coup.', 'Then I’ll give it a good cry.'), 'fierce')],
+      [T('Une tache de couleur… Ça fait mal à l’œil.', 'A splash of color… It hurts my eye.'), C(T('C’est bon signe.', 'That’s a good sign.'), 'smile')],
+      [T('Gris. Gris. Gris.', 'Gray. Gray. Gray.'), C(T('Rouge.', 'Red.'), 'shout')],
     ],
     [
-      ['Des couleurs… Je les avais oubliées. Tu es… très vert.', C('On me le dit souvent.', 'shy')],
-      ['Je garderai l’œil ouvert.', C('Un seul suffira.')],
+      [T('Des couleurs… Je les avais oubliées. Tu es… très vert.', 'Colors… I had forgotten them. You are… very green.'), C(T('On me le dit souvent.', 'I get that a lot.'), 'shy')],
+      [T('Je garderai l’œil ouvert.', 'I will keep an eye out.'), C(T('Un seul suffira.', 'One will do.'))],
     ],
   ),
   esprit: guardian(
     'esprit',
     [
-      ['Le froid, lui, ne ment jamais. Le froid ne perd rien.', C('Tu gardais la menthe. Elle gelait la langue des voyageurs, et ils riaient.'), 'Rire fait fondre. Fondre fait peur.', C('Alors n’aie pas peur. Ça va chauffer.', 'fierce')],
-      ['Tu reviens fondre ma neige.', C('Juste ce qu’il faut.', 'smile')],
-      ['Le froid se souvient de toi.', C('Moi aussi.')],
+      [T('Le froid, lui, ne ment jamais. Le froid ne perd rien.', 'The cold never lies. The cold loses nothing.'), C(T('Tu gardais la menthe. Elle gelait la langue des voyageurs, et ils riaient.', 'You kept the mint. It froze travelers’ tongues, and they laughed.')), T('Rire fait fondre. Fondre fait peur.', 'Laughter melts. Melting frightens me.'), C(T('Alors n’aie pas peur. Ça va chauffer.', 'Then don’t be afraid. Things are about to heat up.'), 'fierce')],
+      [T('Tu reviens fondre ma neige.', 'You come back to melt my snow.'), C(T('Juste ce qu’il faut.', 'Just enough.'), 'smile')],
+      [T('Le froid se souvient de toi.', 'The cold remembers you.'), C(T('Moi aussi.', 'So do I.'))],
     ],
     [
-      ['Tu as fait fondre ma peur. La menthe… je la sens.', C('Elle pique moins que moi.', 'laugh')],
-      ['Continue, braise. Le sommet n’est plus loin.', C('J’y vais.', 'fierce')],
+      [T('Tu as fait fondre ma peur. La menthe… je la sens.', 'You melted my fear. The mint… I can smell it.'), C(T('Elle pique moins que moi.', 'It bites less than I do.'), 'laugh')],
+      [T('Continue, braise. Le sommet n’est plus loin.', 'Go on, ember. The summit is near.'), C(T('J’y vais.', 'On my way.'), 'fierce')],
     ],
   ),
   daitengu: guardian(
     'daitengu',
     [
-      ['Je suis sa voix. La Fadeur n’a pas de fond, enfant.', C('Tout ce qu’elle a mangé tourne encore ici. Je le sens.', 'fierce'), 'Et après ? Tu rendras une épice, elle en reprendra mille.', C('Alors j’en rendrai mille et une.')],
-      ['Encore toi. Elle t’a recraché avec le reste.', C('Je suis indigeste.', 'laugh')],
-      ['Tu ne te lasses donc jamais ?', C('Demande à ma lame.', 'fierce')],
+      [T('Je suis sa voix. La Fadeur n’a pas de fond, enfant.', 'I am its voice. The Blandness is bottomless, child.'), C(T('Tout ce qu’elle a mangé tourne encore ici. Je le sens.', 'Everything it ate still churns here. I can feel it.'), 'fierce'), T('Et après ? Tu rendras une épice, elle en reprendra mille.', 'And then? Return one spice, and it will take a thousand.'), C(T('Alors j’en rendrai mille et une.', 'Then I’ll return a thousand and one.'))],
+      [T('Encore toi. Elle t’a recraché avec le reste.', 'You again. It spat you out with the rest.'), C(T('Je suis indigeste.', 'I’m too spicy to keep down.'), 'laugh')],
+      [T('Tu ne te lasses donc jamais ?', 'Do you never tire?'), C(T('Demande à ma lame.', 'Ask my blade.'), 'fierce')],
     ],
     [
-      ['…Alors recommence. Tant qu’il reste une braise.', C('C’est tout ce que je sais faire.', 'sad')],
-      ['Elle revient déjà. Tu l’entends ?', C('Qu’elle vienne.', 'shout')],
+      [T('…Alors recommence. Tant qu’il reste une braise.', '…Then begin again. As long as one ember remains.'), C(T('C’est tout ce que je sais faire.', 'It’s all I know how to do.'), 'sad')],
+      [T('Elle revient déjà. Tu l’entends ?', 'It is already returning. Do you hear it?'), C(T('Qu’elle vienne.', 'Let it come.'), 'shout')],
     ],
   ),
   ancient: guardian(
     'ancient',
     [
-      ['Mes racines boivent le gris. La forêt a oublié son poivre.', C('Elle s’en souvenait. Je l’ai vue se réveiller.', 'surprised'), 'Un écho. Tout ici n’est qu’un écho.', C('Alors je crierai plus fort.', 'shout')],
-      ['Petit feu. Encore.', C('Encore.')],
-      ['Les racines n’oublient pas, elles.', C('Tant mieux. Salue le Roi Gelée pour moi.', 'smile')],
+      [T('Mes racines boivent le gris. La forêt a oublié son poivre.', 'My roots drink the gray. The forest has forgotten its pepper.'), C(T('Elle s’en souvenait. Je l’ai vue se réveiller.', 'It remembered. I saw it wake.'), 'surprised'), T('Un écho. Tout ici n’est qu’un écho.', 'An echo. All here is but an echo.'), C(T('Alors je crierai plus fort.', 'Then I’ll shout louder.'), 'shout')],
+      [T('Petit feu. Encore.', 'Little fire. Again.'), C(T('Encore.', 'Again.'))],
+      [T('Les racines n’oublient pas, elles.', 'Roots, at least, do not forget.'), C(T('Tant mieux. Salue le Roi Gelée pour moi.', 'Good. Give the Jelly King my regards.'), 'smile')],
     ],
     [
-      ['La sève revient… Elle brûle un peu.', C('C’est normal. C’est moi.', 'laugh')],
-      ['Va. La forêt tiendra un tour de plus.', C('C’est tout ce que je demande.')],
+      [T('La sève revient… Elle brûle un peu.', 'The sap returns… It burns a little.'), C(T('C’est normal. C’est moi.', 'That’s normal. That’s me.'), 'laugh')],
+      [T('Va. La forêt tiendra un tour de plus.', 'Go. The forest will hold for one more turn.'), C(T('C’est tout ce que je demande.', 'That’s all I ask.'))],
     ],
   ),
 };
@@ -213,10 +214,10 @@ export function pickTalk(id: string, kind: 'meet' | 'freed', times: number): Lin
 
 /** Derniers mots de Cayenne quand ses braises s'éteignent. */
 export const LAST_WORDS: [string, Mood][] = [
-  ['Pas… encore fini.', 'hurt'],
-  ['La graine… repoussera.', 'sad'],
-  ['Trop fade… pour moi.', 'pout'],
-  ['Encore un tour. Juste un.', 'cry'],
+  [T('Pas… encore fini.', 'Not… done yet.'), 'hurt'],
+  [T('La graine… repoussera.', 'The seed… will grow back.'), 'sad'],
+  [T('Trop fade… pour moi.', 'Too bland… for my taste.'), 'pout'],
+  [T('Encore un tour. Juste un.', 'One more run. Just one.'), 'cry'],
 ];
 
 // ── Outils de mise en scène ──
@@ -352,7 +353,7 @@ export function opening(): Scene[] {
       act: 4,
       music: 'prologue',
       kicker: 'Prologue',
-      text: ['Jadis, le Jardin des Mille Épices parfumait le monde.', 'Chaque épice y gardait une saveur… et un pouvoir.'],
+      text: [T('Jadis, le Jardin des Mille Épices parfumait le monde.', 'Long ago, the Garden of a Thousand Spices perfumed the world.'), T('Chaque épice y gardait une saveur… et un pouvoir.', 'Each spice there held a flavor… and a power.')],
       dur: 7.5,
       zoom: [1.18, 1.0],
       setup: (g, c) => {
@@ -384,7 +385,7 @@ export function opening(): Scene[] {
       // 2. Les gardiens : la mosaïque se dissipe sur une clairière vide, ils y prennent place un à un.
       act: 1,
       enter: 'mosaic',
-      text: ['Neuf gardiens veillaient sur elles : un pour chaque terre.'],
+      text: [T('Neuf gardiens veillaient sur elles : un pour chaque terre.', 'Nine guardians watched over them, one for each land.')],
       dur: 6.6,
       zoom: [1.34, 1.0],
       setup: (g, c) => {
@@ -408,7 +409,7 @@ export function opening(): Scene[] {
       act: 8,
       enter: 'flash',
       music: 'prologue',
-      text: ['Puis vint la Fadeur : une brume sans goût, affamée de tout ce qui en a.', 'Elle fit des esprits des yōkai, et des gardiens ses chiens.'],
+      text: [T('Puis vint la Fadeur : une brume sans goût, affamée de tout ce qui en a.', 'Then came the Blandness: a flavorless mist, hungry for all that has flavor.'), T('Elle fit des esprits des yōkai, et des gardiens ses chiens.', 'It made yōkai of the spirits, and of the guardians, its hounds.')],
       dur: 8.8,
       zoom: [1.0, 1.16],
       gray: [0, 0.92],
@@ -438,7 +439,7 @@ export function opening(): Scene[] {
       // 4. La graine : l'iris se referme sur elle, elle couve, éclot ; Cayenne se relève.
       act: 5,
       enter: 'iris',
-      text: ['Du Jardin, il ne resta qu’une graine. Un piment.', 'Il en naquit un garçon aux yeux de braise.'],
+      text: [T('Du Jardin, il ne resta qu’une graine. Un piment.', 'Of the Garden, only a seed remained. A pepper.'), T('Il en naquit un garçon aux yeux de braise.', 'From it sprang a boy with eyes of ember.')],
       dur: 8.4,
       zoom: [1.08, 1.7],
       gray: [0.92, 0.92],
@@ -498,7 +499,7 @@ export function opening(): Scene[] {
       act: 5,
       enter: 'cut',
       speaker: 'Cayenne',
-      says: ['… Ça sent le gris, par ici.', 'Une lame. Deux pistolets. Et faim de tout.', 'Bon. Au travail.'],
+      says: [T('… Ça sent le gris, par ici.', '…Smells gray around here.'), T('Une lame. Deux pistolets. Et faim de tout.', 'A blade. Two pistols. And a hunger for everything.'), T('Bon. Au travail.', 'Right. To work.')],
       dur: 10,
       zoom: [1.9, 2.06],
       setup: (g, c) => {
@@ -554,7 +555,7 @@ export function opening(): Scene[] {
         g.ring(0, -8, 6, 90, '#ff3b5c', 0.6);
         g.burst(0, -10, '#ffc857', 22, 130);
         // Le héros se présente : son illustration entre dans une bande en biais, son nom en face.
-        g.ui.cutin('titre', 'Cayenne', '辛', 'Le dernier piment', 2.8);
+        g.ui.cutin('titre', 'Cayenne', '辛', T('Le dernier piment', 'The Last Pepper'), 2.8);
       },
     },
     {
@@ -563,7 +564,7 @@ export function opening(): Scene[] {
       act: 1,
       enter: 'mosaic',
       music: 'prologue',
-      text: ['Sa lame et ses akimbo reprennent ce que la Fadeur a volé.', 'Une vague vaincue, une épice rendue.'],
+      text: [T('Sa lame et ses akimbo reprennent ce que la Fadeur a volé.', 'His blade and akimbo pistols take back what the Blandness stole.'), T('Une vague vaincue, une épice rendue.', 'One wave beaten, one spice restored.')],
       dur: 8.6,
       zoom: [1.12, 1.24],
       setup: (g, c) => {
@@ -605,10 +606,10 @@ export function opening(): Scene[] {
         if (g.enemies.filter((q) => !q.dead).length < before) {
           if (far && !(c.line & 1)) {
             c.line |= 1;
-            g.freeze(0.95, '銃', 'Deux pistolets');
+            g.freeze(0.95, '銃', T('Deux pistolets', 'Two pistols'));
           } else if (!far && !(c.line & 2)) {
             c.line |= 2;
-            g.freeze(0.95, '刃', 'Une lame');
+            g.freeze(0.95, '刃', T('Une lame', 'A blade'));
           }
         }
       },
@@ -628,8 +629,8 @@ export function echo(): Scene[] {
       act: 8,
       music: 'echo',
       calm: true,
-      kicker: 'L’Écho',
-      text: ['Le Grand Tengu tombe. La Fadeur recule…', '…puis elle recrache le monde. Plus pâle. Plus affamé.'],
+      kicker: T('L’Écho', 'The Echo'),
+      text: [T('Le Grand Tengu tombe. La Fadeur recule…', 'The Great Tengu falls. The Blandness recoils…'), T('…puis elle recrache le monde. Plus pâle. Plus affamé.', '…then spits the world back out. Paler. Hungrier.')],
       dur: 8,
       zoom: [1.2, 1.0],
       gray: [0, 0.8],
@@ -645,7 +646,7 @@ export function echo(): Scene[] {
     {
       act: 9,
       enter: 'mosaic',
-      talk: [C('Ce n’est pas une fin. C’est un écho.', 'sad'), C('Tant qu’il reste une braise, je recommence.', 'fierce')],
+      talk: [C(T('Ce n’est pas une fin. C’est un écho.', 'This isn’t an ending. It’s an echo.'), 'sad'), C(T('Tant qu’il reste une braise, je recommence.', 'As long as one ember remains, I begin again.'), 'fierce')],
       dur: 8,
       zoom: [1.3, 1.2],
       gray: [0.8, 0.2],

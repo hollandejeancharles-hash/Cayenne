@@ -1,6 +1,7 @@
 // Interface : HUD laqué, bannières de vague, cartes d'épices, écrans titre / pause / fin.
 
 import type { AudioSys } from '../core/audio';
+import { LANG, reloadIn, T } from '../core/i18n';
 import { PAD, type Input, type NavDir } from '../core/input';
 import { DEFAULTS, saveSettings, type Settings } from '../core/settings';
 import { MUTATIONS, roman } from '../game/director';
@@ -49,7 +50,7 @@ export interface TalkOpts {
 const TYPE_CPS = 42;
 
 const TEMPLATE = `
-<canvas id="game" tabindex="0" aria-label="Cayenne — zone de jeu"></canvas>
+<canvas id="game" tabindex="0" aria-label="${T('Cayenne — zone de jeu', 'Cayenne — game area')}"></canvas>
 <div id="ui">
   <div id="hud" hidden>
     <div class="hud-row">
@@ -59,23 +60,23 @@ const TEMPLATE = `
           <div class="who">Cayenne <span class="jp">カイエン</span></div>
           <div class="hp" id="hp"><i id="hp-lag"></i><i id="hp-fill"></i><span id="hp-text"></span></div>
           <div class="meters">
-            <div class="pips" id="dash-pips" title="Ruée"></div>
-            <div class="spec" id="spec" title="Arme de tir"><i id="spec-fill"></i><span id="spec-name">Akimbo</span></div>
+            <div class="pips" id="dash-pips" title="${T('Ruée', 'Dash')}"></div>
+            <div class="spec" id="spec" title="${T('Arme de tir', 'Ranged weapon')}"><i id="spec-fill"></i><span id="spec-name">Akimbo</span></div>
           </div>
-          <div class="ult" id="ult" title="Ultime : F · L1"><i id="ult-fill"></i><span class="ult-name">Ultime</span><kbd id="ult-key">F</kbd></div>
-          <div class="adr" id="adr" title="Adrénaline : trois ennemis abattus sans être touché, un niveau de plus"><span>Adrénaline</span><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="ult" id="ult" title="${T('Ultime : F · L1', 'Ultimate: F · L1')}"><i id="ult-fill"></i><span class="ult-name">${T('Ultime', 'Ultimate')}</span><kbd id="ult-key">F</kbd></div>
+          <div class="adr" id="adr" title="${T('Adrénaline : trois ennemis abattus sans être touché, un niveau de plus', 'Adrenaline: every three kills without taking a hit, one more level')}"><span>${T('Adrénaline', 'Adrenaline')}</span><i></i><i></i><i></i><i></i><i></i></div>
         </div>
       </div>
       <div class="wave">
-        <div class="wave-title plate"><span class="jp" id="act-kanji">翠</span><span id="wave-label">Vague 1</span></div>
+        <div class="wave-title plate"><span class="jp" id="act-kanji">翠</span><span id="wave-label">${T('Vague 1', 'Wave 1')}</span></div>
         <div class="wave-sub" id="wave-sub"></div>
         <div class="evo" id="evo"></div>
       </div>
       <div class="side">
-        <div class="kills plate"><b id="kills">0</b> vaincus</div>
+        <div class="kills plate"><b id="kills">0</b> ${T('vaincus', 'slain')}</div>
         <div class="sys">
-          <button id="btn-mute" type="button" class="sq" aria-label="Couper ou rétablir le son" title="Son (M)">♪</button>
-          <button id="btn-pause" type="button" class="sq" aria-label="Pause" title="Pause (Échap)">II</button>
+          <button id="btn-mute" type="button" class="sq" aria-label="${T('Couper ou rétablir le son', 'Mute or unmute sound')}" title="${T('Son (M)', 'Sound (M)')}">♪</button>
+          <button id="btn-pause" type="button" class="sq" aria-label="Pause" title="${T('Pause (Échap)', 'Pause (Esc)')}">II</button>
         </div>
       </div>
     </div>
@@ -90,10 +91,10 @@ const TEMPLATE = `
 
   <div id="touch" hidden>
     <div id="stick-zone"><div id="stick-base" hidden><div id="stick-knob"></div></div></div>
-    <button id="t-special" type="button" class="tbtn" aria-label="Akimbo : tirer">Akimbo</button>
-    <button id="t-dash" type="button" class="tbtn" aria-label="Ruée">Ruée</button>
-    <button id="t-attack" type="button" class="tbtn big" aria-label="Attaque">Frappe</button>
-    <button id="t-ult" type="button" class="tbtn" aria-label="Ultime">Ultime</button>
+    <button id="t-special" type="button" class="tbtn" aria-label="${T('Akimbo : tirer', 'Akimbo: fire')}">Akimbo</button>
+    <button id="t-dash" type="button" class="tbtn" aria-label="${T('Ruée', 'Dash')}">${T('Ruée', 'Dash')}</button>
+    <button id="t-attack" type="button" class="tbtn big" aria-label="${T('Attaque', 'Attack')}">${T('Frappe', 'Attack')}</button>
+    <button id="t-ult" type="button" class="tbtn" aria-label="${T('Ultime', 'Ultimate')}">${T('Ultime', 'Ult')}</button>
   </div>
   <div id="cutin" hidden aria-hidden="true">
     <div class="cut-band"></div>
@@ -106,14 +107,14 @@ const TEMPLATE = `
     <div class="title-block">
       <div class="logo-jp jp">カイエン</div>
       <h1 class="logo">Cayenne<span class="seal jp" aria-hidden="true">辛</span></h1>
-      <p class="tagline">Un monde sans fin. Des vagues qui évoluent.<br>Une épice par victoire.</p>
+      <p class="tagline">${T('Le monde des 1000 épices', 'The World of 1000 Spices')}</p>
     </div>
     <div class="title-foot">
       <div class="row">
-        <button id="btn-start" type="button" class="btn primary">Commencer</button>
-        <button id="btn-story" type="button" class="btn">Histoire</button>
-        <button id="btn-settings" type="button" class="btn">Réglages</button>
-        <button id="btn-controls" type="button" class="btn">Commandes</button>
+        <button id="btn-start" type="button" class="btn primary">${T('Commencer', 'Start')}</button>
+        <button id="btn-story" type="button" class="btn">${T('Histoire', 'Story')}</button>
+        <button id="btn-settings" type="button" class="btn">${T('Réglages', 'Settings')}</button>
+        <button id="btn-controls" type="button" class="btn">${T('Commandes', 'Controls')}</button>
       </div>
       <div class="record" id="record" hidden></div>
       <div class="title-land" id="title-land" aria-hidden="true"></div>
@@ -123,88 +124,88 @@ const TEMPLATE = `
   <section class="screen" id="cards" hidden>
     <div class="cards-head">
       <div class="kicker" id="cards-kicker"></div>
-      <h2>Choisissez une épice</h2>
+      <h2>${T('Choisissez une épice', 'Choose a spice')}</h2>
     </div>
     <div class="cards-row" id="cards-row"></div>
     <div class="cards-foot">
-      <button id="btn-reroll" type="button" class="btn">Relancer <b id="reroll-n"></b></button>
-      <span class="hint" id="cards-hint">Touches <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> · <kbd>R</kbd> pour relancer</span>
+      <button id="btn-reroll" type="button" class="btn">${T('Relancer', 'Reroll')} <b id="reroll-n"></b></button>
+      <span class="hint" id="cards-hint">${T('Touches <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> · <kbd>R</kbd> pour relancer', 'Keys <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> · <kbd>R</kbd> to reroll')}</span>
     </div>
   </section>
 
   <section class="screen" id="pause" hidden>
     <div class="panel with-art">
       <img class="art" data-art="repos" alt="" draggable="false">
-      <h2>Pause</h2>
+      <h2>${T('Pause', 'Paused')}</h2>
       <div class="arsenal" id="pause-arsenal"></div>
       <div class="panel-cols">
-        <div><h3>Vos épices</h3><ul class="list" id="pause-powers"></ul></div>
-        <div><h3>Évolutions ennemies</h3><ul class="list" id="pause-evo"></ul></div>
+        <div><h3>${T('Vos épices', 'Your spices')}</h3><ul class="list" id="pause-powers"></ul></div>
+        <div><h3>${T('Évolutions ennemies', 'Enemy evolutions')}</h3><ul class="list" id="pause-evo"></ul></div>
       </div>
       <div class="row">
-        <button id="btn-resume" type="button" class="btn primary">Reprendre</button>
-        <button id="btn-pause-settings" type="button" class="btn">Réglages</button>
-        <button id="btn-pause-controls" type="button" class="btn">Commandes</button>
-        <button id="btn-quit" type="button" class="btn">Abandonner</button>
+        <button id="btn-resume" type="button" class="btn primary">${T('Reprendre', 'Resume')}</button>
+        <button id="btn-pause-settings" type="button" class="btn">${T('Réglages', 'Settings')}</button>
+        <button id="btn-pause-controls" type="button" class="btn">${T('Commandes', 'Controls')}</button>
+        <button id="btn-quit" type="button" class="btn">${T('Abandonner', 'Give up')}</button>
       </div>
     </div>
   </section>
 
   <section class="screen" id="controls-screen" hidden>
     <div class="panel controls-panel">
-      <h2>Commandes</h2>
+      <h2>${T('Commandes', 'Controls')}</h2>
       <div class="ctl-tabs" role="tablist">
-        <button type="button" class="btn ctl-tab" data-tab="keys" aria-selected="true">Clavier · souris</button>
-        <button type="button" class="btn ctl-tab" data-tab="pad" aria-selected="false">Manette</button>
-        <button type="button" class="btn ctl-tab" data-tab="touch" aria-selected="false">Tactile</button>
+        <button type="button" class="btn ctl-tab" data-tab="keys" aria-selected="true">${T('Clavier · souris', 'Keyboard · mouse')}</button>
+        <button type="button" class="btn ctl-tab" data-tab="pad" aria-selected="false">${T('Manette', 'Controller')}</button>
+        <button type="button" class="btn ctl-tab" data-tab="touch" aria-selected="false">${T('Tactile', 'Touch')}</button>
       </div>
       <dl class="ctl-list" data-panel="keys" id="controls">
-        <div><dt>Se déplacer</dt><dd><kbd>ZQSD</kbd> ou <kbd>WASD</kbd>, flèches</dd></div>
-        <div><dt>Viser</dt><dd>souris</dd></div>
-        <div><dt>Frapper (trois coups)</dt><dd><kbd>Clic gauche</kbd> · <kbd>J</kbd></dd></div>
-        <div><dt>Tirer (maintenir)</dt><dd><kbd>Clic droit</kbd> · <kbd>K</kbd></dd></div>
-        <div><dt>Ruée</dt><dd><kbd>Espace</kbd> · <kbd>Maj</kbd> · <kbd>L</kbd></dd></div>
-        <div><dt>Ultime (jauge pleine)</dt><dd><kbd>F</kbd> · <kbd>I</kbd></dd></div>
-        <div><dt>Cartes</dt><dd><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> · <kbd>R</kbd> relance</dd></div>
-        <div><dt>Pause · son</dt><dd><kbd>Échap</kbd> · <kbd>M</kbd></dd></div>
+        <div><dt>${T('Se déplacer', 'Move')}</dt><dd>${T('<kbd>ZQSD</kbd> ou <kbd>WASD</kbd>, flèches', '<kbd>WASD</kbd> or <kbd>ZQSD</kbd>, arrow keys')}</dd></div>
+        <div><dt>${T('Viser', 'Aim')}</dt><dd>${T('souris', 'mouse')}</dd></div>
+        <div><dt>${T('Frapper (trois coups)', 'Attack (three-hit combo)')}</dt><dd><kbd>${T('Clic gauche', 'Left click')}</kbd> · <kbd>J</kbd></dd></div>
+        <div><dt>${T('Tirer (maintenir)', 'Fire (hold)')}</dt><dd><kbd>${T('Clic droit', 'Right click')}</kbd> · <kbd>K</kbd></dd></div>
+        <div><dt>${T('Ruée', 'Dash')}</dt><dd><kbd>${T('Espace', 'Space')}</kbd> · <kbd>${T('Maj', 'Shift')}</kbd> · <kbd>L</kbd></dd></div>
+        <div><dt>${T('Ultime (jauge pleine)', 'Ultimate (full gauge)')}</dt><dd><kbd>F</kbd> · <kbd>I</kbd></dd></div>
+        <div><dt>${T('Cartes', 'Cards')}</dt><dd><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> · <kbd>R</kbd> ${T('relance', 'reroll')}</dd></div>
+        <div><dt>${T('Pause · son', 'Pause · sound')}</dt><dd><kbd>${T('Échap', 'Esc')}</kbd> · <kbd>M</kbd></dd></div>
       </dl>
       <dl class="ctl-list" data-panel="pad" hidden>
-        <div><dt>Se déplacer</dt><dd>stick gauche · croix</dd></div>
-        <div><dt>Viser</dt><dd>stick droit</dd></div>
-        <div><dt>Tirer (maintenir)</dt><dd><kbd>R2</kbd> · <kbd>Y</kbd></dd></div>
-        <div><dt>Frapper</dt><dd><kbd>X</kbd> · <kbd>L2</kbd></dd></div>
-        <div><dt>Ruée</dt><dd><kbd>A</kbd> · <kbd>R1</kbd></dd></div>
-        <div><dt>Ultime</dt><dd><kbd>L1</kbd></dd></div>
-        <div><dt>Menus</dt><dd>croix · <kbd>A</kbd> valider · <kbd>B</kbd> retour · <kbd>Y</kbd> relance</dd></div>
-        <div><dt>Pause · passer</dt><dd><kbd>Start</kbd></dd></div>
+        <div><dt>${T('Se déplacer', 'Move')}</dt><dd>${T('stick gauche · croix', 'left stick · D-pad')}</dd></div>
+        <div><dt>${T('Viser', 'Aim')}</dt><dd>${T('stick droit', 'right stick')}</dd></div>
+        <div><dt>${T('Tirer (maintenir)', 'Fire (hold)')}</dt><dd><kbd>R2</kbd> · <kbd>Y</kbd></dd></div>
+        <div><dt>${T('Frapper', 'Attack')}</dt><dd><kbd>X</kbd> · <kbd>L2</kbd></dd></div>
+        <div><dt>${T('Ruée', 'Dash')}</dt><dd><kbd>A</kbd> · <kbd>R1</kbd></dd></div>
+        <div><dt>${T('Ultime', 'Ultimate')}</dt><dd><kbd>L1</kbd></dd></div>
+        <div><dt>Menus</dt><dd>${T('croix · <kbd>A</kbd> valider · <kbd>B</kbd> retour · <kbd>Y</kbd> relance', 'D-pad · <kbd>A</kbd> confirm · <kbd>B</kbd> back · <kbd>Y</kbd> reroll')}</dd></div>
+        <div><dt>${T('Pause · passer', 'Pause · skip')}</dt><dd><kbd>Start</kbd></dd></div>
       </dl>
       <dl class="ctl-list" data-panel="touch" hidden>
-        <div><dt>Se déplacer</dt><dd>glisser à gauche de l'écran</dd></div>
-        <div><dt>Viser</dt><dd>automatique</dd></div>
-        <div><dt>Frapper · tirer</dt><dd>boutons Frappe · Akimbo (maintenir)</dd></div>
-        <div><dt>Ruée</dt><dd>bouton Ruée</dd></div>
-        <div><dt>Ultime</dt><dd>bouton Ultime, quand il apparaît</dd></div>
+        <div><dt>${T('Se déplacer', 'Move')}</dt><dd>${T("glisser à gauche de l'écran", 'drag on the left side of the screen')}</dd></div>
+        <div><dt>${T('Viser', 'Aim')}</dt><dd>${T('automatique', 'automatic')}</dd></div>
+        <div><dt>${T('Frapper · tirer', 'Attack · fire')}</dt><dd>${T('boutons Frappe · Akimbo (maintenir)', 'Attack · Akimbo buttons (hold)')}</dd></div>
+        <div><dt>${T('Ruée', 'Dash')}</dt><dd>${T('bouton Ruée', 'Dash button')}</dd></div>
+        <div><dt>${T('Ultime', 'Ultimate')}</dt><dd>${T('bouton Ultime, quand il apparaît', 'Ult button, once it appears')}</dd></div>
       </dl>
       <p class="controls-touch" id="controls-touch" hidden></p>
       <ul class="ctl-rules">
-        <li><b>Estocade</b> : frapper pendant la ruée.</li>
-        <li><b>Esquive parfaite</b> : une ruée au moment où une balle, un rayon, un coup ou une onde de choc allait toucher ralentit le temps ; le coup suivant est une riposte.</li>
-        <li><b>Ondes de choc</b> : les anneaux rouges au sol se franchissent d'une ruée, ou par leur brèche.</li>
-        <li><b>Adrénaline</b> : tous les trois ennemis abattus sans être touché, un niveau de plus (cinq au plus) ; tout est perdu au premier coup reçu.</li>
+        <li>${T('<b>Estocade</b> : frapper pendant la ruée.', '<b>Lunge</b>: attack while dashing.')}</li>
+        <li>${T('<b>Esquive parfaite</b> : une ruée au moment où une balle, un rayon, un coup ou une onde de choc allait toucher ralentit le temps ; le coup suivant est une riposte.', '<b>Perfect dodge</b>: dash just as a bullet, beam, blow or shockwave is about to hit and time slows down; your next attack is a riposte.')}</li>
+        <li>${T("<b>Ondes de choc</b> : les anneaux rouges au sol se franchissent d'une ruée, ou par leur brèche.", '<b>Shockwaves</b>: cross the red rings on the ground with a dash, or slip through their gap.')}</li>
+        <li>${T('<b>Adrénaline</b> : tous les trois ennemis abattus sans être touché, un niveau de plus (cinq au plus) ; tout est perdu au premier coup reçu.', "<b>Adrenaline</b>: every three kills without taking a hit, one more level (five at most); it's all lost the moment you get hit.")}</li>
       </ul>
-      <div class="row"><button id="btn-controls-back" type="button" class="btn primary">Retour</button></div>
+      <div class="row"><button id="btn-controls-back" type="button" class="btn primary">${T('Retour', 'Back')}</button></div>
     </div>
   </section>
 
   <section class="screen" id="settings" hidden>
     <div class="panel with-art">
       <img class="art" data-art="repos" alt="" draggable="false">
-      <h2>Réglages</h2>
+      <h2>${T('Réglages', 'Settings')}</h2>
       <div class="set-list" id="set-list"></div>
-      <p class="set-note" id="set-pad">Aucune manette détectée : branchez-la et appuyez sur un bouton.</p>
+      <p class="set-note" id="set-pad">${T('Aucune manette détectée : branchez-la et appuyez sur un bouton.', 'No controller detected: plug one in and press a button.')}</p>
       <div class="row">
-        <button id="btn-settings-back" type="button" class="btn primary">Retour</button>
-        <button id="btn-settings-reset" type="button" class="btn">Par défaut</button>
+        <button id="btn-settings-back" type="button" class="btn primary">${T('Retour', 'Back')}</button>
+        <button id="btn-settings-reset" type="button" class="btn">${T('Par défaut', 'Defaults')}</button>
       </div>
     </div>
   </section>
@@ -216,17 +217,17 @@ const TEMPLATE = `
         <p class="over-words" id="over-words"></p>
       </div>
       <div class="kicker" id="over-kicker"></div>
-      <h2 id="over-title">Braises éteintes</h2>
+      <h2 id="over-title">${T('Braises éteintes', 'Embers Gone Cold')}</h2>
       <p class="over-lore" id="over-lore"></p>
       <div class="stats">
-        <div><b id="over-wave">0</b><span>vague atteinte</span></div>
-        <div><b id="over-kills">0</b><span>ennemis vaincus</span></div>
-        <div><b id="over-spices">0</b><span>épices réunies</span></div>
+        <div><b id="over-wave">0</b><span>${T('vague atteinte', 'wave reached')}</span></div>
+        <div><b id="over-kills">0</b><span>${T('ennemis vaincus', 'enemies slain')}</span></div>
+        <div><b id="over-spices">0</b><span>${T('épices réunies', 'spices gathered')}</span></div>
       </div>
       <div class="powers static" id="over-powers"></div>
       <div class="row">
-        <button id="btn-retry" type="button" class="btn primary">Rejouer</button>
-        <button id="btn-title" type="button" class="btn">Écran titre</button>
+        <button id="btn-retry" type="button" class="btn primary">${T('Rejouer', 'Play again')}</button>
+        <button id="btn-title" type="button" class="btn">${T('Écran titre', 'Title screen')}</button>
       </div>
     </div>
   </section>
@@ -237,7 +238,7 @@ const TEMPLATE = `
     <div class="cine-logo" id="cine-logo" hidden>
       <div class="logo-jp jp">カイエン</div>
       <div class="logo">Cayenne<span class="seal jp" aria-hidden="true">辛</span></div>
-      <p class="tagline">Une épice par victoire.</p>
+      <p class="tagline">${T('Une épice par victoire.', 'A spice for every victory.')}</p>
     </div>
     <div class="cine-stamp" id="cine-stamp" hidden><span class="jp" id="cine-stamp-kanji" aria-hidden="true"></span><b id="cine-stamp-text"></b></div>
     <div class="cine-caption">
@@ -246,7 +247,7 @@ const TEMPLATE = `
       <div class="cine-text" id="cine-text"></div>
       <i class="cine-next" aria-hidden="true"></i>
     </div>
-    <button id="btn-skip" type="button" class="cine-skip">Passer <kbd>Échap</kbd></button>
+    <button id="btn-skip" type="button" class="cine-skip">${T('Passer <kbd>Échap</kbd>', 'Skip <kbd>Esc</kbd>')}</button>
   </section>
 
   <div id="bars" aria-hidden="true"><i></i><i></i></div>
@@ -261,7 +262,7 @@ const TEMPLATE = `
       <div class="talk-text" id="talk-text"></div>
       <i class="cine-next" aria-hidden="true"></i>
     </div>
-    <button id="btn-talk-skip" type="button" class="cine-skip">Passer <kbd>Échap</kbd></button>
+    <button id="btn-talk-skip" type="button" class="cine-skip">${T('Passer <kbd>Échap</kbd>', 'Skip <kbd>Esc</kbd>')}</button>
   </section>
   <div id="speed" aria-hidden="true"></div>
 
@@ -420,7 +421,7 @@ export class UI {
     this.$('banner').hidden = true;
     const rec = this.$('record');
     rec.hidden = best.wave <= 0;
-    rec.textContent = `Record · vague ${best.wave} · ${best.kills} vaincus`;
+    rec.textContent = T(`Record · vague ${best.wave} · ${best.kills} vaincus`, `Best · wave ${best.wave} · ${best.kills} slain`);
     this.$('btn-start').focus({ preventScroll: true });
   }
 
@@ -480,7 +481,9 @@ export class UI {
   showCards(g: Game, choices: UpgradeDef[]): void {
     this.screen('cards');
     this.cardsLocked = false;
-    this.$('cards-kicker').textContent = g.director.isBossWave() ? `Gardien vaincu · vague ${g.director.wave}` : `Vague ${g.director.wave} terminée`;
+    this.$('cards-kicker').textContent = g.director.isBossWave()
+      ? T(`Gardien vaincu · vague ${g.director.wave}`, `Guardian defeated · wave ${g.director.wave}`)
+      : T(`Vague ${g.director.wave} terminée`, `Wave ${g.director.wave} cleared`);
     const row = this.$('cards-row');
     row.innerHTML = '';
     choices.forEach((def, i) => {
@@ -494,11 +497,11 @@ export class UI {
       b.style.setProperty('--tilt', `${(i - 1) * 5}deg`);
       const pips = def.max <= 8 ? Array.from({ length: def.max }, (_, k) => `<i class="${k < lvl ? 'on' : ''}"></i>`).join('') : '';
       b.innerHTML = `
-        <span class="c-top"><span class="c-rar">${def.weapon ? 'Arme' : rar.name}</span><span class="c-seal jp" aria-hidden="true">${def.kanji}</span></span>
+        <span class="c-top"><span class="c-rar">${def.weapon ? T('Arme', 'Weapon') : rar.name}</span><span class="c-seal jp" aria-hidden="true">${def.kanji}</span></span>
         <span class="c-art"><span class="c-kanji jp" aria-hidden="true">${def.kanji}</span></span>
         <span class="c-text">
           <span class="c-name">${def.name}</span>
-          <span class="c-title">${def.title}${cur > 0 ? ` · niv. ${lvl}` : ''}</span>
+          <span class="c-title">${def.title}${cur > 0 ? T(` · niv. ${lvl}`, ` · lv. ${lvl}`) : ''}</span>
           <span class="c-desc">${def.desc(lvl)}</span>
         </span>
         <span class="c-foot"><span class="c-pips">${pips}</span><kbd>${i + 1}</kbd></span>`;
@@ -573,7 +576,7 @@ export class UI {
     const ul = this.$('pause-powers');
     ul.innerHTML = '';
     const owned = Object.entries(g.player.powers);
-    if (!owned.length) ul.innerHTML = '<li class="empty">Aucune pour l\'instant : terminez une vague.</li>';
+    if (!owned.length) ul.innerHTML = `<li class="empty">${T("Aucune pour l'instant : terminez une vague.", 'None yet: clear a wave.')}</li>`;
     for (const [id, lvl] of owned) {
       const def = UPGRADE_BY_ID[id];
       const li = document.createElement('li');
@@ -586,7 +589,7 @@ export class UI {
     const ev = this.$('pause-evo');
     ev.innerHTML = '';
     const muts = MUTATIONS.filter((m) => g.director.level(m.id) > 0);
-    if (!muts.length) ev.innerHTML = '<li class="empty">Les ennemis n\'ont pas encore évolué.</li>';
+    if (!muts.length) ev.innerHTML = `<li class="empty">${T("Les ennemis n'ont pas encore évolué.", "The enemies haven't evolved yet.")}</li>`;
     for (const m of muts) {
       const l = g.director.level(m.id);
       const li = document.createElement('li');
@@ -599,13 +602,15 @@ export class UI {
   showOver(g: Game, record: boolean): void {
     if (g.state !== 'over') return;
     this.screen('over');
-    this.$('over-kicker').textContent = record ? 'Nouveau record' : g.world.biome.name;
+    this.$('over-kicker').textContent = record ? T('Nouveau record', 'New best') : g.world.biome.name;
     const [words, mood] = LAST_WORDS[(g.kills + g.director.wave) % LAST_WORDS.length];
     void mood;
-    this.$('over-words').textContent = `« ${words} »`;
+    this.$('over-words').textContent = T(`« ${words} »`, `“${words}”`);
     const freed = g.director.act - 1;
     this.$('over-lore').textContent =
-      (freed > 0 ? `${freed} gardien${freed > 1 ? 's' : ''} délivré${freed > 1 ? 's' : ''}. ` : 'La Fadeur garde ses terres. ') + 'Mais une graine de piment repousse toujours.';
+      (freed > 0
+        ? T(`${freed} gardien${freed > 1 ? 's' : ''} délivré${freed > 1 ? 's' : ''}. `, `${freed} guardian${freed > 1 ? 's' : ''} freed. `)
+        : T('La Fadeur garde ses terres. ', 'The Blandness still holds its lands. ')) + T('Mais une graine de piment repousse toujours.', 'But a pepper seed always sprouts again.');
     this.$('over-wave').textContent = String(g.director.wave);
     this.$('over-kills').textContent = String(g.kills);
     const owned = Object.entries(g.player.powers);
@@ -918,11 +923,29 @@ export class UI {
     const g = this.game;
     const list = this.$('set-list');
     list.innerHTML = '';
+    if (this.settingsFrom !== 'pause') {
+      // Langue : changer recharge le jeu (on ne le propose donc pas en pleine partie).
+      const row = document.createElement('div');
+      row.className = 'set-row';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn toggle';
+      b.textContent = LANG === 'en' ? 'English' : 'Français';
+      b.addEventListener('click', () => {
+        const next = LANG === 'en' ? 'fr' : 'en';
+        update({ lang: next });
+        reloadIn(next);
+      });
+      row.innerHTML = `<span>${T('Langue', 'Language')}</span>`;
+      row.appendChild(b);
+      list.appendChild(row);
+    }
     const s = g.settings;
     const update = (patch: Partial<Settings>) => {
       g.applySettings({ ...g.settings, ...patch });
       saveSettings(g.settings);
     };
+    const pct = T(' %', '%');
     const slider = (key: 'music' | 'sfx' | 'ambience' | 'shake' | 'rumble', label: string) => {
       const row = document.createElement('label');
       row.className = 'set-row';
@@ -933,9 +956,9 @@ export class UI {
       input.max = '100';
       input.step = '1';
       input.value = String(Math.round(s[key] * 100));
-      out.textContent = input.value + ' %';
+      out.textContent = input.value + pct;
       input.addEventListener('input', () => {
-        out.textContent = input.value + ' %';
+        out.textContent = input.value + pct;
         update({ [key]: Number(input.value) / 100 });
         if (key === 'sfx') this.audio.sfx('hover');
         if (key === 'rumble') this.input.rumble(0.6, 0.6, 140);
@@ -964,17 +987,21 @@ export class UI {
       row.appendChild(b);
       list.appendChild(row);
     };
-    slider('music', 'Musique');
-    slider('sfx', 'Effets sonores');
-    slider('ambience', "Sons d'ambiance");
-    slider('shake', "Secousses de l'écran");
-    slider('rumble', 'Vibrations de la manette');
-    toggle('hitstop', 'Arrêts sur impact et ralentis', 'Complets', 'Réduits');
-    toggle('aim', 'Aide à la visée', 'Activée', 'Désactivée');
-    toggle('numbers', 'Chiffres de dégâts', 'Affichés', 'Masqués');
+    slider('music', T('Musique', 'Music'));
+    slider('sfx', T('Effets sonores', 'Sound effects'));
+    slider('ambience', T("Sons d'ambiance", 'Ambient sounds'));
+    slider('shake', T("Secousses de l'écran", 'Screen shake'));
+    slider('rumble', T('Vibrations de la manette', 'Controller rumble'));
+    toggle('hitstop', T('Arrêts sur impact et ralentis', 'Hit-stop and slow-mo'), T('Complets', 'Full'), T('Réduits', 'Reduced'));
+    toggle('aim', T('Aide à la visée', 'Aim assist'), T('Activée', 'On'), T('Désactivée', 'Off'));
+    toggle('numbers', T('Chiffres de dégâts', 'Damage numbers'), T('Affichés', 'Shown'), T('Masqués', 'Hidden'));
     {
       // Densité des projectiles : douce (tactile, découverte), normale, intense.
-      const steps: [number, string][] = [[0.7, 'Douce'], [1, 'Normale'], [1.3, 'Intense']];
+      const steps: [number, string][] = [
+        [0.7, T('Douce', 'Light')],
+        [1, T('Normale', 'Normal')],
+        [1.3, T('Intense', 'Intense')],
+      ];
       const row = document.createElement('div');
       row.className = 'set-row';
       const b = document.createElement('button');
@@ -988,11 +1015,13 @@ export class UI {
         paint();
         this.audio.sfx('hover');
       });
-      row.innerHTML = '<span>Densité des projectiles</span>';
+      row.innerHTML = `<span>${T('Densité des projectiles', 'Projectile density')}</span>`;
       row.appendChild(b);
       list.appendChild(row);
     }
-    this.$('set-pad').textContent = this.input.padConnected ? 'Manette détectée : croix ou stick pour choisir, A pour valider, B pour revenir.' : 'Aucune manette détectée : branchez-la et appuyez sur un bouton.';
+    this.$('set-pad').textContent = this.input.padConnected
+      ? T('Manette détectée : croix ou stick pour choisir, A pour valider, B pour revenir.', 'Controller detected: D-pad or stick to choose, A to confirm, B to go back.')
+      : T('Aucune manette détectée : branchez-la et appuyez sur un bouton.', 'No controller detected: plug one in and press a button.');
   }
 
   /** L'écran de menu visible (le plus haut d'abord), s'il y en a un. */
@@ -1178,9 +1207,16 @@ export class UI {
       el.hidden = !v;
     });
     this.set('act-kanji', 't', g.world.biome.kanji, (el, v) => (el.textContent = v));
-    this.set('wave-label', 't', d.wave > 0 ? `Vague ${d.wave}` : `Acte ${roman(d.act)}`, (el, v) => (el.textContent = v));
+    this.set('wave-label', 't', d.wave > 0 ? T(`Vague ${d.wave}`, `Wave ${d.wave}`) : T(`Acte ${roman(d.act)}`, `Act ${roman(d.act)}`), (el, v) => (el.textContent = v));
     const left = d.remaining(g);
-    const sub = d.phase === 'spawn' ? (left === 1 ? '1 ennemi restant' : `${left} ennemis restants`) : d.phase === 'clear' ? 'Vague terminée' : g.world.biome.name;
+    const sub =
+      d.phase === 'spawn'
+        ? left === 1
+          ? T('1 ennemi restant', '1 enemy left')
+          : T(`${left} ennemis restants`, `${left} enemies left`)
+        : d.phase === 'clear'
+          ? T('Vague terminée', 'Wave cleared')
+          : g.world.biome.name;
     this.set('wave-sub', 't', sub, (el, v) => (el.textContent = v));
     const evo = MUTATIONS.filter((m) => d.level(m.id) > 0)
       .map((m) => `${m.name} ${roman(d.level(m.id))}`)

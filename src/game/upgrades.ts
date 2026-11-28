@@ -1,6 +1,7 @@
 // Les améliorations sont des épices : chaque carte porte une épice, un sceau (kanji)
 // et soit une statistique, soit un pouvoir. Les pouvoirs sont lus par le combat (game.ts).
 
+import { T } from '../core/i18n';
 import type { IconName } from './art';
 import { MELEE, RANGED } from './arsenal';
 import type { Game } from './game';
@@ -27,10 +28,10 @@ export interface UpgradeDef {
 }
 
 export const RARITIES = [
-  { name: 'Commune', key: 'common' },
+  { name: T('Commune', 'Common'), key: 'common' },
   { name: 'Rare', key: 'rare' },
-  { name: 'Épique', key: 'epic' },
-  { name: 'Légendaire', key: 'legend' },
+  { name: T('Épique', 'Epic'), key: 'epic' },
+  { name: T('Légendaire', 'Legendary'), key: 'legend' },
 ] as const;
 
 const RED: Tri = ['#a51d3d', '#e8334a', '#ff8a8a'];
@@ -47,156 +48,156 @@ const BLOOD: Tri = ['#3a0a18', '#8a1028', '#e8334a'];
 export const UPGRADES: UpgradeDef[] = [
   // ── Communes : statistiques ──
   {
-    id: 'piment', name: 'Piment Rouge', title: 'Force', kanji: '力', rarity: 0, max: 99, icon: 'pepper', cols: RED,
-    desc: () => '+20 % de dégâts.',
+    id: 'piment', name: T('Piment Rouge', 'Red Chili'), title: T('Force', 'Might'), kanji: '力', rarity: 0, max: 99, icon: 'pepper', cols: RED,
+    desc: () => T('+20 % de dégâts.', '+20% damage.'),
     apply: (g) => (g.player.dmgMult += 0.2),
   },
   {
-    id: 'gingembre', name: 'Gingembre', title: 'Célérité', kanji: '速', rarity: 0, max: 5, icon: 'root', cols: GOLD,
-    desc: () => '+10 % de vitesse de déplacement.',
+    id: 'gingembre', name: T('Gingembre', 'Ginger'), title: T('Célérité', 'Swiftness'), kanji: '速', rarity: 0, max: 5, icon: 'root', cols: GOLD,
+    desc: () => T('+10 % de vitesse de déplacement.', '+10% movement speed.'),
     apply: (g) => (g.player.speedMult += 0.1),
   },
   {
-    id: 'cannelle', name: 'Cannelle', title: 'Vitalité', kanji: '命', rarity: 0, max: 99, icon: 'stick', cols: BROWN,
-    desc: () => '+25 PV max et soigne 25 PV.',
+    id: 'cannelle', name: T('Cannelle', 'Cinnamon'), title: T('Vitalité', 'Vitality'), kanji: '命', rarity: 0, max: 99, icon: 'stick', cols: BROWN,
+    desc: () => T('+25 PV max et soigne 25 PV.', '+25 max HP and heals 25 HP.'),
     apply: (g) => {
       g.player.maxHp += 25;
       g.heal(25);
     },
   },
   {
-    id: 'citronnelle', name: 'Citronnelle', title: 'Cadence', kanji: '迅', rarity: 0, max: 6, icon: 'leaf', cols: ['#6a8a1c', '#b8d83a', '#f0ffa0'],
-    desc: () => "+14 % de vitesse d'attaque.",
+    id: 'citronnelle', name: T('Citronnelle', 'Lemongrass'), title: T('Cadence', 'Tempo'), kanji: '迅', rarity: 0, max: 6, icon: 'leaf', cols: ['#6a8a1c', '#b8d83a', '#f0ffa0'],
+    desc: () => T("+14 % de vitesse d'attaque.", '+14% attack speed.'),
     apply: (g) => (g.player.atkSpeed += 0.14),
   },
   {
-    id: 'poivre', name: 'Poivre Noir', title: 'Précision', kanji: '鋭', rarity: 0, max: 6, icon: 'seeds', cols: DARK,
-    desc: () => '+8 % de chances de coup critique.',
+    id: 'poivre', name: T('Poivre Noir', 'Black Pepper'), title: T('Précision', 'Precision'), kanji: '鋭', rarity: 0, max: 6, icon: 'seeds', cols: DARK,
+    desc: () => T('+8 % de chances de coup critique.', '+8% critical hit chance.'),
     apply: (g) => (g.player.crit += 0.08),
   },
   {
-    id: 'anis', name: 'Anis Vert', title: 'Allonge', kanji: '伸', rarity: 0, max: 4, icon: 'flower', cols: GREEN,
-    desc: () => "+15 % de portée d'attaque.",
+    id: 'anis', name: T('Anis Vert', 'Green Anise'), title: T('Allonge', 'Reach'), kanji: '伸', rarity: 0, max: 4, icon: 'flower', cols: GREEN,
+    desc: () => T("+15 % de portée d'attaque.", '+15% attack range.'),
     apply: (g) => (g.player.rangeMult += 0.15),
   },
   {
-    id: 'sel', name: 'Fleur de Sel', title: 'Carapace', kanji: '盾', rarity: 0, max: 5, icon: 'crystal', cols: WHITE,
-    desc: () => '−10 % de dégâts subis.',
+    id: 'sel', name: 'Fleur de Sel', title: T('Carapace', 'Bulwark'), kanji: '盾', rarity: 0, max: 5, icon: 'crystal', cols: WHITE,
+    desc: () => T('−10 % de dégâts subis.', '−10% damage taken.'),
     apply: (g) => (g.player.armor = 1 - (1 - g.player.armor) * 0.9),
   },
   {
-    id: 'miel', name: 'Miel Sauvage', title: 'Baume', kanji: '癒', rarity: 0, max: 4, icon: 'drop', cols: GOLD,
-    desc: () => 'Soigne 40 % des PV max. +0,4 PV/s de régénération.',
+    id: 'miel', name: T('Miel Sauvage', 'Wild Honey'), title: T('Baume', 'Balm'), kanji: '癒', rarity: 0, max: 4, icon: 'drop', cols: GOLD,
+    desc: () => T('Soigne 40 % des PV max. +0,4 PV/s de régénération.', 'Heals 40% of max HP. +0.4 HP/s regeneration.'),
     apply: (g) => {
       g.heal(g.player.maxHp * 0.4);
       g.player.regen += 0.4;
     },
   },
   {
-    id: 'shiso', name: 'Shiso', title: 'Récolte', kanji: '集', rarity: 0, max: 3, icon: 'leaf', cols: VIOLET,
-    desc: () => 'Les cœurs vous rejoignent de plus loin et soignent 4 PV de plus.',
+    id: 'shiso', name: 'Shiso', title: T('Récolte', 'Gathering'), kanji: '集', rarity: 0, max: 3, icon: 'leaf', cols: VIOLET,
+    desc: () => T('Les cœurs vous rejoignent de plus loin et soignent 4 PV de plus.', 'Hearts fly to you from farther away and heal 4 more HP.'),
   },
   // ── Rares ──
   {
-    id: 'safran', name: 'Safran', title: 'Coup fatal', kanji: '極', rarity: 1, max: 4, icon: 'flower', cols: ORANGE,
-    desc: () => '+40 % de dégâts critiques, +4 % de chances de critique.',
+    id: 'safran', name: T('Safran', 'Saffron'), title: T('Coup fatal', 'Deadly Strike'), kanji: '極', rarity: 1, max: 4, icon: 'flower', cols: ORANGE,
+    desc: () => T('+40 % de dégâts critiques, +4 % de chances de critique.', '+40% critical damage, +4% critical chance.'),
     apply: (g) => {
       g.player.critMult += 0.4;
       g.player.crit += 0.04;
     },
   },
   {
-    id: 'menthe', name: 'Menthe Poivrée', title: 'Double ruée', kanji: '風', rarity: 1, max: 2, icon: 'leaf', cols: GREEN,
-    desc: () => '+1 charge de ruée.',
+    id: 'menthe', name: T('Menthe Poivrée', 'Peppermint'), title: T('Double ruée', 'Double Dash'), kanji: '風', rarity: 1, max: 2, icon: 'leaf', cols: GREEN,
+    desc: () => T('+1 charge de ruée.', '+1 dash charge.'),
     apply: (g) => {
       g.player.dashMax += 1;
       g.player.dashCharges += 1;
     },
   },
   {
-    id: 'moutarde', name: 'Graine de Moutarde', title: 'Chargeurs', kanji: '弾', rarity: 1, max: 3, icon: 'guns', cols: GOLD,
-    desc: () => "Un tiers de munitions en plus (4 balles aux akimbo) et rechargement 15 % plus rapide.",
+    id: 'moutarde', name: T('Graine de Moutarde', 'Mustard Seed'), title: T('Chargeurs', 'Extended Mags'), kanji: '弾', rarity: 1, max: 3, icon: 'guns', cols: GOLD,
+    desc: () => T('Un tiers de munitions en plus (4 balles aux akimbo) et rechargement 15 % plus rapide.', 'A third more ammo (+4 rounds for the Akimbo) and 15% faster reloads.'),
     apply: (g) => {
       g.player.reloadMult *= 0.85;
       g.equip();
     },
   },
   {
-    id: 'oiseau', name: 'Piment Oiseau', title: 'Balles ardentes', kanji: '焔', rarity: 1, max: 3, icon: 'pepper', cols: ORANGE,
-    desc: (l) => `Les balles des akimbo enflamment leur cible (${18 * l} % de vos dégâts par seconde).`,
+    id: 'oiseau', name: T('Piment Oiseau', "Bird's Eye Chili"), title: T('Balles ardentes', 'Blazing Rounds'), kanji: '焔', rarity: 1, max: 3, icon: 'pepper', cols: ORANGE,
+    desc: (l) => T(`Les balles des akimbo enflamment leur cible (${18 * l} % de vos dégâts par seconde).`, `Akimbo rounds set their target ablaze (${18 * l}% of your damage per second).`),
   },
   {
-    id: 'timut', name: 'Baie de Timut', title: 'Ricochet', kanji: '跳', rarity: 2, max: 2, icon: 'guns', cols: VIOLET,
-    desc: (l) => `Chaque balle rebondit vers ${l > 1 ? 'deux autres ennemis' : 'un autre ennemi'}.`,
+    id: 'timut', name: T('Baie de Timut', 'Timut Pepper'), title: 'Ricochet', kanji: '跳', rarity: 2, max: 2, icon: 'guns', cols: VIOLET,
+    desc: (l) => T(`Chaque balle rebondit vers ${l > 1 ? 'deux autres ennemis' : 'un autre ennemi'}.`, `Each bullet bounces to ${l > 1 ? 'two more enemies' : 'another enemy'}.`),
   },
   {
-    id: 'sumac', name: 'Sumac', title: 'Moisson', kanji: '吸', rarity: 1, max: 3, icon: 'seeds', cols: BLOOD,
-    desc: (l) => `Chaque ennemi vaincu vous rend ${l} PV.`,
+    id: 'sumac', name: 'Sumac', title: T('Moisson', 'Harvest'), kanji: '吸', rarity: 1, max: 3, icon: 'seeds', cols: BLOOD,
+    desc: (l) => T(`Chaque ennemi vaincu vous rend ${l} PV.`, `Each enemy you defeat restores ${l} HP.`),
   },
   {
-    id: 'fantome', name: 'Piment Fantôme', title: 'Brûlure', kanji: '火', rarity: 1, max: 4, icon: 'pepper', cols: ORANGE,
-    desc: (l) => `Vos coups enflamment : ${25 * l} % de vos dégâts par seconde pendant 3 s.`,
+    id: 'fantome', name: T('Piment Fantôme', 'Ghost Pepper'), title: T('Brûlure', 'Scorch'), kanji: '火', rarity: 1, max: 4, icon: 'pepper', cols: ORANGE,
+    desc: (l) => T(`Vos coups enflamment : ${25 * l} % de vos dégâts par seconde pendant 3 s.`, `Your hits ignite: ${25 * l}% of your damage per second for 3s.`),
   },
   {
-    id: 'givre', name: 'Menthe Glaciale', title: 'Engelure', kanji: '氷', rarity: 1, max: 3, icon: 'leaf', cols: ICE,
-    desc: (l) => `Vos coups ralentissent de ${20 + 10 * l} % pendant 2 s. Les ennemis engourdis subissent +${10 * l} % de dégâts.`,
+    id: 'givre', name: T('Menthe Glaciale', 'Frost Mint'), title: T('Engelure', 'Frostbite'), kanji: '氷', rarity: 1, max: 3, icon: 'leaf', cols: ICE,
+    desc: (l) => T(`Vos coups ralentissent de ${20 + 10 * l} % pendant 2 s. Les ennemis engourdis subissent +${10 * l} % de dégâts.`, `Your hits slow by ${20 + 10 * l}% for 2s. Chilled enemies take +${10 * l}% damage.`),
   },
   {
-    id: 'girofle', name: 'Clou de Girofle', title: 'Épines', kanji: '棘', rarity: 1, max: 3, icon: 'stick', cols: DARK,
-    desc: (l) => `Quand vous êtes touché, 8 clous jaillissent (${60 * l} % de vos dégâts chacun).`,
+    id: 'girofle', name: T('Clou de Girofle', 'Clove'), title: T('Épines', 'Thorns'), kanji: '棘', rarity: 1, max: 3, icon: 'stick', cols: DARK,
+    desc: (l) => T(`Quand vous êtes touché, 8 clous jaillissent (${60 * l} % de vos dégâts chacun).`, `When you're hit, 8 clove spikes burst out (${60 * l}% of your damage each).`),
   },
   {
-    id: 'sesame', name: 'Sésame Noir', title: 'Écho', kanji: '双', rarity: 1, max: 3, icon: 'seeds', cols: WHITE,
-    desc: (l) => `${20 * l} % de chances que chaque coup frappe une seconde fois.`,
+    id: 'sesame', name: T('Sésame Noir', 'Black Sesame'), title: T('Écho', 'Echo'), kanji: '双', rarity: 1, max: 3, icon: 'seeds', cols: WHITE,
+    desc: (l) => T(`${20 * l} % de chances que chaque coup frappe une seconde fois.`, `${20 * l}% chance for each hit to strike twice.`),
   },
   {
-    id: 'yuzu', name: 'Yuzu', title: 'Estocade', kanji: '突', rarity: 1, max: 3, icon: 'drop', cols: ['#b08a1c', '#ffd23f', '#fff6b0'],
-    desc: (l) => `Frapper pendant la ruée porte une estocade ${50 * l} % plus forte.`,
+    id: 'yuzu', name: 'Yuzu', title: T('Estocade', 'Lunge'), kanji: '突', rarity: 1, max: 3, icon: 'drop', cols: ['#b08a1c', '#ffd23f', '#fff6b0'],
+    desc: (l) => T(`Frapper pendant la ruée porte une estocade ${50 * l} % plus forte.`, `Attacking mid-dash makes your lunge ${50 * l}% stronger.`),
   },
   // ── Épiques : pouvoirs ──
   {
-    id: 'sichuan', name: 'Poivre de Sichuan', title: "Chaîne d'éclairs", kanji: '雷', rarity: 2, max: 4, icon: 'seeds', cols: ['#b08a1c', '#ffe14a', '#ffffd0'],
-    desc: (l) => `Vos coups libèrent un arc électrique qui rebondit sur ${1 + l} ennemis.`,
+    id: 'sichuan', name: T('Poivre de Sichuan', 'Sichuan Pepper'), title: T("Chaîne d'éclairs", 'Chain Lightning'), kanji: '雷', rarity: 2, max: 4, icon: 'seeds', cols: ['#b08a1c', '#ffe14a', '#ffffd0'],
+    desc: (l) => T(`Vos coups libèrent un arc électrique qui rebondit sur ${1 + l} ennemis.`, `Your hits unleash an electric arc that leaps across ${1 + l} enemies.`),
   },
   {
-    id: 'badiane', name: 'Badiane', title: 'Étoiles gardiennes', kanji: '星', rarity: 2, max: 4, icon: 'star', cols: GOLD,
-    desc: (l) => (l === 1 ? 'Une étoile tranchante orbite autour de vous.' : `${l} étoiles tranchantes orbitent autour de vous.`),
+    id: 'badiane', name: T('Badiane', 'Star Anise'), title: T('Étoiles gardiennes', 'Guardian Stars'), kanji: '星', rarity: 2, max: 4, icon: 'star', cols: GOLD,
+    desc: (l) => (l === 1 ? T('Une étoile tranchante orbite autour de vous.', 'A razor star orbits around you.') : T(`${l} étoiles tranchantes orbitent autour de vous.`, `${l} razor stars orbit around you.`)),
   },
   {
-    id: 'wasabi', name: 'Wasabi', title: 'Onde verte', kanji: '波', rarity: 2, max: 3, icon: 'root', cols: GREEN,
-    desc: (l) => `Votre ruée s'achève par une onde de choc : ${120 * l} % de vos dégâts.`,
+    id: 'wasabi', name: 'Wasabi', title: T('Onde verte', 'Green Wave'), kanji: '波', rarity: 2, max: 3, icon: 'root', cols: GREEN,
+    desc: (l) => T(`Votre ruée s'achève par une onde de choc : ${120 * l} % de vos dégâts.`, `Your dash ends in a shockwave: ${120 * l}% of your damage.`),
   },
   {
-    id: 'paprika', name: 'Paprika Fumé', title: 'Sillage ardent', kanji: '炎', rarity: 2, max: 3, icon: 'pepper', cols: ['#7a1c12', '#d0401c', '#ff9a4a'],
-    desc: (l) => `Votre ruée laisse un sillage de flammes : ${40 * l} % de vos dégâts par brûlure.`,
+    id: 'paprika', name: T('Paprika Fumé', 'Smoked Paprika'), title: T('Sillage ardent', 'Blazing Trail'), kanji: '炎', rarity: 2, max: 3, icon: 'pepper', cols: ['#7a1c12', '#d0401c', '#ff9a4a'],
+    desc: (l) => T(`Votre ruée laisse un sillage de flammes : ${40 * l} % de vos dégâts par brûlure.`, `Your dash leaves a trail of flames: ${40 * l}% of your damage per burn.`),
   },
   {
-    id: 'curcuma', name: 'Curcuma', title: 'Éclat doré', kanji: '光', rarity: 2, max: 3, icon: 'root', cols: ORANGE,
-    desc: (l) => `Le 3ᵉ coup de votre enchaînement libère une nova : ${150 * l} % de vos dégâts.`,
+    id: 'curcuma', name: T('Curcuma', 'Turmeric'), title: T('Éclat doré', 'Golden Burst'), kanji: '光', rarity: 2, max: 3, icon: 'root', cols: ORANGE,
+    desc: (l) => T(`Le 3ᵉ coup de votre enchaînement libère une nova : ${150 * l} % de vos dégâts.`, `The 3rd hit of your combo unleashes a nova: ${150 * l}% of your damage.`),
   },
   {
-    id: 'cardamome', name: 'Cardamome', title: 'Graines chercheuses', kanji: '追', rarity: 2, max: 4, icon: 'seeds', cols: GREEN,
-    desc: (l) => `Tire une graine à tête chercheuse toutes les ${(2.4 - 0.4 * l).toFixed(1).replace('.', ',')} s.`,
+    id: 'cardamome', name: T('Cardamome', 'Cardamom'), title: T('Graines chercheuses', 'Seeker Seeds'), kanji: '追', rarity: 2, max: 4, icon: 'seeds', cols: GREEN,
+    desc: (l) => T(`Tire une graine à tête chercheuse toutes les ${(2.4 - 0.4 * l).toFixed(1).replace('.', ',')} s.`, `Fires a homing seed every ${(2.4 - 0.4 * l).toFixed(1)}s.`),
   },
   {
-    id: 'muscade', name: 'Noix de Muscade', title: 'Détonation', kanji: '爆', rarity: 2, max: 3, icon: 'seeds', cols: BROWN,
-    desc: (l) => `Les ennemis vaincus explosent : ${50 * l} % de vos dégâts en zone.`,
+    id: 'muscade', name: T('Noix de Muscade', 'Nutmeg'), title: T('Détonation', 'Detonation'), kanji: '爆', rarity: 2, max: 3, icon: 'seeds', cols: BROWN,
+    desc: (l) => T(`Les ennemis vaincus explosent : ${50 * l} % de vos dégâts en zone.`, `Defeated enemies explode: ${50 * l}% of your damage in an area.`),
   },
   {
-    id: 'vanille', name: 'Vanille Noire', title: 'Voile', kanji: '幻', rarity: 2, max: 3, icon: 'stick', cols: VIOLET,
-    desc: (l) => `Un voile absorbe un coup toutes les ${16 - 3 * l} s.`,
+    id: 'vanille', name: T('Vanille Noire', 'Black Vanilla'), title: T('Voile', 'Veil'), kanji: '幻', rarity: 2, max: 3, icon: 'stick', cols: VIOLET,
+    desc: (l) => T(`Un voile absorbe un coup toutes les ${16 - 3 * l} s.`, `A veil absorbs one hit every ${16 - 3 * l}s.`),
     apply: (g) => {
       g.player.shieldUp = true;
       g.player.shieldT = 0;
     },
   },
   {
-    id: 'sansho', name: 'Sanshō', title: 'Foudre', kanji: '電', rarity: 2, max: 3, icon: 'seeds', cols: ['#3a7a1c', '#a8f560', '#f0ffb0'],
-    desc: (l) => `La foudre frappe un ennemi proche toutes les ${(3.4 - 0.6 * l).toFixed(1).replace('.', ',')} s : 160 % de vos dégâts.`,
+    id: 'sansho', name: 'Sanshō', title: T('Foudre', 'Thunderbolt'), kanji: '電', rarity: 2, max: 3, icon: 'seeds', cols: ['#3a7a1c', '#a8f560', '#f0ffb0'],
+    desc: (l) => T(`La foudre frappe un ennemi proche toutes les ${(3.4 - 0.6 * l).toFixed(1).replace('.', ',')} s : 160 % de vos dégâts.`, `Lightning strikes a nearby enemy every ${(3.4 - 0.6 * l).toFixed(1)}s: 160% of your damage.`),
   },
   {
-    id: 'shichimi', name: 'Shichimi', title: 'Sept saveurs', kanji: '七', rarity: 2, max: 3, icon: 'flower', cols: RED,
-    desc: () => '+7 % de dégâts, de cadence, de vitesse et de critique, +7 PV max.',
+    id: 'shichimi', name: 'Shichimi', title: T('Sept saveurs', 'Seven Flavors'), kanji: '七', rarity: 2, max: 3, icon: 'flower', cols: RED,
+    desc: () => T('+7 % de dégâts, de cadence, de vitesse et de critique, +7 PV max.', '+7% damage, attack speed, movement speed and crit chance, +7 max HP.'),
     apply: (g) => {
       const p = g.player;
       p.dmgMult += 0.07;
@@ -210,15 +211,15 @@ export const UPGRADES: UpgradeDef[] = [
   // ── Légendaires ──
   {
     id: 'habanero', name: 'Habanero', title: 'Rage', kanji: '怒', rarity: 3, max: 2, icon: 'pepper', cols: ORANGE,
-    desc: (l) => `Moins vous avez de PV, plus vous frappez fort : jusqu'à +${80 * l} % de dégâts.`,
+    desc: (l) => T(`Moins vous avez de PV, plus vous frappez fort : jusqu'à +${80 * l} % de dégâts.`, `The lower your HP, the harder you hit: up to +${80 * l}% damage.`),
   },
   {
-    id: 'faucheuse', name: 'Piment Faucheur', title: 'Exécution', kanji: '死', rarity: 3, max: 2, icon: 'pepper', cols: BLOOD,
-    desc: (l) => `Vos coups achèvent instantanément les ennemis sous ${12 * l} % de PV (hors gardiens).`,
+    id: 'faucheuse', name: T('Piment Faucheur', 'Reaper Chili'), title: T('Exécution', 'Execution'), kanji: '死', rarity: 3, max: 2, icon: 'pepper', cols: BLOOD,
+    desc: (l) => T(`Vos coups achèvent instantanément les ennemis sous ${12 * l} % de PV (hors gardiens).`, `Your hits instantly finish off enemies below ${12 * l}% HP (guardians excepted).`),
   },
   {
-    id: 'cayenne', name: 'Poivre de Cayenne', title: 'Éveil', kanji: '覚', rarity: 3, max: 3, icon: 'pepper', cols: ['#a51d3d', '#ff2848', '#ffc857'],
-    desc: () => "L'épice qui porte votre nom : +25 % de dégâts, +10 % de cadence, +8 % de vitesse, +25 PV max.",
+    id: 'cayenne', name: T('Poivre de Cayenne', 'Cayenne Pepper'), title: T('Éveil', 'Awakening'), kanji: '覚', rarity: 3, max: 3, icon: 'pepper', cols: ['#a51d3d', '#ff2848', '#ffc857'],
+    desc: () => T("L'épice qui porte votre nom : +25 % de dégâts, +10 % de cadence, +8 % de vitesse, +25 PV max.", 'The spice that bears your name: +25% damage, +10% attack speed, +8% movement speed, +25 max HP.'),
     apply: (g) => {
       const p = g.player;
       p.dmgMult += 0.25;
@@ -233,16 +234,16 @@ export const UPGRADES: UpgradeDef[] = [
 // ── L'Ultime ──
 UPGRADES.push(
   {
-    id: 'espelette', name: "Piment d'Espelette", title: 'Ferveur', kanji: '熱', rarity: 1, max: 3, icon: 'pepper', cols: RED,
-    desc: () => "L'Ultime se charge 25 % plus vite.",
+    id: 'espelette', name: T("Piment d'Espelette", 'Espelette Pepper'), title: T('Ferveur', 'Fervor'), kanji: '熱', rarity: 1, max: 3, icon: 'pepper', cols: RED,
+    desc: () => T("L'Ultime se charge 25 % plus vite.", 'Your Ultimate charges 25% faster.'),
   },
   {
-    id: 'rasel', name: 'Ras el-hanout', title: 'Brasier prolongé', kanji: '永', rarity: 2, max: 2, icon: 'seeds', cols: ORANGE,
-    desc: () => "L'Ultime dure 0,8 seconde de plus.",
+    id: 'rasel', name: 'Ras el-hanout', title: T('Brasier prolongé', 'Lingering Blaze'), kanji: '永', rarity: 2, max: 2, icon: 'seeds', cols: ORANGE,
+    desc: () => T("L'Ultime dure 0,8 seconde de plus.", 'Your Ultimate lasts 0.8 seconds longer.'),
   },
   {
-    id: 'baierose', name: 'Baie Rose', title: 'Renaissance', kanji: '甦', rarity: 2, max: 2, icon: 'seeds', cols: ['#a8325a', '#ff6a9a', '#ffc8dc'],
-    desc: () => "Déclencher l'Ultime soigne 12 % des PV max.",
+    id: 'baierose', name: T('Baie Rose', 'Pink Peppercorn'), title: T('Renaissance', 'Rebirth'), kanji: '甦', rarity: 2, max: 2, icon: 'seeds', cols: ['#a8325a', '#ff6a9a', '#ffc8dc'],
+    desc: () => T("Déclencher l'Ultime soigne 12 % des PV max.", 'Unleashing your Ultimate heals 12% of max HP.'),
   },
 );
 
@@ -250,12 +251,12 @@ UPGRADES.push(
 const WEAPON_COLS: Record<string, Tri> = { katana: RED, naginata: ICE, kanabo: GOLD, akimbo: VIOLET, tromblon: ORANGE, kunai: WHITE };
 export const WEAPONS: UpgradeDef[] = [
   ...Object.values(MELEE).map((m): UpgradeDef => ({
-    id: 'arme:' + m.id, name: m.name, title: 'Arme · Lame', kanji: m.kanji, rarity: 2, max: 99, icon: m.id as IconName, cols: WEAPON_COLS[m.id],
-    desc: () => `Remplace votre lame. ${m.blurb}`, weapon: { slot: 'melee', id: m.id },
+    id: 'arme:' + m.id, name: m.name, title: T('Arme · Lame', 'Weapon · Blade'), kanji: m.kanji, rarity: 2, max: 99, icon: m.id as IconName, cols: WEAPON_COLS[m.id],
+    desc: () => T(`Remplace votre lame. ${m.blurb}`, `Replaces your blade. ${m.blurb}`), weapon: { slot: 'melee', id: m.id },
   })),
   ...Object.values(RANGED).map((r): UpgradeDef => ({
-    id: 'arme:' + r.id, name: r.name, title: 'Arme · Tir', kanji: r.kanji, rarity: 2, max: 99, icon: r.id === 'akimbo' ? 'guns' : (r.id as IconName), cols: WEAPON_COLS[r.id],
-    desc: () => `Remplace votre arme de tir. ${r.blurb}`, weapon: { slot: 'ranged', id: r.id },
+    id: 'arme:' + r.id, name: r.name, title: T('Arme · Tir', 'Weapon · Ranged'), kanji: r.kanji, rarity: 2, max: 99, icon: r.id === 'akimbo' ? 'guns' : (r.id as IconName), cols: WEAPON_COLS[r.id],
+    desc: () => T(`Remplace votre arme de tir. ${r.blurb}`, `Replaces your ranged weapon. ${r.blurb}`), weapon: { slot: 'ranged', id: r.id },
   })),
 ];
 

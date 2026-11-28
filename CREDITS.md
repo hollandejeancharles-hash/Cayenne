@@ -67,11 +67,12 @@ complète.
 
 ## Sons
 
-Les bruitages de combat (lame, coups, critiques, ennemis vaincus, parades, ruée, tirs,
+Les bruitages de combat (lame, coups, ennemis vaincus, parades, ruée, tirs,
 explosions, ondes de choc, rayons, Ultime, esquive), les pas de Cayenne sur treize matières, les
 nappes d'ambiance des huit terres et leurs bruits ponctuels (oiseaux, grenouilles, corbeaux,
 cloche de temple, carillons, lave, gouttes, avalanches, murmures…) sont synthétisés par
-`scripts/sfx.py` (`src/assets/sound/`), sans aucun échantillon.
+`scripts/sfx.py` (`src/assets/sound/`), sans aucun échantillon. Le coup critique reprend pour
+l'instant le « Hit6 » du pack Ninja Adventure (`src/assets/sfx/hit6.wav`).
 
 ## Cinématique d'ouverture
 

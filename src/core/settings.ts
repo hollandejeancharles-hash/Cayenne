@@ -1,3 +1,5 @@
+import { LANG, type Lang } from './i18n';
+
 // Réglages du joueur : volumes, secousses, arrêts sur impact, aide à la visée, vibrations de la
 // manette, chiffres de dégâts. Gardés dans le navigateur d'une partie à l'autre.
 
@@ -18,6 +20,8 @@ export interface Settings {
   numbers: boolean;
   /** Densité des projectiles ennemis : 0,7 douce, 1 normale, 1,3 intense. */
   density: number;
+  /** Langue du jeu (en changer recharge la page). */
+  lang: Lang;
 }
 
 const KEY = 'cayenne.settings.v1';
@@ -25,7 +29,7 @@ const KEY = 'cayenne.settings.v1';
 const REV = 2;
 
 /** Les sons d'ambiance restent un fond discret : 12 % par défaut. */
-export const DEFAULTS: Settings = { music: 0.8, sfx: 0.9, ambience: 0.12, shake: 1, hitstop: true, aim: true, rumble: 1, numbers: true, density: 1 };
+export const DEFAULTS: Settings = { music: 0.8, sfx: 0.9, ambience: 0.12, shake: 1, hitstop: true, aim: true, rumble: 1, numbers: true, density: 1, lang: LANG };
 
 export function loadSettings(): Settings {
   try {
@@ -34,7 +38,8 @@ export function loadSettings(): Settings {
       const { rev, ...saved } = JSON.parse(raw) as Partial<Settings> & { rev?: number };
       // Réglages d'avant la révision 2 : l'ambiance y valait 80 %, bien trop fort.
       if ((rev ?? 1) < REV) saved.ambience = DEFAULTS.ambience;
-      return { ...DEFAULTS, ...saved };
+      // La langue en vigueur est celle fixée au chargement (adresse, réglage ou navigateur).
+      return { ...DEFAULTS, ...saved, lang: LANG };
     }
   } catch {
     /* stockage indisponible : réglages par défaut */

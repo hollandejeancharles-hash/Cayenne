@@ -3,12 +3,14 @@
 import './style.css';
 import { Assets } from './core/assets';
 import { AudioSys } from './core/audio';
+import { LANG } from './core/i18n';
 import { Input } from './core/input';
 import { Renderer } from './core/renderer';
 import { Game } from './game/game';
 import { UI } from './ui/ui';
 
 async function boot(): Promise<Game> {
+  document.documentElement.lang = LANG;
   const app = document.getElementById('app')!;
   const assets = await Assets.load();
   const ui = new UI(app);

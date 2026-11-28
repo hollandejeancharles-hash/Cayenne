@@ -244,6 +244,14 @@ les gardiens sont dans `TALKS`. Le générique ne porte que deux noms, `STUDIO` 
 endroit. Pour une arme : une entrée dans `MELEE` ou `RANGED` (`src/game/arsenal.ts`), son dessin
 dans `scripts/hero-sprites.py`, son icône dans `src/game/art.ts` ; sa carte se crée seule.
 
+## Langues
+
+Le jeu existe en français et en anglais. La langue suit le navigateur (français s'il est réglé en
+français, anglais sinon) ; elle se change dans les Réglages depuis l'écran titre (le jeu se
+recharge), ou par l'adresse : `?lang=en`, `?lang=fr`. Chaque texte affiché est écrit
+`T('français', 'English')` (`src/core/i18n.ts`), les deux versions côte à côte : pour ajouter un
+texte, écrire les deux.
+
 ## Musique
 
 | Piste | Moment | Auteur |
@@ -277,7 +285,7 @@ alors avant l'ambiance (`src/core/audio.ts`, `trackFor`). Fichiers en Ogg Vorbis
 - **Combat** en couches, avec plusieurs variantes par son, tirées au hasard et légèrement
   désaccordées : la lame (souffle qui passe et chant de l'acier), le troisième coup (plus grave,
   un « whoomp »), l'estocade, le coup qui porte (claquement, corps, grain), le critique
-  (claquement sec, lame qui mord, impact saturé, grave qui pèse, sans note qui sonne), l'ennemi
+  (pour l'instant le « Hit6 » du pack Ninja Adventure), l'ennemi
   qui vole en éclats, la parade, la ruée, les pistolets, les tromblons, les kunaï, les
   explosions, les ondes de choc, les rayons, l'esquive parfaite, l'Ultime ; le gong d'un gardien,
   les taiko d'une nouvelle vague, le koto d'une vague terminée. Les sons des ennemis

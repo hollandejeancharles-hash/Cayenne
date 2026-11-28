@@ -3,6 +3,7 @@
 import type { Assets, Strip } from '../core/assets';
 import type { AudioSys, Sfx } from '../core/audio';
 import type { Input } from '../core/input';
+import { T } from '../core/i18n';
 import { loadSettings, type Settings } from '../core/settings';
 import { ctxOf, makeCanvas, rgbToHex } from '../core/pixel';
 import type { Renderer } from '../core/renderer';
@@ -480,7 +481,7 @@ export class Game {
     if (p.ultT > 0 || p.ult >= 100 || this.state !== 'play') return;
     p.ult = Math.min(100, p.ult + n * (1 + 0.25 * this.lvl('espelette')) * (p.adr >= 3 ? 1.3 : 1));
     if (p.ult >= 100) {
-      this.text(p.x, p.y - 34, 'Ultime prêt', '#ffc857', 9);
+      this.text(p.x, p.y - 34, T('Ultime prêt', 'Ultimate ready'), '#ffc857', 9);
       this.ring(p.x, p.y - 8, 4, 30, '#ffc857', 0.4);
       this.audio.sfx('ready');
       this.input.rumble(0.2, 0.5, 120);
@@ -605,7 +606,7 @@ export class Game {
     this.audio.sfx('clear');
     this.player.cheerT = 1.6;
     this.heal(this.player.maxHp * 0.1, true); // un souffle entre deux vagues
-    this.ui.banner({ kicker: `Vague ${this.director.wave}`, title: 'Terminée', lines: ['Choisissez une épice'], kind: 'clear' });
+    this.ui.banner({ kicker: T(`Vague ${this.director.wave}`, `Wave ${this.director.wave}`), title: T('Terminée', 'Cleared'), lines: [T('Choisissez une épice', 'Choose a spice')], kind: 'clear' });
   }
 
   openCards(): void {
@@ -1207,7 +1208,7 @@ export class Game {
     if (inp.hit('KeyM')) this.ui.setMuted(this.audio.toggleMute());
     // Manette branchée ou débranchée : on le dit ; débranchée en pleine partie, le jeu se met en pause.
     if (inp.padEvent) {
-      this.ui.toast(inp.padEvent === 'on' ? 'Manette connectée' : 'Manette débranchée');
+      this.ui.toast(inp.padEvent === 'on' ? T('Manette connectée', 'Controller connected') : T('Manette débranchée', 'Controller disconnected'));
       if (inp.padEvent === 'off' && this.state === 'play') this.togglePause();
     }
     if (this.state === 'cine') {
@@ -1812,8 +1813,15 @@ export class Game {
     if (++p.adrKills < 3) return;
     p.adrKills = 0;
     p.adr++;
-    const what = ['', '+10 % dégâts', '+10 % cadence', 'Ultime plus rapide', '+10 % vitesse', 'dégâts et critiques'][p.adr];
-    this.text(p.x, p.y - 36, `Adrénaline ${roman(p.adr)} · ${what}`, '#7dffd8', 7);
+    const what = [
+      '',
+      T('+10 % dégâts', '+10% damage'),
+      T('+10 % cadence', '+10% attack speed'),
+      T('Ultime plus rapide', 'Faster Ultimate'),
+      T('+10 % vitesse', '+10% move speed'),
+      T('dégâts et critiques', 'damage & crits'),
+    ][p.adr];
+    this.text(p.x, p.y - 36, T(`Adrénaline ${roman(p.adr)} · ${what}`, `Adrenaline ${roman(p.adr)} · ${what}`), '#7dffd8', 7);
     this.ring(p.x, p.y - 8, 4, 22 + p.adr * 4, '#7dffd8', 0.3);
     this.audio.sfx('reload');
     this.input.rumble(0.05, 0.3, 60);
@@ -1835,7 +1843,7 @@ export class Game {
     p.ultNova = 0.25;
     p.inv = Math.max(p.inv, p.ultT + 0.4);
     this.stop(0.6);
-    this.ui.cutin('akimbo', 'Mille Piments', '千辛');
+    this.ui.cutin('akimbo', T('Mille Piments', 'Thousand Peppers'), '千辛');
     this.audio.sfx('ult');
     this.input.rumble(1, 1, 500);
     this.impact(0.6);
@@ -1922,7 +1930,7 @@ export class Game {
       this.slowmo = Math.max(this.slowmo, 0.2);
       this.dodgeSlow = 2.5;
     }
-    this.text(p.x, p.y - 30, 'Esquive', '#7dffd8', 9);
+    this.text(p.x, p.y - 30, T('Esquive', 'Dodge'), '#7dffd8', 9);
     this.charge(ULT.dodge);
     this.input.rumble(0.1, 0.55, 110);
     this.ring(p.x, p.y - 8, 6, 26, '#7dffd8', 0.28);
@@ -1960,10 +1968,10 @@ export class Game {
       this.dropHeart(d.x, d.y);
       if (this.rng.chance(0.4)) {
         this.rerolls++;
-        this.text(d.x, d.y - 24, '+1 relance', '#ffc857', 8);
+        this.text(d.x, d.y - 24, T('+1 relance', '+1 reroll'), '#ffc857', 8);
       } else {
         this.player.maxHp += 5;
-        this.text(d.x, d.y - 24, '+5 PV max', '#7dff9a', 8);
+        this.text(d.x, d.y - 24, T('+5 PV max', '+5 max HP'), '#7dff9a', 8);
       }
     }
   }
@@ -2222,7 +2230,7 @@ export class Game {
       this.stop(0.14);
       this.audio.sfx('boss');
       this.input.rumble(0.8, 0.6, 300);
-      this.text(e.x, top - 12, phase === 3 ? 'Phase III · Fureur' : 'Phase II', '#ff5a6a', 12);
+      this.text(e.x, top - 12, phase === 3 ? T('Phase III · Fureur', 'Phase III · Fury') : 'Phase II', '#ff5a6a', 12);
     }
     if (e.hp <= 0) this.killEnemy(e);
   }
@@ -2361,14 +2369,14 @@ export class Game {
       p.inv = 0.5;
       this.ring(p.x, p.y - 8, 10, 30, '#c06bff', 0.3);
       this.fx('shield_blue', p.x, p.y - 12, { fps: 14, glow: true });
-      this.text(p.x, p.y - 30, 'Voile', '#dca8ff', 8);
+      this.text(p.x, p.y - 30, T('Voile', 'Veil'), '#dca8ff', 8);
       this.audio.sfx('shield');
       return;
     }
     const dmg = Math.max(1, Math.round(amount * (1 - p.armor)));
     p.hp -= dmg;
     if (p.adr > 0) {
-      this.text(p.x, p.y - 40, 'Adrénaline perdue', '#a0a8c0', 7);
+      this.text(p.x, p.y - 40, T('Adrénaline perdue', 'Adrenaline lost'), '#a0a8c0', 7);
       p.adr = 0;
     }
     p.adrKills = 0;

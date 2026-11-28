@@ -3,6 +3,7 @@
 // signature de tir, dans l'esprit des « bullet hell » (voir patterns.ts) : anneaux, éventails,
 // rafales, murs à brèche, spirales, mines, ondes de choc au sol.
 
+import { T } from '../core/i18n';
 import { TAU } from '../core/rng';
 import type { Game } from './game';
 import { arc, count, mines, ring, shock, shot, spiral, stream, toward, wall } from './patterns';
@@ -881,50 +882,50 @@ const def = (d: Omit<EnemyDef, 'shot'> & { shot?: Shot }): EnemyDef => ({ shot: 
 export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(
   [
     // Forêt de Jade
-    def({ id: 'slime', name: 'Gelée', sprites: ['Slime', 'Slime2', 'Slime3', 'Slime4'], ai: hopper, hp: 20, dmg: 8, speed: 34, r: 6, cost: 1, kb: 1, contact: true }),
-    def({ id: 'larva', name: 'Larve', sprites: ['Larva', 'Larva2'], ai: swarmer, hp: 9, dmg: 6, speed: 60, r: 4, cost: 0.5, kb: 1.3, contact: true }),
-    def({ id: 'bat', name: 'Chauve-souris', sprites: ['BlueBat', 'YellowsBat'], ai: swoop, hp: 13, dmg: 7, speed: 48, r: 5, cost: 1, kb: 1.3, fly: true, contact: true }),
-    def({ id: 'mushroom', name: 'Champi', sprites: ['Mushroom', 'Mushroom2'], ai: ringer, hp: 38, dmg: 8, speed: 24, r: 6, cost: 2.5, kb: 0.6, shot: { color: '#ff8ac0' } }),
-    def({ id: 'bamboo', name: 'Bambou vivant', sprites: ['Bamboo', 'BambooYellow'], ai: shooter, hp: 30, dmg: 9, speed: 30, r: 6, cost: 2.5, kb: 0.7, shot: { color: '#a8d84a', spr: 'p_plant', rot: true }, p: { n: 3, spread: 0.3, range: 110, cd: 2.8, pspeed: 96, pat: 1 } }),
+    def({ id: 'slime', name: T('Gelée', 'Jelly'), sprites: ['Slime', 'Slime2', 'Slime3', 'Slime4'], ai: hopper, hp: 20, dmg: 8, speed: 34, r: 6, cost: 1, kb: 1, contact: true }),
+    def({ id: 'larva', name: T('Larve', 'Grub'), sprites: ['Larva', 'Larva2'], ai: swarmer, hp: 9, dmg: 6, speed: 60, r: 4, cost: 0.5, kb: 1.3, contact: true }),
+    def({ id: 'bat', name: T('Chauve-souris', 'Bat'), sprites: ['BlueBat', 'YellowsBat'], ai: swoop, hp: 13, dmg: 7, speed: 48, r: 5, cost: 1, kb: 1.3, fly: true, contact: true }),
+    def({ id: 'mushroom', name: T('Champi', 'Shroom'), sprites: ['Mushroom', 'Mushroom2'], ai: ringer, hp: 38, dmg: 8, speed: 24, r: 6, cost: 2.5, kb: 0.6, shot: { color: '#ff8ac0' } }),
+    def({ id: 'bamboo', name: T('Bambou vivant', 'Living Bamboo'), sprites: ['Bamboo', 'BambooYellow'], ai: shooter, hp: 30, dmg: 9, speed: 30, r: 6, cost: 2.5, kb: 0.7, shot: { color: '#a8d84a', spr: 'p_plant', rot: true }, p: { n: 3, spread: 0.3, range: 110, cd: 2.8, pspeed: 96, pat: 1 } }),
     // Marais des Kappa
     def({ id: 'kappa', name: 'Kappa', sprites: ['KappaGreen', 'KappaRed'], ai: striker, hp: 34, dmg: 11, speed: 46, r: 6, cost: 2, kb: 0.8 }),
     def({ id: 'snake', name: 'Serpent', sprites: ['Snake', 'Snake2', 'Snake3', 'Snake4'], ai: dasher, hp: 20, dmg: 10, speed: 54, r: 5, cost: 1.5, kb: 1 }),
     def({ id: 'axolot', name: 'Axolotl', sprites: ['Axolot', 'AxolotBlue'], ai: shooter, hp: 24, dmg: 8, speed: 40, r: 6, cost: 2, kb: 1, shot: { color: '#5ac8ff', spr: 'p_ball' }, p: { burst: 3, range: 96, cd: 2.6, windup: 0.45, pspeed: 92 } }),
-    def({ id: 'mollusc', name: 'Bernard-l\'ermite', sprites: ['Mollusc', 'Mollusc2'], ai: sheller, hp: 46, dmg: 10, speed: 24, r: 7, cost: 2.5, kb: 0.3, shot: { color: '#ffb0a0' } }),
-    def({ id: 'octopus', name: 'Poulpe', sprites: ['Octopus', 'Octopus2', 'RedOctopus', 'GreenOctopus'], ai: mortar, hp: 28, dmg: 12, speed: 34, r: 6, cost: 3, kb: 0.9, shot: { color: '#5a4a8a', spr: 'p_bomb' } }),
+    def({ id: 'mollusc', name: T('Bernard-l\'ermite', 'Hermit Crab'), sprites: ['Mollusc', 'Mollusc2'], ai: sheller, hp: 46, dmg: 10, speed: 24, r: 7, cost: 2.5, kb: 0.3, shot: { color: '#ffb0a0' } }),
+    def({ id: 'octopus', name: T('Poulpe', 'Octopus'), sprites: ['Octopus', 'Octopus2', 'RedOctopus', 'GreenOctopus'], ai: mortar, hp: 28, dmg: 12, speed: 34, r: 6, cost: 3, kb: 0.9, shot: { color: '#5a4a8a', spr: 'p_bomb' } }),
     // Ruines Écarlates
-    def({ id: 'skeleton', name: 'Squelette', sprites: ['Skeleton', 'SkeletonDemon'], ai: striker, hp: 34, dmg: 12, speed: 44, r: 6, cost: 2, kb: 0.8 }),
-    def({ id: 'spirit', name: 'Esprit', sprites: ['Spirit', 'Spirit2'], ai: teleporter, hp: 22, dmg: 10, speed: 40, r: 6, cost: 2.5, kb: 1, fly: true, light: '#b0e0ff', shot: { color: '#b0e0ff', spr: 'p_ball' } }),
-    def({ id: 'lantern', name: 'Lanterne hantée', sprites: ['LanternRed', 'LanternGreen'], ai: healer, hp: 26, dmg: 0, speed: 38, r: 6, cost: 3, kb: 1, light: '#ffb060' }),
+    def({ id: 'skeleton', name: T('Squelette', 'Skeleton'), sprites: ['Skeleton', 'SkeletonDemon'], ai: striker, hp: 34, dmg: 12, speed: 44, r: 6, cost: 2, kb: 0.8 }),
+    def({ id: 'spirit', name: T('Esprit', 'Spirit'), sprites: ['Spirit', 'Spirit2'], ai: teleporter, hp: 22, dmg: 10, speed: 40, r: 6, cost: 2.5, kb: 1, fly: true, light: '#b0e0ff', shot: { color: '#b0e0ff', spr: 'p_ball' } }),
+    def({ id: 'lantern', name: T('Lanterne hantée', 'Haunted Lantern'), sprites: ['LanternRed', 'LanternGreen'], ai: healer, hp: 26, dmg: 0, speed: 38, r: 6, cost: 3, kb: 1, light: '#ffb060' }),
     def({ id: 'ninja', name: 'Ninja', sprites: ['NinjaDark', 'NinjaRed', 'NinjaGray'], ai: shooter, hp: 22, dmg: 9, speed: 58, r: 5, cost: 2.5, kb: 1.1, shot: { color: '#d8d8ec', spr: 'p_shuriken', spin: true }, p: { n: 3, spread: 0.2, range: 88, cd: 2, windup: 0.35, pspeed: 150 } }),
     def({ id: 'samurai', name: 'Rōnin', sprites: ['Samurai', 'SamuraiRed', 'SamuraiBlue'], ai: striker, hp: 48, dmg: 14, speed: 50, r: 6, cost: 3.5, kb: 0.6, p: { combo: 2, windup: 0.42, reach: 32, pat: 1 } }),
     // Jardin des Cerisiers
     def({ id: 'racoon', name: 'Tanuki', sprites: ['Racoon', 'GoldRacoon'], ai: shooter, hp: 26, dmg: 9, speed: 46, r: 6, cost: 2, kb: 1, shot: { color: '#8ad84a', spr: 'p_plant', rot: true }, p: { n: 2, spread: 0.36, range: 92, cd: 2.2, pspeed: 104, pat: 2 } }),
-    def({ id: 'butterfly', name: 'Papillon', sprites: ['Butterfly', 'ButterflyBlue'], ai: orbit, hp: 12, dmg: 7, speed: 54, r: 5, cost: 1.5, kb: 1.4, fly: true, shot: { color: '#ffd76a' }, p: { n: 2, spread: 0.5, pspeed: 60, cd: 2.4, orbit: 64, pat: 1 } }),
-    def({ id: 'monk', name: 'Moine', sprites: ['Monk', 'Monk2'], ai: striker, hp: 40, dmg: 12, speed: 46, r: 6, cost: 2.5, kb: 0.7, p: { windup: 0.45, reach: 28, pat: 2 } }),
-    def({ id: 'owl', name: 'Hibou', sprites: ['Owl', 'Owl2'], ai: orbit, hp: 22, dmg: 9, speed: 56, r: 6, cost: 2.5, kb: 1.2, fly: true, shot: { color: '#e8d0a0', spr: 'p_kunai', rot: true }, p: { n: 3, spread: 0.18, pspeed: 130, cd: 2.8, orbit: 80, pat: 2 } }),
-    def({ id: 'tengu', name: 'Petit tengu', sprites: ['Tengu', 'Tengu2'], ai: swoop, hp: 28, dmg: 11, speed: 54, r: 6, cost: 3, kb: 1, fly: true, contact: true, p: { mines: 3 } }),
+    def({ id: 'butterfly', name: T('Papillon', 'Butterfly'), sprites: ['Butterfly', 'ButterflyBlue'], ai: orbit, hp: 12, dmg: 7, speed: 54, r: 5, cost: 1.5, kb: 1.4, fly: true, shot: { color: '#ffd76a' }, p: { n: 2, spread: 0.5, pspeed: 60, cd: 2.4, orbit: 64, pat: 1 } }),
+    def({ id: 'monk', name: T('Moine', 'Monk'), sprites: ['Monk', 'Monk2'], ai: striker, hp: 40, dmg: 12, speed: 46, r: 6, cost: 2.5, kb: 0.7, p: { windup: 0.45, reach: 28, pat: 2 } }),
+    def({ id: 'owl', name: T('Hibou', 'Owl'), sprites: ['Owl', 'Owl2'], ai: orbit, hp: 22, dmg: 9, speed: 56, r: 6, cost: 2.5, kb: 1.2, fly: true, shot: { color: '#e8d0a0', spr: 'p_kunai', rot: true }, p: { n: 3, spread: 0.18, pspeed: 130, cd: 2.8, orbit: 80, pat: 2 } }),
+    def({ id: 'tengu', name: T('Petit tengu', 'Lesser Tengu'), sprites: ['Tengu', 'Tengu2'], ai: swoop, hp: 28, dmg: 11, speed: 54, r: 6, cost: 3, kb: 1, fly: true, contact: true, p: { mines: 3 } }),
     // Désert de Cendre
-    def({ id: 'flam', name: 'Feu follet', sprites: ['Flam', 'Flam2'], ai: kamikaze, hp: 11, dmg: 16, speed: 90, r: 5, cost: 1.5, kb: 1.2, fly: true, light: '#ff9a4a' }),
-    def({ id: 'lizard', name: 'Lézard', sprites: ['Lizard', 'Lizard2'], ai: dasher, hp: 24, dmg: 11, speed: 58, r: 5, cost: 2, kb: 1 }),
-    def({ id: 'bomber', name: 'Artificier', sprites: ['NinjaBomb'], ai: mortar, hp: 24, dmg: 13, speed: 42, r: 6, cost: 3, kb: 1, shot: { color: '#3a3448', spr: 'p_bomb' }, p: { n: 2, cd: 3.2, shock: 1 } }),
-    def({ id: 'beast', name: 'Bête cornue', sprites: ['Beast', 'Beast2'], ai: charger, hp: 60, dmg: 16, speed: 36, r: 8, cost: 4, kb: 0.4, scale: 1.2 }),
-    def({ id: 'dragon', name: 'Dragonnet', sprites: ['Dragon', 'DragonYellow'], ai: breather, hp: 52, dmg: 12, speed: 38, r: 7, cost: 5, kb: 0.5, scale: 1.2, light: '#ff9a4a', shot: { color: '#ff7a2a', spr: 'p_fire' } }),
+    def({ id: 'flam', name: T('Feu follet', 'Will-o\'-Wisp'), sprites: ['Flam', 'Flam2'], ai: kamikaze, hp: 11, dmg: 16, speed: 90, r: 5, cost: 1.5, kb: 1.2, fly: true, light: '#ff9a4a' }),
+    def({ id: 'lizard', name: T('Lézard', 'Lizard'), sprites: ['Lizard', 'Lizard2'], ai: dasher, hp: 24, dmg: 11, speed: 58, r: 5, cost: 2, kb: 1 }),
+    def({ id: 'bomber', name: T('Artificier', 'Bombardier'), sprites: ['NinjaBomb'], ai: mortar, hp: 24, dmg: 13, speed: 42, r: 6, cost: 3, kb: 1, shot: { color: '#3a3448', spr: 'p_bomb' }, p: { n: 2, cd: 3.2, shock: 1 } }),
+    def({ id: 'beast', name: T('Bête cornue', 'Horned Beast'), sprites: ['Beast', 'Beast2'], ai: charger, hp: 60, dmg: 16, speed: 36, r: 8, cost: 4, kb: 0.4, scale: 1.2 }),
+    def({ id: 'dragon', name: T('Dragonnet', 'Drakeling'), sprites: ['Dragon', 'DragonYellow'], ai: breather, hp: 52, dmg: 12, speed: 38, r: 7, cost: 5, kb: 0.5, scale: 1.2, light: '#ff9a4a', shot: { color: '#ff7a2a', spr: 'p_fire' } }),
     // Cavernes de Cristal
-    def({ id: 'eye', name: 'Œil errant', sprites: ['Eye', 'Eye2'], ai: shooter, hp: 20, dmg: 12, speed: 36, r: 6, cost: 3, kb: 1, fly: true, shot: { color: '#8af0ff', spr: 'p_ball' }, p: { snipe: 1, windup: 0.8, pspeed: 230, range: 120, cd: 2.6 } }),
-    def({ id: 'mole', name: 'Taupe', sprites: ['Mole', 'Mole2'], ai: burrower, hp: 36, dmg: 12, speed: 40, r: 6, cost: 3, kb: 0.6 }),
-    def({ id: 'spider', name: 'Araignée', sprites: ['SpiderRed', 'SpiderYellow'], ai: leaper, hp: 26, dmg: 13, speed: 50, r: 6, cost: 3, kb: 1 }),
-    def({ id: 'cyclope', name: 'Cyclope', sprites: ['Cyclope', 'Cyclope2'], ai: slammer, hp: 110, dmg: 20, speed: 26, r: 8, cost: 6, kb: 0.15, scale: 1.4 }),
+    def({ id: 'eye', name: T('Œil errant', 'Wandering Eye'), sprites: ['Eye', 'Eye2'], ai: shooter, hp: 20, dmg: 12, speed: 36, r: 6, cost: 3, kb: 1, fly: true, shot: { color: '#8af0ff', spr: 'p_ball' }, p: { snipe: 1, windup: 0.8, pspeed: 230, range: 120, cd: 2.6 } }),
+    def({ id: 'mole', name: T('Taupe', 'Mole'), sprites: ['Mole', 'Mole2'], ai: burrower, hp: 36, dmg: 12, speed: 40, r: 6, cost: 3, kb: 0.6 }),
+    def({ id: 'spider', name: T('Araignée', 'Spider'), sprites: ['SpiderRed', 'SpiderYellow'], ai: leaper, hp: 26, dmg: 13, speed: 50, r: 6, cost: 3, kb: 1 }),
+    def({ id: 'cyclope', name: T('Cyclope', 'Cyclops'), sprites: ['Cyclope', 'Cyclope2'], ai: slammer, hp: 110, dmg: 20, speed: 26, r: 8, cost: 6, kb: 0.15, scale: 1.4 }),
     // Pics Enneigés
-    def({ id: 'mouse', name: 'Rat des neiges', sprites: ['Mouse', 'MouseBlack'], ai: swarmer, hp: 8, dmg: 5, speed: 70, r: 4, cost: 0.4, kb: 1.4, contact: true }),
-    def({ id: 'bear', name: 'Ours', sprites: ['Bear'], ai: charger, hp: 72, dmg: 17, speed: 34, r: 8, cost: 4.5, kb: 0.3, scale: 1.3 }),
-    def({ id: 'reptile', name: 'Homme-lézard', sprites: ['Reptile', 'Reptile2'], ai: striker, hp: 50, dmg: 14, speed: 44, r: 7, cost: 3, kb: 0.6, scale: 1.1, p: { reach: 30, windup: 0.5 } }),
-    def({ id: 'trex', name: 'Tyran', sprites: ['GreyTrex', 'TRex'], ai: charger, hp: 130, dmg: 20, speed: 40, r: 9, cost: 7, kb: 0.1, scale: 1.5, p: { windup: 0.7, charge: 270 } }),
+    def({ id: 'mouse', name: T('Rat des neiges', 'Snow Rat'), sprites: ['Mouse', 'MouseBlack'], ai: swarmer, hp: 8, dmg: 5, speed: 70, r: 4, cost: 0.4, kb: 1.4, contact: true }),
+    def({ id: 'bear', name: T('Ours', 'Bear'), sprites: ['Bear'], ai: charger, hp: 72, dmg: 17, speed: 34, r: 8, cost: 4.5, kb: 0.3, scale: 1.3 }),
+    def({ id: 'reptile', name: T('Homme-lézard', 'Lizardman'), sprites: ['Reptile', 'Reptile2'], ai: striker, hp: 50, dmg: 14, speed: 44, r: 7, cost: 3, kb: 0.6, scale: 1.1, p: { reach: 30, windup: 0.5 } }),
+    def({ id: 'trex', name: T('Tyran', 'Tyrant'), sprites: ['GreyTrex', 'TRex'], ai: charger, hp: 130, dmg: 20, speed: 40, r: 9, cost: 7, kb: 0.1, scale: 1.5, p: { windup: 0.7, charge: 270 } }),
     // Néant Épicé
-    def({ id: 'skull', name: 'Crâne maudit', sprites: ['Skull', 'SkullBlue'], ai: charger, hp: 20, dmg: 12, speed: 44, r: 6, cost: 2, kb: 1, fly: true, p: { windup: 0.55, charge: 230 } }),
-    def({ id: 'sorcerer', name: 'Sorcier', sprites: ['SorcererBlack', 'SorcererOrange', 'NinjaMageBlack'], ai: shooter, hp: 28, dmg: 13, speed: 38, r: 6, cost: 3.5, kb: 1, shot: { color: '#c06bff', spr: 'p_bigball' }, p: { n: 1, grow: 1, spread: 0.28, range: 110, cd: 2.8, pspeed: 78, pat: 3 } }),
+    def({ id: 'skull', name: T('Crâne maudit', 'Cursed Skull'), sprites: ['Skull', 'SkullBlue'], ai: charger, hp: 20, dmg: 12, speed: 44, r: 6, cost: 2, kb: 1, fly: true, p: { windup: 0.55, charge: 230 } }),
+    def({ id: 'sorcerer', name: T('Sorcier', 'Sorcerer'), sprites: ['SorcererBlack', 'SorcererOrange', 'NinjaMageBlack'], ai: shooter, hp: 28, dmg: 13, speed: 38, r: 6, cost: 3.5, kb: 1, shot: { color: '#c06bff', spr: 'p_bigball' }, p: { n: 1, grow: 1, spread: 0.28, range: 110, cd: 2.8, pspeed: 78, pat: 3 } }),
     def({ id: 'vampire', name: 'Vampire', sprites: ['Vampire'], ai: teleporter, hp: 44, dmg: 13, speed: 50, r: 6, cost: 4, kb: 0.8, shot: { color: '#ff3b5c', spr: 'p_ball' }, p: { n: 5 } }),
-    def({ id: 'shaman', name: 'Chaman', sprites: ['Shaman'], ai: summoner, hp: 30, dmg: 0, speed: 42, r: 6, cost: 4, kb: 1, minion: 'skull' }),
+    def({ id: 'shaman', name: T('Chaman', 'Shaman'), sprites: ['Shaman'], ai: summoner, hp: 30, dmg: 0, speed: 42, r: 6, cost: 4, kb: 1, minion: 'skull' }),
     def({ id: 'demon', name: 'Oni', sprites: ['DemonRed', 'DemonGreen'], ai: slammer, hp: 90, dmg: 18, speed: 40, r: 8, cost: 5.5, kb: 0.3, scale: 1.3, p: { radius: 40, rocks: 6, waves: 2 } }),
   ].map((d) => [d.id, d]),
 );

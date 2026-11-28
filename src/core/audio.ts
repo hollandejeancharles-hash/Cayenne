@@ -18,7 +18,7 @@ type Mode = 'off' | 'calm' | 'battle' | 'boss';
  * prendre le relais. */
 const v = (base: string, n: number): string[] => Array.from({ length: n }, (_, i) => `${base}-${i + 1}`);
 const SAMPLES: Partial<Record<Sfx, [string[], number]>> = {
-  slash: [v('slash', 3), 0.55], slash3: [v('slash3', 2), 0.7], thrust: [v('thrust', 2), 0.6], hit: [v('hit', 4), 0.6], crit: [v('crit', 2), 0.65],
+  slash: [v('slash', 3), 0.55], slash3: [v('slash3', 2), 0.7], thrust: [v('thrust', 2), 0.6], hit: [v('hit', 4), 0.6], crit: [['hit6'], 0.6],
   kill: [v('kill', 3), 0.55], dash: [v('dash', 2), 0.45], hurt: [v('hurt', 2), 0.85], special: [['fireball'], 0.45], shoot: [v('shoot', 3), 0.22],
   gun: [v('gun', 3), 0.42], blast: [v('blast', 2), 0.6], throw: [v('throw', 2), 0.45], reload: [['reload'], 0.35], empty: [['empty'], 0.4],
   dodge: [['dodge'], 0.6], ult: [['ult'], 0.85], shock: [['shock'], 0.55],

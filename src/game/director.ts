@@ -1,6 +1,7 @@
 // Metteur en scène : compose chaque vague à partir d'un budget, fait évoluer les ennemis
 // (une mutation cumulative par vague) et place un gardien toutes les cinq vagues.
 
+import { T } from '../core/i18n';
 import { BOSSES } from './bosses';
 import { ENEMIES, type EnemyDef } from './enemies';
 import { LORE } from './story';
@@ -18,14 +19,14 @@ export interface MutationDef {
 }
 
 export const MUTATIONS: MutationDef[] = [
-  { id: 'armored', name: 'Carapace', text: (l) => `PV ennemis +${18 * l} %`, max: 99, from: 2 },
-  { id: 'swift', name: 'Vélocité', text: (l) => `Vitesse ennemie +${8 * l} %`, max: 6, from: 2 },
-  { id: 'fierce', name: 'Férocité', text: (l) => `Dégâts ennemis +${12 * l} %`, max: 99, from: 2 },
-  { id: 'swarm', name: 'Essaim', text: (l) => `Ennemis ${15 * l} % plus nombreux`, max: 8, from: 2 },
-  { id: 'haste', name: 'Frénésie', text: (l) => `Les ennemis attaquent ${10 * l} % plus souvent`, max: 5, from: 3 },
-  { id: 'elite', name: 'Champions', text: (l) => `${8 * l} % des ennemis deviennent des élites`, max: 5, from: 4 },
-  { id: 'volatile', name: 'Instabilité', text: (l) => `Les ennemis vaincus libèrent ${2 + l} projectiles`, max: 4, from: 5 },
-  { id: 'regen', name: 'Régénération', text: (l) => `Les ennemis régénèrent ${l} % de PV par seconde`, max: 4, from: 6 },
+  { id: 'armored', name: 'Carapace', text: (l) => T(`PV ennemis +${18 * l} %`, `Enemy HP +${18 * l}%`), max: 99, from: 2 },
+  { id: 'swift', name: T('Vélocité', 'Velocity'), text: (l) => T(`Vitesse ennemie +${8 * l} %`, `Enemy speed +${8 * l}%`), max: 6, from: 2 },
+  { id: 'fierce', name: T('Férocité', 'Ferocity'), text: (l) => T(`Dégâts ennemis +${12 * l} %`, `Enemy damage +${12 * l}%`), max: 99, from: 2 },
+  { id: 'swarm', name: T('Essaim', 'Swarm'), text: (l) => T(`Ennemis ${15 * l} % plus nombreux`, `${15 * l}% more enemies`), max: 8, from: 2 },
+  { id: 'haste', name: T('Frénésie', 'Frenzy'), text: (l) => T(`Les ennemis attaquent ${10 * l} % plus souvent`, `Enemies attack ${10 * l}% more often`), max: 5, from: 3 },
+  { id: 'elite', name: 'Champions', text: (l) => T(`${8 * l} % des ennemis deviennent des élites`, `${8 * l}% of enemies become elites`), max: 5, from: 4 },
+  { id: 'volatile', name: T('Instabilité', 'Volatility'), text: (l) => T(`Les ennemis vaincus libèrent ${2 + l} projectiles`, `Defeated enemies release ${2 + l} projectiles`), max: 4, from: 5 },
+  { id: 'regen', name: T('Régénération', 'Regeneration'), text: (l) => T(`Les ennemis régénèrent ${l} % de PV par seconde`, `Enemies regenerate ${l}% HP per second`), max: 4, from: 6 },
 ];
 
 export function roman(n: number): string {
@@ -92,7 +93,7 @@ export class Director {
     this.t = 3.4;
     g.zoom = 1.24; // plan d'ensemble : la caméra recule sur la nouvelle terre
     const b = g.world.biome;
-    g.ui.banner({ kicker: `ACTE ${roman(this.act)}`, title: b.name, kanji: b.kanji, quote: LORE[b.id], lines: [], kind: 'act' });
+    g.ui.banner({ kicker: T(`ACTE ${roman(this.act)}`, `ACT ${roman(this.act)}`), title: b.name, kanji: b.kanji, quote: LORE[b.id], lines: [], kind: 'act' });
     g.audio.sfx('start');
   }
 
@@ -120,7 +121,7 @@ export class Director {
       this.lastId = m.id;
       const l = (this.mut[m.id] = this.level(m.id) + 1);
       this.last = { name: `${m.name} ${roman(l)}`, text: m.text(l) };
-      lines.push(`Évolution · ${this.last.name} — ${this.last.text}`);
+      lines.push(T(`Évolution · ${this.last.name} — ${this.last.text}`, `Evolution · ${this.last.name} — ${this.last.text}`));
     }
     g.haste = 1 + 0.1 * this.level('haste');
 
@@ -131,7 +132,7 @@ export class Director {
     const count = cycle > 0 ? biome.roster.length : Math.min(biome.roster.length, step + 2);
     const allowed: EnemyDef[] = biome.roster.slice(0, count).map((id) => ENEMIES[id]);
     const fresh = cycle === 0 ? (step === 0 ? allowed : step + 1 < biome.roster.length ? [allowed[count - 1]] : []) : [];
-    if (fresh.length) lines.push(`${fresh.length > 1 ? 'Nouveaux ennemis' : 'Nouvel ennemi'} · ${fresh.map((d) => d.name).join(', ')}`);
+    if (fresh.length) lines.push(`${fresh.length > 1 ? T('Nouveaux ennemis', 'New enemies') : T('Nouvel ennemi', 'New enemy')} · ${fresh.map((d) => d.name).join(', ')}`);
 
     // Deux ou trois espèces en vedette, la plus récente toujours présente.
     const shuffled = allowed.slice(0, -1).sort(() => g.rng.next() - 0.5);
@@ -160,8 +161,8 @@ export class Director {
     this.phase = 'spawn';
     this.groupT = 1.1;
     // Le gardien se présente lui-même : sa bannière tombe après son entrée en scène.
-    if (boss) this.bossCard = { kicker: `Gardien · Vague ${w}`, title: bossName, face, lines, kind: 'boss' };
-    else g.ui.banner({ kicker: g.world.biome.name, title: `Vague ${w}`, lines, kind: 'wave' });
+    if (boss) this.bossCard = { kicker: T(`Gardien · Vague ${w}`, `Guardian · Wave ${w}`), title: bossName, face, lines, kind: 'boss' };
+    else g.ui.banner({ kicker: g.world.biome.name, title: T(`Vague ${w}`, `Wave ${w}`), lines, kind: 'wave' });
     g.audio.sfx(boss ? 'boss' : 'wave');
   }
 
