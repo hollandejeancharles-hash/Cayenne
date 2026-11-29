@@ -828,8 +828,10 @@ export class UI {
   }
 
   /** Carton d'arrêt sur image : un kanji et quelques mots frappés en travers de l'écran. */
-  stamp(kanji: string, text: string, seconds: number): void {
+  /** `low` : la bande passe dans le bas de l'image (cartons des gardiens, qui occupent le centre). */
+  stamp(kanji: string, text: string, seconds: number, low = false): void {
     const el = this.$('cine-stamp');
+    el.classList.toggle('low', low);
     this.$('cine-stamp-kanji').textContent = kanji;
     this.$('cine-stamp-text').textContent = text;
     el.style.setProperty('--dur', Math.round(seconds * 1000) + 'ms');

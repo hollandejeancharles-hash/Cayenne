@@ -97,7 +97,9 @@ const LAYERS: Record<string, Record<string, LayerRule>> = {
 /** Pistes oubliées dès qu'elles ne jouent plus, qu'on n'entend qu'en passant : le gardien (base
  * et phases) ne revient que cinq vagues plus loin ; le thème du titre, le prologue et la défaite
  * entre deux parties. L'ambiance et le choix des épices, qui alternent à chaque vague, restent. */
-const RELEASE_ON_LEAVE = new Set(['gardien', 'title', 'prologue', 'defaite']);
+const RELEASE_ON_LEAVE = new Set(['gardien', 'title', 'prologue', 'defaite', 'generique']);
+/** Pistes jouées une seule fois, sans boucle : le générique de début. */
+const ONESHOT = new Set(['generique']);
 /** Lissage de l'intensité (constantes de temps, s) : elle monte en ~0,6 s, retombe en ~2,5 s. */
 const INTENSITY_UP = 0.2;
 const INTENSITY_DOWN = 0.8;
@@ -385,6 +387,17 @@ export class AudioSys {
   /** État de la musique, pour les tests et le débogage : piste qui joue, intensité lissée, phase,
    * gain courant de chaque couche jointe à la piste (la base n'y figure pas : elle est toujours
    * à 1 ; une couche pas encore décodée non plus). */
+  /** Depuis combien de secondes la piste `name` joue, d'après l'horloge audio ; `null` si elle ne
+   * joue pas (encore) : décodage en cours, autre piste, son indisponible. Le montage du générique
+   * s'y cale. */
+  musicClock(name: string): number | null {
+    const v = this.voice;
+    const ctx = this.ctx;
+    if (!ctx || !v || v.name !== name) return null;
+    const t = ctx.currentTime - v.t0;
+    return t >= 0 ? t : null;
+  }
+
   musicState(): { track: string | null; intensity: number; phase: number; layers: Record<string, number> } {
     const v = this.voice;
     return {
@@ -655,7 +668,7 @@ export class AudioSys {
     out.connect(this.trackGain!);
     const src = ctx.createBufferSource();
     src.buffer = set.base;
-    src.loop = true;
+    src.loop = !ONESHOT.has(name);
     src.connect(out);
     src.start(t0);
     const voice: Voice = { name, t0, ready: false, out, srcs: [src], layers: [] };

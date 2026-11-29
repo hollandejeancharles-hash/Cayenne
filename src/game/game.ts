@@ -1122,8 +1122,11 @@ export class Game {
     p.gunT = 0;
     p.gunKick = 0;
     p.dashing = false;
+    p.ultT = 0;
+    p.charge = 0;
     p.lx = 0;
     p.ly = 0;
+    c.beat = undefined; // chaque tableau du générique bat dès sa première image
     sc.setup(this, c);
     this.hero.update(0, p, true);
     const [tx, ty] = this.cineTarget();
@@ -1428,6 +1431,17 @@ export class Game {
           else this.ui.cineSay(lines[c.line]);
         } else this.storyNext();
       }
+    } else if (sc.sync) {
+      // Montage calé sur la musique : on attend qu'elle parte (3 s au plus), puis son horloge
+      // mène ; si elle cale (son coupé, contexte suspendu), le temps réel prend le relais.
+      const clock = this.audio.musicClock(sc.sync);
+      c.mt ??= 0;
+      if (clock !== null && clock !== c.clock) {
+        c.clock = clock;
+        c.mt = clock;
+      } else if (c.mt > 0 || clock !== null || (c.wait = (c.wait ?? 0) + real) > 3) c.mt += real;
+      const next = c.scenes[c.i + 1];
+      if (c.mt >= (next?.at ?? (sc.at ?? 0) + sc.dur)) this.storyNext();
     } else if (c.t >= sc.dur) this.storyNext();
   }
 

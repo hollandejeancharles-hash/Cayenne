@@ -17,8 +17,12 @@ piment ; il en naquit un garçon aux yeux de braise. Une vague vaincue, une épi
 
 La première partie s'ouvre sur une **cinématique d'histoire** d'environ une minute, jouée par
 le moteur du jeu lui-même à la manière d'une console de poche : plans qui glissent, boîte de
-texte, transitions en mosaïque ou à l'iris, bulles d'émotion, arrêts sur image, générique en
-pleine course. Aucun portrait : tout passe par les sprites. `Entrée`, clic ou toucher pour
+texte, transitions en mosaïque ou à l'iris, bulles d'émotion, arrêts sur image. Aucun portrait :
+tout passe par les sprites. Elle finit sur un **générique façon ouverture d'anime** (45 s), monté
+sur son propre thème et calé sur l'horloge de la musique, une coupe par mesure : le noir et deux
+coups de taiko, la course à travers les terres sous « Black Cloud Studio » puis « Mothzr », les
+huit gardiens en cartons nommés sur la montée, le refrain en action (lame, akimbo, esquive
+parfaite, iaï, Ultime), le logo sur l'accord final. `Entrée`, clic ou toucher pour
 avancer, `Échap` pour passer ; bouton « Histoire » de l'écran titre pour la revoir. En jeu,
 chaque terre rappelle ce qu'elle a perdu.
 
@@ -359,7 +363,8 @@ texte, écrire les deux.
 | Piste | Moment | Auteur |
 | ----- | ------ | ------ |
 | `title` — « Quest for the Crystal Peak » | écran titre, générique de fin (et l'interlude de l'Écho) | Mothzr |
-| `prologue` | prologue, générique et épilogue | Mothzr |
+| `prologue` | prologue et épilogue | Mothzr |
+| `generique` | générique de début (joué une fois, sans boucle) | `scripts/music.py` |
 | `ambiance` (+ couches `combat`, `tension`) | les huit terres, toutes les vagues | `scripts/music.py` |
 | `gardien` (+ couches `phase2`, `phase3`) | combats de gardiens | `scripts/music.py` |
 | `epices` | choix des épices | `scripts/music.py` |

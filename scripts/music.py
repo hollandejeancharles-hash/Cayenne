@@ -900,7 +900,121 @@ def defaite():
     return master(tr.mix(rt=3.4, damp=4200), -23.0)
 
 
-TRACKS = {"ambiance": ambiance, "gardien": gardien, "epices": epices, "defaite": defaite}
+# ── Le générique de début ────────────────────────────────────────────────────
+
+# Mesures où tombent les coupes du montage (src/game/story.ts, `OP`) : à garder en accord.
+OP_BPM = 140
+OP_BARS = 26
+
+
+def generique():
+    """Le générique de début, façon ouverture d'anime — 140 BPM, 26 mesures (44,6 s), mi mineur,
+    d'un seul tenant (le jeu ne le boucle pas). Deux coups de taiko dans le noir et un roulement
+    (mesures 0-1) ; le motif à l'onde carrée sur la batterie, le koto en riff (A, 2-9) ; les
+    gardiens sur une montée sombre, chœur et cuivres qui frappent deux fois par mesure, coupée
+    net sur le dernier temps (10-13) ; le refrain plein, le motif aux cuivres et à l'onde carrée
+    une octave au-dessus, arpèges de console (14-21) ; l'accord final qui sonne sous le logo
+    (22-25). Les coupes du montage tombent sur ces mesures."""
+    tr = Track(OP_BARS, OP_BPM)
+    PROG = [chord("E3", "G3", "B3"), chord("C3", "E3", "G3"), chord("D3", "F#3", "A3"), chord("B2", "D#3", "F#3")]
+
+    # Le noir : deux grands coups, deux cloches, un roulement qui monte.
+    tr.put(taiko(1.0, 0.75), 0, send=0.55)
+    tr.put(pad(chord("E2", "B2", "E3"), 8 * tr.beat, 0.55, lp=650, attack=0.6, release=1.0), 0, send=0.5)
+    tr.put(bell(midi("B4"), 3.0, 0.45), 0, pan=0.25, send=0.6)
+    tr.put(bell(midi("E5"), 3.0, 0.35), 2, pan=-0.25, send=0.6)
+    tr.put(taiko(0.85, 0.85), 4, send=0.5)
+    for s in range(8):
+        tr.put(taiko(0.25 + 0.6 * s / 8, 1.4), 6 + s * 0.25, pan=-0.3 if s % 2 else 0.3, send=0.25)
+    tr.put(riser(4 * tr.beat, 0.6), 4, send=0.3)
+
+    # A : la course à travers les terres.
+    for bar in range(2, 10):
+        beat = bar * 4
+        ch = PROG[(bar - 2) % 4]
+        root = ch[0]
+        for b in (0, 1.5, 2, 3.5):
+            tr.put(kick(0.6), beat + b)
+        tr.put(taiko(0.7), beat, pan=-0.15, send=0.3)
+        for b in (1, 3):
+            tr.put(ka(0.6), beat + b, pan=0.3)
+        for h in np.arange(0, 4, 0.5):
+            tr.put(hat(0.4 if h % 1 == 0.5 else 0.3), beat + h, pan=0.3, send=0.08)
+        for j, iv in enumerate((0, 0, 12, 0, 7, 0, 12, 7)):
+            tr.put(tri(root - 12 + iv, 0.4 * tr.beat, 0.8), beat + j * 0.5, send=0.03)
+        riff = [ch[0] + 12, ch[2] + 12, ch[1] + 12, ch[2] + 12, ch[0] + 24, ch[2] + 12, ch[1] + 12, ch[2] + 12]
+        for j, m in enumerate(riff):
+            tr.put(koto(m, 0.35 * tr.beat, 0.45, bright=1.5), beat + j * 0.5, pan=-0.45, send=0.15)
+        if bar in (2, 6):
+            tr.put(stab([c + 12 for c in ch], 0.85), beat, send=0.4)
+    for at, phrase in ((2, MOTIF), (4, ANSWER), (6, MOTIF), (8, CADENCE)):
+        play(tr, pulse, phrase, at * 4, 12, 0.7, 0.1, 0.3, duty=0.25, lp=3000, vib=0.004)
+    play(tr, flute, MOTIF, 6 * 4, 12, 0.45, 0.35, 0.4)
+    play(tr, flute, CADENCE, 8 * 4, 12, 0.45, 0.35, 0.4)
+
+    # Les gardiens : montée sombre, deux coups de cuivres par mesure (un gardien par coup).
+    PRE = [chord("C3", "E3", "G3"), chord("D3", "F#3", "A3"), chord("E3", "G3", "B3"), chord("B2", "D#3", "F#3")]
+    for i, bar in enumerate(range(10, 14)):
+        beat = bar * 4
+        ch = PRE[i]
+        tr.put(choir([c + 12 for c in ch], 4 * tr.beat, 0.7, attack=0.4), beat, send=0.55)
+        for b in (0, 2):
+            tr.put(brass(ch, 0.9 * tr.beat, 0.8), beat + b, pan=0.15, send=0.35)
+            tr.put(taiko(1.0, 1.0), beat + b, send=0.35)
+        for b in range(4):
+            tr.put(kick(0.6), beat + b)
+            tr.put(tri(ch[0] - 12, 0.8 * tr.beat, 0.8), beat + b, send=0.03)
+        if bar >= 12:
+            for h in np.arange(0, 4, 0.25):
+                tr.put(hat(0.15 + 0.25 * ((bar - 12) * 4 + h) / 8), beat + h, pan=0.3, send=0.08)
+    # Roulement, puis plus rien sur le dernier demi-temps : le refrain tombe dans le vide.
+    for s in range(6):
+        tr.put(taiko(0.4 + 0.1 * s, 1.5), 13 * 4 + 2 + s * 0.25, pan=-0.3 if s % 2 else 0.3, send=0.2)
+    tr.put(riser(7.5 * tr.beat, 0.75), 12 * 4, send=0.3)
+
+    # Le refrain : tout donne.
+    LINE = [0, 0, 7, 0, 0, 1, 0, 7, 0, 0, 7, 0, 2, 0, 1, 0]
+    for bar in range(14, 22):
+        beat = bar * 4
+        ch = PROG[(bar - 14) % 4]
+        for b in (0, 0.75, 1.5, 2, 2.75, 3.5):
+            tr.put(kick(0.85), beat + b)
+        tr.put(taiko(1.0), beat, pan=-0.15, send=0.3)
+        tr.put(taiko(0.6, 1.3), beat + 2, pan=0.15, send=0.3)
+        for b in (1, 3):
+            tr.put(ka(0.8), beat + b, pan=0.3)
+            tr.put(hat(0.55, True), beat + b, pan=-0.2, send=0.15)
+        for h in np.arange(0, 4, 0.25):
+            tr.put(hat(0.3 if h % 0.5 == 0 else 0.18), beat + h, pan=0.3, send=0.08)
+        for s, st in enumerate(LINE):
+            tr.put(tri(degree(ch[0] - 12, st, scale_for(ch)), 0.2 * tr.beat, 0.85), beat + s * 0.25, send=0.03)
+        tr.put(brass(ch, 1.6 * tr.beat, 0.8), beat, pan=0.2, send=0.3)
+        tr.put(brass(ch, 0.4 * tr.beat, 0.6), beat + 3.5, pan=0.2, send=0.3)
+        if bar % 2 == 0:
+            tr.put(choir([c + 12 for c in ch] + [ch[0] + 24], 8 * tr.beat, 0.7), beat, send=0.55)
+        notes = [ch[0] + 24, ch[1] + 24, ch[2] + 24, ch[0] + 36]
+        for s in range(16):
+            tr.put(pulse(notes[s % 4], 0.18 * tr.beat, 0.32, duty=0.125, lp=3000), beat + s * 0.25, pan=0.45 if s % 2 else -0.45, send=0.25)
+    tr.put(stab(chord("E4", "G4", "B4", "E5"), 1.0), 14 * 4, send=0.45)
+    for at, phrase in ((14, MOTIF), (16, ANSWER), (18, MOTIF), (20, CADENCE)):
+        play(tr, pulse, phrase, at * 4, 12, 0.95, 0.05, 0.3, duty=0.25, lp=3400, vib=0.004)
+        play(tr, pulse, phrase, at * 4, 24, 0.35, 0.3, 0.4, duty=0.125, lp=4200)
+        for b, d, n in phrase:
+            tr.put(brass([midi(n) + 12], d * tr.beat, 0.8 * RNG.uniform(0.9, 1.05), attack=0.03), at * 4 + b, pan=-0.15, send=0.3)
+
+    # L'accord final, sous le logo : il sonne, et s'éteint avant la fin du tampon.
+    end = 22 * 4
+    tr.put(stab(chord("E3", "B3", "E4", "G4", "B4"), 1.0), end, send=0.5)
+    tr.put(taiko(1.0, 0.7), end, send=0.55)
+    tr.put(kick(0.9), end)
+    tr.put(choir(chord("E4", "G4", "B4", "E5"), 9 * tr.beat, 0.8, attack=0.1, release=2.0), end, send=0.6)
+    tr.put(pad(chord("E2", "B2", "E3", "G3"), 9 * tr.beat, 0.7, lp=1100, attack=0.05, release=2.2), end, send=0.5)
+    for k, n in enumerate(("E5", "B5", "E6")):
+        tr.put(bell(midi(n), 3.5, 0.4 - 0.08 * k), end + 2 + k, pan=(-0.3, 0.3, 0.0)[k], send=0.65)
+    return master(tr.mix(rt=2.0, damp=6000), -18.5)
+
+
+TRACKS = {"ambiance": ambiance, "gardien": gardien, "epices": epices, "defaite": defaite, "generique": generique}
 # Qualité Vorbis de chaque fichier (5 par défaut) : les couches ajoutées, en partie masquées par
 # la base, se contentent de moins ; l'ensemble ajoute environ 5 Mo à la bande originale.
 QUALITY = {"ambiance": 4, "ambiance-combat": 3, "ambiance-tension": 2, "gardien": 4, "gardien-phase2": 3, "gardien-phase3": 2}

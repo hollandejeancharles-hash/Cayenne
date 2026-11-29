@@ -43,6 +43,12 @@ export interface Cine {
   /** Le joueur a demandé à passer. */
   skip: boolean;
   then: () => void;
+  /** Montage calé sur une musique (générique) : son temps (s), le dernier relevé de l'horloge
+   * audio, l'attente de la musique, le dernier temps battu. */
+  mt?: number;
+  clock?: number;
+  wait?: number;
+  beat?: number;
 }
 
 export interface Scene {
@@ -71,6 +77,10 @@ export interface Scene {
   gray?: [number, number];
   /** Lignes de vitesse (courses du générique). */
   speed?: boolean;
+  /** Montage calé sur la musique `sync` : le tableau commence quand elle atteint `at` secondes
+   * (et dure `dur` si l'horloge audio fait défaut). */
+  sync?: string;
+  at?: number;
   setup: (g: Game, c: Cine) => void;
   update?: (g: Game, c: Cine, dt: number) => void;
 }
@@ -626,11 +636,269 @@ export function opening(): Scene[] {
         }
       },
     },
-    runScene(1, ['slime', 'larva', 'bat'], cards[0]),
-    runScene(4, ['racoon', 'tengu', 'butterfly'], cards[1]),
-    runScene(5, ['lizard', 'flam', 'beast'], cards[2]),
-    ...(cards[3] ? [runScene(7, ['mouse', 'bear', 'mouse'], cards[3])] : []),
-    runScene(8, ['skull', 'skull', 'demon'], undefined, true),
+    ...anime(cards[0], cards[3]),
+  ];
+}
+
+// ── Générique de début : un montage façon ouverture d'anime ──
+//
+// Calé sur generique.ogg (scripts/music.py) : 140 BPM, chaque tableau commence sur une mesure
+// de la musique (`at`), d'après son horloge. Le noir et deux coups de taiko ; la course à
+// travers les terres sous les deux noms ; les huit gardiens, un par demi-mesure, sur la montée
+// sombre ; le refrain en action (lame, akimbo, esquive parfaite, iaï, Ultime) ; le logo sur
+// l'accord final.
+
+const OP_BEAT = 60 / 140;
+const OP_BAR = OP_BEAT * 4;
+
+/** Un tableau du montage : il commence à la mesure `bar` et en dure `bars`. */
+function cut(bar: number, bars: number, s: Omit<Scene, 'dur' | 'at' | 'sync'>): Scene {
+  return { enter: 'cut', ...s, sync: 'generique', at: bar * OP_BAR, dur: bars * OP_BAR };
+}
+
+/** Un coup sur le temps : une secousse et un bref flou radial vers Cayenne (le zoom de la
+ * caméra, lui, ne bouge pas en cours de tableau : il redimensionnerait l'image à chaque fois). */
+function hit(g: Game, k: number): void {
+  g.shake(3 * k);
+  g.vfx.pulse({ zoom: 0.45 * k, ca: 0.003 * k, x: g.player.x, y: g.player.y - 8 });
+}
+
+/** Un temps de la musique vient de tomber (`every` : en temps ; 4 = la mesure). */
+function onBeat(c: Cine, every = 1): boolean {
+  if (c.clock === undefined && !c.mt) return false; // la musique n'est pas encore partie
+  const b = Math.floor((c.mt ?? 0) / (OP_BEAT * every) + 1e-3);
+  if (b === c.beat) return false;
+  c.beat = b;
+  return true;
+}
+
+/** Course : Cayenne file dans une direction, ses poursuivants derrière, la caméra un peu devant. */
+function runCut(bar: number, bars: number, act: number, fx: number, fy: number, chasers: string[], credit?: [string, string]): Scene {
+  return cut(bar, bars, {
+    act,
+    credit,
+    speed: true,
+    zoom: [1.3, 1.3],
+    setup: (g, c) => {
+      c.ox = -30 * fx;
+      hero(g, 0, 0, fx, fy, 84);
+      chasers.forEach((id, i) => {
+        const back = 70 + i * 24;
+        const side = (i % 2 ? -1 : 1) * (8 + i * 5);
+        g.actor(id, -fx * back - fy * side, -fy * back + fx * side, fx * (78 - i * 3), fy * (78 - i * 3));
+      });
+    },
+    update: (g, c) => {
+      if (onBeat(c, 4)) hit(g, 0.5);
+    },
+  });
+}
+
+/** Carton de gardien : il se dresse, drainé par la Fadeur, son nom frappé en travers. */
+function guardianCut(bar: number, act: number, id: string, first: boolean): Scene {
+  let name = '';
+  return cut(bar, 0.5, {
+    act,
+    // Un seul éclair blanc pour les huit : les suivants tombent en coupe franche.
+    enter: first ? 'flash' : 'cut',
+    zoom: [1.3, 1.3],
+    gray: [0.5, 0.65],
+    setup: (g, c) => {
+      hideHero(g);
+      const e = guest(g, id, 0, 8);
+      e.face = act % 2 ? -1 : 1;
+      e.pose = 0.4;
+      e.scale *= 2; // en pied, comme sur un carton de présentation
+      name = e.def.name;
+      c.focus = { x: 0, y: -22 };
+      g.ring(0, 0, 8, 90, '#ff3b5c', 0.5);
+      hit(g, 0.8);
+    },
+    update: (g, c) => {
+      // Le nom se frappe une fois le tableau installé (son installation efface les cartons).
+      if (c.line) return;
+      c.line = 1;
+      g.ui.stamp(g.world.biome.kanji, name, OP_BAR * 0.5, true);
+    },
+  });
+}
+
+function anime(studio?: [string, string], author?: [string, string]): Scene[] {
+  const guardians: [number, string][] = [[1, 'king'], [2, 'frog'], [3, 'shogun'], [4, 'tanuki'], [5, 'brasier'], [6, 'cyclop'], [7, 'esprit'], [8, 'daitengu']];
+  return [
+    // Le noir : Cayenne, de dos, face au monde délavé ; deux coups de taiko, un roulement.
+    cut(0, 2, {
+      act: 8,
+      music: 'generique',
+      zoom: [1.5, 1.5],
+      gray: [0.85, 0.85],
+      setup: (g, c) => {
+        hero(g, 0, 0, 0, -1);
+        c.focus = { x: 0, y: -16 };
+      },
+      update: (g, c) => {
+        if (!onBeat(c, 4)) return;
+        hit(g, 0.9);
+        g.burst(g.player.x, g.player.y - 10, '#ff7a2a', 10, 70);
+      },
+    }),
+    // La course à travers les terres, sous les deux noms.
+    { ...runCut(2, 2, 1, 1, 0, ['slime', 'larva', 'bat'], studio), enter: 'flash' },
+    runCut(4, 1, 2, -1, 0, ['kappa', 'snake', 'axolot']),
+    runCut(5, 1, 3, 0, 1, ['skeleton', 'ninja']),
+    runCut(6, 2, 4, 1, 0, ['racoon', 'tengu', 'butterfly'], author),
+    runCut(8, 1, 5, -1, 0, ['lizard', 'flam', 'beast']),
+    runCut(9, 1, 6, 0.7, -0.7, ['bat', 'eye', 'spider']),
+    // Les huit gardiens, un par coup de cuivres.
+    ...guardians.map(([act, id], i) => guardianCut(10 + i * 0.5, act, id, i === 0)),
+    // Le refrain. La lame : un ennemi tombe à chaque temps.
+    cut(14, 1, {
+      act: 7,
+      enter: 'flash',
+      zoom: [1.4, 1.4],
+      setup: (g, c) => {
+        hero(g, 0, 0, 1, 0);
+        c.focus = { x: 0, y: -10 };
+        for (let i = 0; i < 4; i++) {
+          const a = -0.4 + i * 1.1;
+          g.actor(['mouse', 'bear', 'reptile', 'mouse'][i], Math.cos(a) * 26, Math.sin(a) * 20, -Math.cos(a) * 12, -Math.sin(a) * 10);
+        }
+        g.impact(0.6);
+      },
+      update: (g, c) => {
+        if (onBeat(c)) strikeNearest(g, c);
+      },
+    }),
+    // Les akimbo : une volée qui balaie ce qui arrive.
+    cut(15, 1, {
+      act: 8,
+      zoom: [1.3, 1.3],
+      setup: (g, c) => {
+        hero(g, -30, 0, 1, 0);
+        c.focus = { x: 10, y: -10 };
+        for (let i = 0; i < 4; i++) g.actor(i % 2 ? 'skull' : 'sorcerer', 60 + i * 18, (i % 2 ? -1 : 1) * (6 + i * 6), -40, 0);
+      },
+      update: (g, c, dt) => {
+        gunNearest(g, c, dt, 0.09);
+        if (onBeat(c, 2)) hit(g, 0.4);
+      },
+    }),
+    // L'esquive parfaite : la couronne d'orbes se referme, Cayenne passe au travers.
+    cut(16, 1, {
+      act: 5,
+      zoom: [1.4, 1.4],
+      setup: (g, c) => {
+        hero(g, 0, 0, 1, 0);
+        c.focus = { x: 0, y: -10 };
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * TAU;
+          g.enemyBullet(Math.cos(a) * 70, -7 + Math.sin(a) * 56, a + Math.PI, 70, 0, { color: '#ff8a3a' }, 3, { fam: 'orb' });
+        }
+      },
+      update: (g, c) => {
+        const p = g.player;
+        if (c.line === 0 && c.t > OP_BEAT * 1.6) {
+          c.line = 1;
+          p.dashing = true;
+          p.vx = 260;
+          g.setView(1, 0);
+          g.vfx.perfect(p.x, p.y - 8);
+          g.freeze(OP_BEAT * 1.2, '避', T('Esquive parfaite', 'Perfect dodge'));
+        }
+        if (p.dashing) {
+          c.m -= 1 / 60;
+          if (c.m <= 0) {
+            c.m = 0.05;
+            g.ghosts.push({ x: p.x, y: p.y, img: g.hero.silhouette('#4dffa0'), flip: p.face < 0, t: 0.26 });
+          }
+          if (c.t > OP_BEAT * 2.3) {
+            p.dashing = false;
+            p.vx = 0;
+          }
+        }
+      },
+    }),
+    // L'iaï : un trait à travers la ligne, et tout tombe un temps plus tard.
+    cut(17, 1, {
+      act: 3,
+      zoom: [1.3, 1.3],
+      setup: (g, c) => {
+        hero(g, -70, 0, 1, 0);
+        c.focus = { x: 0, y: -10 };
+        for (let i = 0; i < 4; i++) g.actor(['samurai', 'ninja', 'samurai', 'monk'][i], -30 + i * 26, (i % 2 ? -1 : 1) * 4, 0, 0);
+      },
+      update: (g, c) => {
+        const p = g.player;
+        if (c.line === 0 && c.t > OP_BEAT * 0.9) {
+          c.line = 1;
+          g.vfx.iai(p.x, p.y - 8, 80, -8, '#ff3b5c');
+          p.x = 80;
+          g.audio.sfx('slash3');
+          g.setView(-1, 0);
+        } else if (c.line === 1 && c.t > OP_BEAT * 2.9) {
+          c.line = 2;
+          for (const e of [...g.enemies]) {
+            g.fx('cut', e.x, e.y - 7, { fps: 22, glow: true });
+            g.killEnemy(e, true);
+          }
+          g.impact(0.5);
+          g.audio.sfx('kill');
+        }
+      },
+    }),
+    // L'Ultime : Mille Piments, sur deux mesures ; une explosion à chaque temps.
+    cut(18, 2, {
+      act: 5,
+      zoom: [1.4, 1.4],
+      setup: (g, c) => {
+        hero(g, 0, 0, 0, 1);
+        c.focus = { x: 0, y: -12 };
+        g.player.ultT = 3;
+        g.vfx.ultimate(0, -8, '#ff7a2a');
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * TAU;
+          g.actor(['lizard', 'flam', 'beast', 'bomber'][i % 4], Math.cos(a) * 58, Math.sin(a) * 44, -Math.cos(a) * 10, -Math.sin(a) * 8);
+        }
+      },
+      update: (g, c) => {
+        if (!onBeat(c)) return;
+        const e = g.enemies.find((q) => !q.dead);
+        if (!e) return;
+        g.vfx.explode(e.x, e.y - 6, 18, '#ff7a2a');
+        g.killEnemy(e, true);
+        hit(g, 0.6);
+        g.audio.sfx('boom');
+      },
+    }),
+    // Les terres, un temps chacune ; puis la lame se charge sous les lignes de vitesse.
+    ...[1, 2, 4, 7].map((act, i) =>
+      cut(20 + i * 0.25, 0.25, {
+        act,
+        zoom: [1.5, 1.5],
+        setup: (g, c) => {
+          hero(g, 0, 0, [1, -1, 0.7, -0.7][i], [0, 0, 0.7, 0.7][i]);
+          c.focus = { x: 0, y: -12 };
+          g.player.cheerT = 0.4;
+          hit(g, 0.6);
+        },
+      }),
+    ),
+    cut(21, 1, {
+      act: 8,
+      speed: true,
+      zoom: [1.5, 1.5],
+      setup: (g, c) => {
+        hero(g, 0, 0, 1, 0);
+        c.focus = { x: 0, y: -12 };
+        g.player.charge = 0.01;
+      },
+      update: (g, c) => {
+        g.player.charge = Math.min(1, c.t / (OP_BAR * 0.8));
+        if (onBeat(c)) g.burst(g.player.x, g.player.y - 8, '#ffc857', 6, 60);
+      },
+    }),
+    // Le logo, sur l'accord final.
+    { ...runScene(8, ['skull', 'skull', 'demon'], undefined, true), enter: 'flash', sync: 'generique', at: 22 * OP_BAR, dur: 6.4, music: undefined },
   ];
 }
 

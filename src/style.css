@@ -1797,6 +1797,9 @@ button:focus-visible {
   font-weight: normal;
   text-shadow: 0 0.06em 0 var(--piment), 0 0.12em 0 var(--ink);
 }
+.cine-stamp.low {
+  top: 64%;
+}
 .cine-stamp.show {
   animation: stamp var(--dur, 900ms) steps(1, end) both, stamp-in 0.14s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
