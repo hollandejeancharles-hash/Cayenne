@@ -5,6 +5,7 @@
 
 import { T } from '../core/i18n';
 import { TAU } from '../core/rng';
+import type { Affix } from './elites';
 import type { Game } from './game';
 import { arc, count, mines, ring, shock, shot, spiral, stream, toward, wall } from './patterns';
 
@@ -80,6 +81,8 @@ export interface Enemy {
   burnTick: number;
   chill: number;
   elite: boolean;
+  /** Variantes d'une élite (bouclier, écho…) et leur état ; null pour un ennemi ordinaire. */
+  affix: Affix | null;
   boss: boolean;
   scale: number;
   tier: number;

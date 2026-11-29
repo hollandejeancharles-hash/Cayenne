@@ -13,6 +13,7 @@ import { LAST_WORDS } from '../game/story';
 import { MELEE, RANGED } from '../game/arsenal';
 import type { GameEvent } from '../game/game';
 import { buyRoot, meta, rank, ROOTS, setLoadout, unlock, WEAPON_COST } from '../game/meta';
+import { eliteBook } from '../game/elites';
 import { RARITIES, UPGRADE_BY_ID, UPGRADES, type UpgradeDef } from '../game/upgrades';
 
 export interface BannerOpts {
@@ -1100,6 +1101,7 @@ export class UI {
         row(seen ? u.kanji : '？', seen ? `${u.name} <small>${u.title}</small>` : '???', seen ? u.desc(1) : T('Pas encore goûtée.', 'Not tasted yet.'));
       }
       row('妖', T('Créatures vaincues', 'Creatures defeated'), String(m.foes.length));
+      for (const b of eliteBook(m.elites)) row(b.kanji, b.title, b.desc);
       row('地', T('Terres foulées', 'Lands walked'), String(m.lands.length) + ' / 8');
       row('種', T('Graines récoltées en tout', 'Seeds harvested in all'), `${m.total} · ${T('parties', 'runs')} ${m.runs}`);
     }
