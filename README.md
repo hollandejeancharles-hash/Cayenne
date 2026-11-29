@@ -262,6 +262,13 @@ npm run typecheck
 - **38 espèces d'ennemis** pilotées par 19 comportements (bondisseur, nuée, piqué, chargeur,
   tireur d'élite, mortier, fouisseur, soigneur, invocateur…), chacune avec sa signature de tir,
   et **9 gardiens** animés, en trois phases — plus **la Fadeur**, le dernier.
+- **Élites à variantes** (`src/game/elites.ts`) : chaque élite en porte une, deux à partir du
+  troisième acte — Bouclier (un arc de lumière arrête les balles de face : on la contourne, ou on
+  le brise d'un coup chargé ou d'un tir secondaire), Écho (chaque salve revient en miroir dans le
+  même tour d'attaque), Rapide (images rémanentes), Lien (un fil lui fait partager les coups de
+  son allié), Explosive (cercle annoncé puis anneau d'orbes à sa mort), Couveuse (une nichée
+  éclot à mi-vie). Kanji et nom au-dessus d'elle, halo à sa couleur, une ligne à la première
+  rencontre, et une page du Carnet qui se remplit quand on en vainc une.
 - **Cartes procédurales** (`src/game/terrain.ts`) : des chemins sinueux bordés de lanternes
   relient des placettes ; chaque biome a ses bassins, creusés dans le sol (eau à nénuphars,
   glace à reflets, braises et failles aux veines lumineuses, cristal, cour dallée) et sa terre
@@ -308,7 +315,8 @@ src/game/      hero.ts (Cayenne : sprites du corps et armes en main), arsenal.ts
                attract.ts (écran d'accueil), patterns.ts (motifs de tir des ennemis),
                portrait.ts (portraits et illustrations),
                story.ts (prologue, générique, dialogues, épilogue), finale.ts (Cœur de la Fadeur,
-               victoire, bilan), scoville.ts (piments de l'échelle de Scoville), enemies.ts (bestiaire et comportements), bosses.ts (gardiens),
+               victoire, bilan), scoville.ts (piments de l'échelle de Scoville), enemies.ts
+               (bestiaire et comportements), elites.ts (variantes des élites), bosses.ts (gardiens),
                world.ts (biomes, chunks, lieux remarquables), terrain.ts (sol : chemins,
                bassins, textures), director.ts (vagues,
                mutations), upgrades.ts (cartes), game.ts (combat et cinématiques),

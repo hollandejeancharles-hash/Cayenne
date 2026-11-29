@@ -19,7 +19,8 @@ export interface MetaState {
   unlocked: string[];
   /** Armes en main au départ d'une partie. */
   loadout: { melee: string; ranged: string };
-  /** Carnet : épices déjà prises, créatures déjà vaincues, terres foulées. */
+  /** Carnet : épices déjà prises, créatures déjà vaincues, terres foulées, variantes d'élites
+   * déjà vaincues. */
   spices: string[];
   foes: string[];
   lands: string[];
@@ -27,10 +28,12 @@ export interface MetaState {
    * (en degrés) avec lequel la Fadeur a été vaincue, 0 si aucun. */
   heat: Record<string, number>;
   heatBest: number;
+  /** Variantes d'élites déjà vaincues (voir elites.ts). */
+  elites: string[];
 }
 
 function fresh(): MetaState {
-  return { seeds: 0, total: 0, runs: 0, ranks: {}, unlocked: [], loadout: { melee: 'katana', ranged: 'akimbo' }, spices: [], foes: [], lands: [], heat: {}, heatBest: 0 };
+  return { seeds: 0, total: 0, runs: 0, ranks: {}, unlocked: [], loadout: { melee: 'katana', ranged: 'akimbo' }, spices: [], foes: [], lands: [], heat: {}, heatBest: 0, elites: [] };
 }
 
 let state: MetaState = load();
@@ -145,7 +148,7 @@ export function applyRoots(g: Game): void {
 }
 
 /** Le carnet se remplit au fil des parties. */
-export function note(kind: 'spices' | 'foes' | 'lands', id: string): void {
+export function note(kind: 'spices' | 'foes' | 'lands' | 'elites', id: string): void {
   if (!state[kind].includes(id)) state[kind].push(id);
 }
 

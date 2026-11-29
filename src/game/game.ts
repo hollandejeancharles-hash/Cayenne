@@ -26,6 +26,7 @@ import { guardianUrl } from './portrait';
 import { rollChoices, type UpgradeDef } from './upgrades';
 import { applyRoots, harvest, isUnlocked, meta, note, saveMeta } from './meta';
 import { applyHeat, noHeat } from './scoville';
+import { eliteDeath, eliteHit, eliteThink, eliteTick, resetElites, rollAffix, tapeAfter, tapeShock, tapeShot } from './elites';
 import { Vfx } from './vfx';
 import { biomeFor, biomeForAct, cycleOf, Kind, landIds, LEAVES, World, type Decor } from './world';
 
@@ -135,6 +136,8 @@ export interface Bullet {
   arm?: number;
   /** Qui l'a lancé (nom affiché à la défaite). */
   src?: string;
+  /** Tir secondaire : brise le bouclier d'une élite au lieu de s'y arrêter. */
+  brk?: boolean;
 }
 
 /** Ce qui a touché Cayenne : la nature du coup, pour l'écran de défaite. */
@@ -328,6 +331,8 @@ interface HitOpts {
   stun?: number;
   /** Le coup traverse l'armure (coups chargés). */
   pierce?: boolean;
+  /** Le coup brise le bouclier d'une élite (tir secondaire ; les coups chargés aussi). */
+  brk?: boolean;
 }
 
 type State = 'title' | 'play' | 'cards' | 'pause' | 'over' | 'cine' | 'talk' | 'event' | 'won';
@@ -638,6 +643,7 @@ export class Game {
     this.seedBonus = this.guardiansBeaten = this.eliteBonus = this.actMinRarity = this.lastEventWave = this.seedsBanked = 0;
     this.challenge = false;
     this.event = null;
+    resetElites();
     this.route = { 1: this.world.biome.id };
     this.visited = [this.world.biome.id];
     note('lands', this.world.biome.id);
@@ -2434,7 +2440,7 @@ export class Game {
       this.wave(p.x, p.y, 10, rad, 'rgba(255,200,87,0.9)', 0.5);
       this.vfx.groundRing(p.x, p.y, rad * 0.55, '#ffc857', 0.7);
       for (let i = 0; i < 6; i++) this.fx('smoke', p.x + this.rng.range(-40, 40), p.y - 8 + this.rng.range(-26, 18), { fps: 12 + i, scale: 1.2 });
-      this.areaDamage(p.x, p.y, rad, this.playerDamage() * 5, 320, '#ffe9a8');
+      this.areaDamage(p.x, p.y, rad, this.playerDamage() * 5, 320, '#ffe9a8', true);
       this.impact(1);
       this.stop(0.1);
       this.input.rumble(1, 0.8, 420);
@@ -2641,7 +2647,7 @@ export class Game {
         const ty = e.y - 6 - e.z;
         const t = Math.max(0, Math.min(len, (e.x - ox) * ca + (ty - oy) * sa));
         if (Math.hypot(ox + ca * t - e.x, oy + sa * t - ty) < e.r + 7) {
-          this.damageEnemy(e, dmg * 3.2, { a, kb: 170, canCrit: true, color: '#ffd27a', stun: 0.25 });
+          this.damageEnemy(e, dmg * 3.2, { a, kb: 170, canCrit: true, color: '#ffd27a', stun: 0.25, brk: true });
           this.vfx.burst(e.x, ty, 12, '#ffb347', 'flash', 0.15);
         }
       }
@@ -2669,7 +2675,7 @@ export class Game {
       this.vfx.add({ tex: 'flameA', x: ox, y: oy, vx: ca * 360, vy: sa * 360, life: fly, s0: 12, s1: 14, aspect: 0.6, rot: a - Math.PI / 2, color: '#fff0b0', color2: '#ff7a2a', lamp: 40, lampI: 0.8 });
       this.after(fly, () => {
         this.explodeFx(tx, ty, 26, '#ff7a2a');
-        this.areaDamage(tx, ty, 40, dmg * 2.6, 230, '#ffb050');
+        this.areaDamage(tx, ty, 40, dmg * 2.6, 230, '#ffb050', true);
         for (const e of this.enemies) {
           if (e.dead || Math.hypot(e.x - tx, e.y - ty) > 46) continue;
           e.burn = Math.max(e.burn, 3);
@@ -2691,7 +2697,7 @@ export class Game {
         const off = (i / 8 - 0.5) * 1.4;
         this.bullets.push({
           x: ox, y: oy, vx: Math.cos(a + off) * R.speed, vy: Math.sin(a + off) * R.speed, r: 3, dmg: dmg * R.dmg * 1.2,
-          life: R.life, age: 0, friendly: true, pierce: 2, kind: 'kunai', shot: EMBER, hit: new Set(),
+          life: R.life, age: 0, friendly: true, pierce: 2, kind: 'kunai', shot: EMBER, hit: new Set(), brk: true,
         });
       }
       this.vfx.burst(ox, oy, 12, '#c8d8ff', 'starB', 0.18);
@@ -2855,12 +2861,12 @@ export class Game {
     if (this.pickups.some((h) => h.t <= 0)) this.pickups = this.pickups.filter((h) => h.t > 0);
   }
 
-  private areaDamage(x: number, y: number, r: number, dmg: number, kb: number, color: string): void {
+  private areaDamage(x: number, y: number, r: number, dmg: number, kb: number, color: string, brk = false): void {
     for (const e of this.enemies) {
       if (!this.open(e)) continue;
       const dx = e.x - x;
       const dy = e.y - y;
-      if (Math.hypot(dx, dy) < r + e.r) this.damageEnemy(e, dmg, { a: Math.atan2(dy, dx), kb, color });
+      if (Math.hypot(dx, dy) < r + e.r) this.damageEnemy(e, dmg, { a: Math.atan2(dy, dx), kb, color, brk });
     }
     for (const b of this.bullets) {
       if (!b.friendly && Math.hypot(b.x - x, b.y - y) < r) b.life = 0;
@@ -2871,6 +2877,8 @@ export class Game {
 
   damageEnemy(e: Enemy, amount: number, o: HitOpts = {}): void {
     if (!this.open(e)) return;
+    // Élites à variantes : bouclier de face, coups partagés par un lien (voir elites.ts).
+    amount = eliteHit(this, e, amount, o);
     const p = this.player;
     let dmg = amount * (o.pierce ? 1 : e.armor);
     if (o.pierce && e.armor < 1) {
@@ -3015,6 +3023,7 @@ export class Game {
     if (e.dead) return;
     e.dead = true;
     this.kills++;
+    if (e.affix) eliteDeath(this, e, silent);
     if (!silent && !this.dojo) {
       note('foes', e.def.id);
       if (e.boss) this.guardiansBeaten++;
@@ -3184,9 +3193,10 @@ export class Game {
 
   // ── Ennemis, projectiles et menaces ───────────────────────────────────────
 
-  spawnEnemy(id: string, x: number, y: number, delay = 0): Enemy {
+  /** `elite` impose ou interdit l'élite (nichée d'une Couveuse) ; sinon, elle est tirée au sort. */
+  spawnEnemy(id: string, x: number, y: number, delay = 0, elite?: boolean): Enemy {
     const def: EnemyDef = ENEMIES[id] ?? BOSSES[id];
-    const e = this.makeEnemy(id, x, y, !def.boss && this.rng.chance(0.08 * this.director.level('elite') + this.eliteBonus + this.heat.elite));
+    const e = this.makeEnemy(id, x, y, elite ?? (!def.boss && this.rng.chance(0.08 * this.director.level('elite') + this.eliteBonus + this.heat.elite)));
     e.spawnT = 0.75 + delay;
     this.enemies.push(e);
     this.portals.push({ x, y, t: 0, dur: e.spawnT, r: e.r + (def.boss ? 10 : 4), boss: !!def.boss });
@@ -3215,14 +3225,17 @@ export class Game {
       id: this.nextId++, def, x, y, vx: 0, vy: 0, kx: 0, ky: 0, r: def.r * (elite ? 1.2 : 1), hp, maxHp: hp,
       dmg: def.dmg * d.dmgMul() * (elite ? 1.2 : 1), speed: def.speed * d.speedMul() * (def.boss ? 1 : this.heat.speed), state: 'idle', t: this.rng.range(0.2, 0.6),
       cd: this.rng.range(1, 2.4), n: 0, m: 0, ax: 1, ay: 0, tx: x, ty: y, face: x < this.player.x ? 1 : -1, dir: 0, anim: this.rng.range(0, 3), pose: 0,
-      z: 0, flash: 0, hurtT: -1, stun: -1, hitA: NaN, spin: 0, pt: 0, squash: 0, alpha: 1, spawnT: 0, burn: 0, burnDps: 0, burnTick: 0, chill: 0, elite, boss: !!def.boss,
+      z: 0, flash: 0, hurtT: -1, stun: -1, hitA: NaN, spin: 0, pt: 0, squash: 0, alpha: 1, spawnT: 0, burn: 0, burnDps: 0, burnTick: 0, chill: 0, elite, affix: null, boss: !!def.boss,
       scale: (def.scale ?? 1) * (elite ? 1.25 : 1), tier: d.tier(), dead: false, contact: !!def.contact, hidden: false, armor: 1, orbitCd: 0, atk: 0,
       tele: null, blink: false, skin: def.sprites[v % def.sprites.length], hue: Math.floor(v / def.sprites.length) * 70, strip: 'Idle', ft: 0, fps: 8, loop: true,
     };
+    // Chaque élite porte une variante (deux à partir du troisième acte) : voir elites.ts.
+    if (elite && !def.boss) e.affix = rollAffix(this, e);
     return e;
   }
 
   enemyBullet(x: number, y: number, a: number, speed: number, dmg: number, shot: Shot, life = 4, o: Partial<Bullet> = {}): void {
+    tapeShot(x, y, a, speed, dmg, shot, life, { src: this.shooter?.def.name, ...o }); // salve d'une élite à écho, rejouée ensuite (avec son nom)
     speed *= this.enemyShotSpeed;
     if (this.bullets.length > 420) return;
     // Une balle qui naît collée à Cayenne (au corps à corps) ne blesse qu'après un battement :
@@ -3288,6 +3301,7 @@ export class Game {
 
   /** Onde de choc au sol (voir patterns.ts). */
   shockwave(x: number, y: number, speed: number, max: number, dmg: number, o: { gap?: number; gapA?: number; w?: number; src?: string } = {}): void {
+    tapeShock(x, y, speed, max, dmg, o);
     this.shocks.push({ x, y, r: 4, speed, max, w: o.w ?? 7, dmg, hit: false, gap: o.gap ?? 0, gapA: o.gapA ?? 0, src: o.src ?? this.shooter?.def.name });
     this.sfxAt('shock', x);
     this.input.rumble(0.25, 0.1, 90);
@@ -3301,7 +3315,7 @@ export class Game {
 
   /** Exécute `f` dans `t` secondes de jeu (motifs en plusieurs temps). */
   after(t: number, f: () => void): void {
-    this.timers.push({ t, f, shooter: this.shooter });
+    this.timers.push({ t, f: tapeAfter(this, f), shooter: this.shooter }); // tir différé d'une élite à écho : rejoué aussi
   }
 
   /** Projectile en cloche vers un point : l'impact est une zone annoncée. */
@@ -3360,11 +3374,14 @@ export class Game {
         e.tele = null;
         e.blink = false;
         this.shooter = e;
-        e.def.ai(e, this, dt);
+        // Une élite à variantes passe par elites.ts (écho des salves, vitesse), qui appelle l'IA.
+        if (e.affix) eliteThink(this, e, dt);
+        else e.def.ai(e, this, dt);
         this.shooter = null;
         if (e.dead) continue;
         teleCue(this, e, was);
       }
+      if (e.affix) eliteTick(this, e, dt);
 
       if (e.burn > 0) {
         e.burn -= dt;

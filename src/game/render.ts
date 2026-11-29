@@ -3,6 +3,7 @@
 
 import { drawSprite, makeCanvas, OUTLINE, rgba, silhouette, type Sprite } from '../core/pixel';
 import { hash2, TAU } from '../core/rng';
+import { eliteHue, eliteLabels, eliteOver, eliteUnder } from './elites';
 import type { Enemy } from './enemies';
 import { HIT_FPS, type Bullet, type Game, type Slash } from './game';
 import { Kind, type Decor } from './world';
@@ -847,7 +848,8 @@ export function renderGame(g: Game): void {
     d.globalAlpha = 1;
   }
 
-  // Chiffres de dégâts
+  // Variantes des élites (kanji et nom), puis chiffres de dégâts
+  eliteLabels(g);
   d.textAlign = 'center';
   d.textBaseline = 'middle';
   d.lineJoin = 'round';
@@ -1038,6 +1040,7 @@ function drawEnemy(g: Game, e: Enemy): void {
   const white = e.flash > 0 || (e.blink && Math.floor(g.clock * 20) % 2 === 0);
   const y = e.y - e.z - hover;
   const a0 = e.alpha < 1 ? Math.max(0, e.alpha) : 1;
+  if (e.affix) eliteUnder(g, e, f, y, sx, sy, a0);
   s.globalAlpha = a0;
   drawSprite(s, f, e.x, y, false, sx, sy, false);
   // L'éclair de coup se pose sur le sprite au lieu de le remplacer : plusieurs ennemis touchés
@@ -1057,7 +1060,7 @@ function drawEnemy(g: Game, e: Enemy): void {
     s.stroke();
   }
   if (e.elite) {
-    r.glow(e.x, y - 8 * e.scale, 17 * e.scale, '#ffc857', 0.4 + 0.1 * Math.sin(g.clock * 6));
+    r.glow(e.x, y - 8 * e.scale, 17 * e.scale, eliteHue(e), 0.4 + 0.1 * Math.sin(g.clock * 6));
     const cx = Math.round(e.x);
     const cy = Math.round(top - 7);
     s.fillStyle = OUTLINE;
@@ -1067,6 +1070,7 @@ function drawEnemy(g: Game, e: Enemy): void {
     s.fillRect(cx - 2, cy + 1, 1, 1);
     s.fillRect(cx, cy, 1, 2);
     s.fillRect(cx + 2, cy + 1, 1, 1);
+    if (e.affix) eliteOver(g, e, y, top, a0);
   }
   if (!e.boss && e.hp < e.maxHp) {
     const w = e.elite ? 16 : 12;

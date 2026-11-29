@@ -8,6 +8,8 @@ import { Input } from './core/input';
 import { Renderer } from './core/renderer';
 import { Game } from './game/game';
 import { MELEE, RANGED } from './game/arsenal';
+import { AFFIXES, forceAffix, type AffixId } from './game/elites';
+import type { Enemy } from './game/enemies';
 import { UPGRADE_BY_ID } from './game/upgrades';
 import { biomeForAct } from './game/world';
 import { UI } from './ui/ui';
@@ -82,4 +84,6 @@ void boot().then((game) => {
   w.__RANGED = RANGED;
   w.__MELEE = MELEE;
   w.__UPGRADES = UPGRADE_BY_ID;
+  // Variantes d'élites : liste, et de quoi en imposer une à un ennemi (tests).
+  (window as unknown as { __ELITES: unknown }).__ELITES = { AFFIXES, force: (e: Enemy, ids: AffixId[]) => forceAffix(game, e, ids) };
 });

@@ -16,6 +16,7 @@ import type { GameEvent } from '../game/game';
 import { buyRoot, meta, rank, ROOTS, setLoadout, unlock, WEAPON_COST } from '../game/meta';
 import { heatUnlocked } from '../game/scoville';
 import { heatBestNote, heatBook, heatOver, heatTab, heatTitle } from './heat';
+import { eliteBook } from '../game/elites';
 import { RARITIES, UPGRADE_BY_ID, UPGRADES, type UpgradeDef } from '../game/upgrades';
 
 export interface BannerOpts {
@@ -1172,6 +1173,7 @@ export class UI {
           },
         });
       }
+      for (const b of eliteBook(m.elites)) row(b.kanji, b.title, b.desc);
       row('地', T('Terres foulées', 'Lands walked'), String(m.lands.length) + ' / 8');
       row('種', T('Graines récoltées en tout', 'Seeds harvested in all'), `${m.total} · ${T('parties', 'runs')} ${m.runs}`);
       if (heatUnlocked()) row('辛', T('Plus fort piquant vaincu', 'Hottest heat beaten'), heatBook());
